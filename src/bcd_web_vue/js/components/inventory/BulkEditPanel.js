@@ -1,11 +1,11 @@
 /**
  * BulkEditPanel Component
- * Bulk editing panel for inventory items and their bibliographic records
+ * Bulk editing panel for physical inventory items only
  */
 
 const { defineComponent, ref, computed, watch } = Vue;
 const { useI18n } = VueI18n;
-import { parseCsv, parseJsonSetting } from '../../utils/domain.js';
+import { parseJsonSetting } from '../../utils/domain.js';
 import FilterSelect from '../ui/FilterSelect.js';
 import ShelfLocationPicker from '../ui/ShelfLocationPicker.js';
 
@@ -50,21 +50,9 @@ export default defineComponent({
             }
         });
 
-        // Record fields
-        const level = ref('');
-        const targetAudience = ref('unchanged');
-        const language = ref('');
-        const mediumType = ref('');
-
-        // Parse CSV suggestions from settings
-
         const shelfLocationOptions = computed(() => {
             return parseJsonSetting(props.settings?.catalog_shelf_locations, []);
         });
-
-        const languageSuggestions = computed(() => parseCsv(props.settings?.catalog_languages));
-        const mediumTypeSuggestions = computed(() => parseCsv(props.settings?.catalog_medium_types));
-        const levelSuggestions = computed(() => parseCsv(props.settings?.catalog_levels));
 
         // FilterSelect options
         const conditionOptions = computed(() => [
@@ -81,24 +69,13 @@ export default defineComponent({
             { value: 'lost', label: t('item.status_lost') }
         ]);
 
-        const audienceOptions = computed(() => [
-            { value: 'unchanged', label: `— ${t('inventory.bulk_edit.unchanged')} —` },
-            { value: 'child', label: t('bibliographic.audience_child') },
-            { value: 'youth', label: t('bibliographic.audience_youth') },
-            { value: 'adult', label: t('bibliographic.audience_adult') }
-        ]);
-
         const hasChanges = computed(() => {
             return itemCondition.value !== 'unchanged' ||
                    itemStatus.value !== 'unchanged' ||
                    loanable.value !== 'unchanged' ||
                    shelfLocation.value.trim() !== '' ||
                    callNumber.value.trim() !== '' ||
-                   autoCallNumber.value ||
-                   level.value.trim() !== '' ||
-                   targetAudience.value !== 'unchanged' ||
-                   language.value.trim() !== '' ||
-                   mediumType.value.trim() !== '';
+                   autoCallNumber.value;
         });
 
         // Convert field value to payload: '__clear__' -> '' (clear), '' -> skip, else use as-is
@@ -115,8 +92,7 @@ export default defineComponent({
             }
 
             const payload = {
-                item_updates: {},
-                record_updates: {}
+                item_updates: {}
             };
 
             // Item updates
@@ -139,17 +115,6 @@ export default defineComponent({
                 if (callNumberVal !== null) payload.item_updates.call_number = callNumberVal;
             }
 
-            // Record updates
-            const levelVal = toPayload(level.value);
-            if (levelVal !== null) payload.record_updates.level = levelVal;
-            if (targetAudience.value !== 'unchanged') {
-                payload.record_updates.target_audience = targetAudience.value;
-            }
-            const langVal = toPayload(language.value);
-            if (langVal !== null) payload.record_updates.language = langVal;
-            const mediumVal = toPayload(mediumType.value);
-            if (mediumVal !== null) payload.record_updates.medium_type = mediumVal;
-
             emit('apply', payload);
         };
 
@@ -169,16 +134,8 @@ export default defineComponent({
             shelfLocationOptions,
             callNumber,
             autoCallNumber,
-            level,
-            targetAudience,
-            language,
-            mediumType,
-            levelSuggestions,
-            languageSuggestions,
-            mediumTypeSuggestions,
             conditionOptions,
             statusOptions,
-            audienceOptions,
             hasChanges,
             handleApply,
             handleDelete
@@ -269,65 +226,6 @@ export default defineComponent({
                             </label>
                         </div>
                         <div class="form-text">{{ t('inventory.bulk_edit.auto_call_number_help') }}</div>
-                    </div>
-                </div>
-
-                <!-- Record fields -->
-                <div class="mb-3">
-                    <label class="form-label small fw-bold">{{ t('inventory.bulk_edit.record_section') }}</label>
-
-                    <div class="mb-2">
-                        <label class="form-label small">{{ t('bibliographic.level') }}</label>
-                        <input
-                            type="text"
-                            class="form-control form-control-sm"
-                            v-model="level"
-                            list="bulk-level-suggestions"
-                            :placeholder="t('inventory.bulk_edit.unchanged')"
-                        />
-                        <datalist id="bulk-level-suggestions">
-                            <option value="__clear__">{{ t('inventory.bulk_edit.clear_value') }}</option>
-                            <option v-for="lv in levelSuggestions" :key="lv" :value="lv">{{ lv }}</option>
-                        </datalist>
-                    </div>
-
-                    <div class="mb-2">
-                        <filter-select
-                            v-model="targetAudience"
-                            :options="audienceOptions"
-                            :label="t('bibliographic.target_audience')"
-                            :show-placeholder="false"
-                        />
-                    </div>
-
-                    <div class="mb-2">
-                        <label class="form-label small">{{ t('bibliographic.language') }}</label>
-                        <input
-                            type="text"
-                            class="form-control form-control-sm"
-                            v-model="language"
-                            list="bulk-language-suggestions"
-                            :placeholder="t('inventory.bulk_edit.unchanged')"
-                        />
-                        <datalist id="bulk-language-suggestions">
-                            <option value="__clear__">{{ t('inventory.bulk_edit.clear_value') }}</option>
-                            <option v-for="lang in languageSuggestions" :key="lang" :value="lang">{{ lang }}</option>
-                        </datalist>
-                    </div>
-
-                    <div class="mb-2">
-                        <label class="form-label small">{{ t('bibliographic.medium_type') }}</label>
-                        <input
-                            type="text"
-                            class="form-control form-control-sm"
-                            v-model="mediumType"
-                            list="bulk-medium-type-suggestions"
-                            :placeholder="t('inventory.bulk_edit.unchanged')"
-                        />
-                        <datalist id="bulk-medium-type-suggestions">
-                            <option value="__clear__">{{ t('inventory.bulk_edit.clear_value') }}</option>
-                            <option v-for="medium in mediumTypeSuggestions" :key="medium" :value="medium">{{ medium }}</option>
-                        </datalist>
                     </div>
                 </div>
 

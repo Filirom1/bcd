@@ -6,7 +6,7 @@
  */
 
 const { defineComponent, ref, onMounted } = Vue;
-const { useRoute } = VueRouter;
+const { useRoute, useRouter } = VueRouter;
 const { useI18n } = VueI18n;
 import SidebarNav from './layout/SidebarNav.js';
 import NotificationContainer from './ui/NotificationContainer.js';
@@ -44,6 +44,7 @@ export default defineComponent({
         useKeyboardShortcuts();
         const appReady = ref(false);
         const route = useRoute();
+        const router = useRouter();
         const isPrintLayout = Vue.computed(() => route.meta?.layout === 'print');
 
         const {
@@ -53,6 +54,7 @@ export default defineComponent({
             closeRecord,
             openBorrower,
             closeBorrower,
+            requestNoticeEnrichment,
         } = useGlobalModal();
 
         // Quick-return an item from RecordDetail (opened from any page)
@@ -87,6 +89,25 @@ export default defineComponent({
             }
         };
 
+        // The global RecordDetail is mounted by App rather than CatalogPage.
+        // Navigate first, then hand off through shared reactive state so the
+        // CatalogPage can consume the request even when it is already mounted.
+        const handleGlobalEnrichNotice = async recordId => {
+            const id = Number(recordId);
+            if (!Number.isInteger(id) || id <= 0) return;
+            try {
+                if (route.name !== 'catalog') {
+                    const navigationFailure = await router.push({ name: 'catalog' });
+                    if (navigationFailure) throw navigationFailure;
+                    await Vue.nextTick();
+                }
+                closeRecord();
+                requestNoticeEnrichment(id);
+            } catch (error) {
+                showError(getLocalizedErrorMessage(error, t, 'common.error'));
+            }
+        };
+
         // View borrower from RecordDetail → close record, open borrower
         const handleGlobalViewBorrower = (borrowerId) => {
             closeRecord();
@@ -113,6 +134,7 @@ export default defineComponent({
             closeRecord,
             closeBorrower,
             handleGlobalQuickReturn,
+            handleGlobalEnrichNotice,
             handleGlobalViewBorrower,
             handleGlobalViewItem,
             t,
@@ -154,6 +176,7 @@ export default defineComponent({
                 :show="globalRecordId !== null"
                 @close="closeRecord"
                 @quick-return="handleGlobalQuickReturn"
+                @enrich-notice="handleGlobalEnrichNotice"
                 @view-borrower="handleGlobalViewBorrower"
             />
 

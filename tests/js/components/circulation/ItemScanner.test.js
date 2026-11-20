@@ -71,6 +71,15 @@ describe('ItemScanner', () => {
         expect(html).toContain('Available');
     });
 
+    it('uses the standard blue primary style for returning an item', async () => {
+        const wrapper = mount(ItemScanner, { props: { mode: 'return' } });
+        await flushPromises();
+
+        const submit = wrapper.get('button[type="submit"]');
+        expect(submit.classes()).toContain('btn-primary');
+        expect(submit.classes()).not.toContain('btn-info');
+    });
+
     it('formats result in return mode differently showing on loan items', async () => {
         const wrapper = mount(ItemScanner, {
             props: {

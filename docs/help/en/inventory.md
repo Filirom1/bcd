@@ -89,22 +89,31 @@ The working table persists in your browser and survives page refreshes.
 
 ## Bulk Operations
 
-### Bulk Edit
+### Edit Items and Notices
 
-Modify multiple items and their records at once:
+The two operations are separate so their scope is clear:
 
-1. Select items in the working table
-2. Click the admin menu (⋮) → "Bulk Edit"
-3. Change item fields (status, condition, loanable, location)
-4. Change record fields (medium type, level, target audience)
-5. Leave fields as "— unchanged —" to keep existing values
-6. Select "— Clear —" in a field to erase its current value
-7. Confirm the operation
+- **Edit Items** changes status, condition, loanability, location, or call number for selected copies.
+- **Edit Notices** changes bibliographic fields shared by a title. The current notice fields (reading level, target audience, language, and medium type) remain manually editable. Notice changes affect every linked copy, including copies outside the selection.
+
+Leave a field as "— unchanged —" to preserve it. Blank manual fields are omitted; choose "— Clear —" to erase a value where that option is provided.
+
+### Automatically Enrich Notices
+
+1. Select items in the working table.
+2. In **Edit Notices**, select fields to enrich and click **Prepare Preview**.
+3. Review the proposed values for the current lot.
+4. Approve the lot to fill only fields that are still empty and continue, or stop to discard the current and remaining lots.
+
+Enrichment first searches by identifier: ISBN → BnF in bulk, then Google Books if no notice is found or BnF fails; ISSN → SUDOC. If selected fields are still unavailable, a second title+author search can run when both values exist locally. Only candidates scoring at least 75% are proposed. The highest score is preselected; ties prefer the candidate that provides more selected fields. Applied values all come from one external document—sources are never mixed. The preview shows provider, search criterion, score, and external identifier, and another candidate can be selected. The score is a relevance heuristic, not a guarantee.
+
+The lot-wide preset is **Fill missing fields** by default, or **Overwrite proposed values**. For every proposed field, you can independently choose **Keep current value** or **Use proposed value**; that choice overrides the lot preset. Missing source data is never cleared.
+
+Each lot is limited to **10 unique notices** and requires separate approval; previously approved lots remain applied if the run is stopped later.
 
 **Notes:**
-- Items on loan cannot have their status changed (safety measure)
-- Record changes affect all copies of the same title
-- The confirmation shows how many other copies will be affected
+- Items on loan cannot have their status changed (safety measure).
+- Manual notice edits affect every copy of the title; the enrichment preview lists proposed changes by notice.
 
 ### Bulk Delete
 

@@ -25,8 +25,9 @@ def test_find_notice_adds_one_periodical_copy_after_unknown_barcode(
 
     page.locator("#title-search-input").fill("Wapiti")
     page.locator("#title-search-input").press("Enter")
-    page.locator('[data-testid="local-notice-results"]').wait_for()
-    page.get_by_role("button", name="Utiliser cette notice").click()
+    page.locator('[data-testid="notice-review-stage"]').wait_for(state="visible")
+    page.locator('[data-testid="local-candidate-group-heading"]').wait_for(state="visible")
+    page.locator('[data-testid="notice-review-stage"] [data-review-approve]').click()
 
     item_form = page.locator(".item-barcode-input")
     item_form.locator("input").nth(0).fill("440")

@@ -81,7 +81,7 @@ async def update_settings(
 
 
 @router.post("/settings/external-sources/{source}/test")
-def test_external_catalog_source(
+async def test_external_catalog_source(
     source: str,
     request: ExternalSourceTestRequest | None = None,
     db: Session = Depends(get_db),
@@ -89,7 +89,9 @@ def test_external_catalog_source(
     """Test one external catalog source from the Settings page."""
     from ....services import catalog as catalog_service
 
-    return catalog_service.test_external_source(db, source, request.query if request else None)
+    return await catalog_service.test_external_source(
+        db, source, request.query if request else None
+    )
 
 
 @router.post("/settings/cover-sources/{source}/test")

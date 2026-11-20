@@ -91,6 +91,42 @@ def test_mark_item_inventoried_not_found(db_session: Session):
 #     pass
 
 
+# ==================== Explicit selection transfer tests ====================
+
+
+def test_resolve_inventory_selection_expands_notices_and_is_read_only(db_session: Session):
+    record = BibliographicRecord(
+        title="Le Petit Prince",
+        authors='["Antoine de Saint-Exupéry"]',
+        publication_year=1943,
+        medium_type="Livre",
+        target_audience="child",
+    )
+    other_record = BibliographicRecord(title="L'Enfant et la rivière", medium_type="Livre")
+    db_session.add_all([record, other_record])
+    db_session.flush()
+    first = Item(item_id="TR-001", bibliographic_record_id=record.id)
+    second = Item(item_id="TR-002", bibliographic_record_id=record.id)
+    unrelated = Item(item_id="TR-003", bibliographic_record_id=other_record.id)
+    db_session.add_all([first, second, unrelated])
+    db_session.commit()
+
+    resolved_notices = inventory_service.resolve_inventory_selection(
+        db_session, record_ids=[record.id]
+    )
+    resolved_item = inventory_service.resolve_inventory_selection(db_session, item_ids=["TR-003"])
+
+    assert resolved_notices["total_count"] == 2
+    assert {item["item_id"] for item in resolved_notices["items"]} == {"TR-001", "TR-002"}
+    assert all(item["title"] == "Le Petit Prince" for item in resolved_notices["items"])
+    assert {item["medium_type"] for item in resolved_notices["items"]} == {"Livre"}
+    assert all(item["circulation_count"] == 0 for item in resolved_notices["items"])
+    assert resolved_item["total_count"] == 1
+    assert resolved_item["items"][0]["bibliographic_record_id"] == other_record.id
+    db_session.refresh(first)
+    assert first.last_inventoried_at is None
+
+
 # ==================== User Story 2: Search-Based Item Discovery Tests ====================
 
 

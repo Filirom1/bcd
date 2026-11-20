@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, reactive } from 'vue';
-import { shallowMount } from '@vue/test-utils';
+import { flushPromises, shallowMount } from '@vue/test-utils';
 
 import App from '../../../src/bcd_web_vue/js/components/App.js';
+import RecordDetail from '../../../src/bcd_web_vue/js/components/catalog/RecordDetail.js';
+import CatalogPage from '../../../src/bcd_web_vue/js/pages/CatalogPage.js';
 import { apiClient } from '../../../src/bcd_web_vue/js/api/client.js';
 import { useGlobalModal } from '../../../src/bcd_web_vue/js/composables/useGlobalModal.js';
 import { useHoldReadyModal } from '../../../src/bcd_web_vue/js/composables/useHoldReadyModal.js';
@@ -29,9 +31,12 @@ function mountApp() {
 }
 
 beforeEach(() => {
+    globalThis.__testRoute.name = undefined;
     globalThis.__testRoute.meta = reactive({});
     useGlobalModal().closeRecord();
     useGlobalModal().closeBorrower();
+    const pendingEnrichment = useGlobalModal().pendingNoticeEnrichment.value;
+    if (pendingEnrichment) useGlobalModal().consumeNoticeEnrichment(pendingEnrichment);
     while (useHoldReadyModal().holdReady.value) useHoldReadyModal().dismissHoldReady();
     useNotification().clear();
 });
@@ -39,9 +44,12 @@ beforeEach(() => {
 afterEach(() => {
     mountedWrappers.splice(0).forEach(wrapper => wrapper.unmount());
     vi.restoreAllMocks();
+    globalThis.__testRoute.name = undefined;
     globalThis.__testRoute.meta = {};
     useGlobalModal().closeRecord();
     useGlobalModal().closeBorrower();
+    const pendingEnrichment = useGlobalModal().pendingNoticeEnrichment.value;
+    if (pendingEnrichment) useGlobalModal().consumeNoticeEnrichment(pendingEnrichment);
     while (useHoldReadyModal().holdReady.value) useHoldReadyModal().dismissHoldReady();
     useNotification().clear();
 });
@@ -116,6 +124,33 @@ describe('App', () => {
             cover_image: ''
         });
         expect(useNotification().notifications.value).toEqual([]);
+    });
+
+    it('routes the global edit-modal enrichment request into the active CatalogPage workflow', async () => {
+        globalThis.__testRoute.name = 'checkout';
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/catalog/locations') return { locations: [] };
+            if (endpoint === '/catalog/bibliographic/search') {
+                return { items: [{ id: 42, title: 'Test record' }], total: 1, limit: 10, offset: 0 };
+            }
+            throw new Error(`Unexpected GET request: ${endpoint}`);
+        });
+        const catalog = shallowMount(CatalogPage);
+        mountedWrappers.push(catalog);
+        await flushPromises();
+
+        const { openRecord, globalRecordId } = useGlobalModal();
+        openRecord(42);
+        const push = vi.spyOn(globalThis.__testRouter, 'push').mockResolvedValue();
+        const app = mountApp();
+
+        app.findComponent(RecordDetail).vm.$emit('enrich-notice', 42);
+        await flushPromises();
+
+        expect(push).toHaveBeenCalledWith({ name: 'catalog' });
+        expect(globalRecordId.value).toBe(null);
+        expect(catalog.vm.showEnrichmentModal).toBe(true);
+        expect(catalog.vm.selectedNoticeIds).toEqual([42]);
     });
 
     it('cross-navigates between global record and borrower modals', () => {

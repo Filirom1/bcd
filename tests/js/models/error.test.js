@@ -5,6 +5,17 @@ import enMessages from '../../../src/bcd_web_vue/locales/en.json';
 import frMessages from '../../../src/bcd_web_vue/locales/fr.json';
 
 describe('ApiError', () => {
+    it('keeps catalog transfer counts and enrichment list separators consistent in both locales', () => {
+        expect(enMessages.catalog.selection.transfer_partial)
+            .toContain('could be loaded');
+        expect(frMessages.catalog.selection.transfer_partial)
+            .toContain('ont pu être chargées');
+        expect(frMessages.catalog.selection.transfer_partial)
+            .not.toContain('n’ont pas pu');
+        expect(enMessages.catalog.notice_enrichment.field_value_help).toContain('semicolons');
+        expect(frMessages.catalog.notice_enrichment.field_value_help).toContain('points-virgules');
+    });
+
     it('has a translation for every standardized API error code in both locales', () => {
         for (const messages of [enMessages, frMessages]) {
             for (const code of new Set(Object.values(ERROR_CODES))) {

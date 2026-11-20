@@ -2,6 +2,10 @@
 
 from enum import Enum
 
+NOTICE_ENRICHMENT_LOT_SIZE = 10
+# Backward-compatible name retained for older inventory clients.
+INVENTORY_NOTICE_ENRICHMENT_LOT_SIZE = NOTICE_ENRICHMENT_LOT_SIZE
+
 
 class BorrowerRole(str, Enum):
     """Borrower role types."""

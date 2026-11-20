@@ -1,27 +1,39 @@
 """BNF SRU API Integration Service
 
-This module provides integration with the BNF (Bibliothèque nationale de France)
-SRU API for ISBN-based bibliographic record lookup using UNIMARC format.
+This module provides async integration with the BNF (Bibliothèque nationale de
+France) SRU API for bibliographic record lookup using UNIMARC. The reusable
+``AsyncBNFClient`` supports batch retrieval and pagination.
 
 Reference: /specs/001-school-library-system/contracts/bnf-sru-api.md
 """
 
+import asyncio
 import logging
 import re
-import time
+from collections.abc import AsyncIterator, Callable, Iterable
 from typing import Optional
+from urllib.parse import urlencode
+
+import httpx
 
 from ....shared.constants import MediumType, TargetAudience
 from ....shared.validators import clean_call_number
+from .catalog_client import AsyncHTTPProviderClient, normalize_isbns
 
 logger = logging.getLogger(__name__)
 
 # BNF SRU API endpoint (overridable via configure())
 _BNF_URL = "https://catalogue.bnf.fr/api/SRU"
 
-# Rate limiting: 1 request per second
-_last_request_time = 0.0
+# Configured request cadence used by the async client (default: 1 request/s).
 _MIN_REQUEST_INTERVAL = 1.0
+_BNF_COVER_IMAGE_URL = "https://openapi.bnf.fr/couverture/image/image/recupererImage"
+_BNF_ARK_PATTERN = re.compile(r"ark:/12148/cb\d{8}[0-9a-z]", re.IGNORECASE)
+
+
+def _clean_cql_term(value: str) -> str:
+    """Remove CQL operators and normalize user text before embedding a quoted term."""
+    return " ".join(re.sub(r'["\\\\*?^]', " ", value or "").split())
 
 
 def configure(url: str | None = None, rate_limit: int = 1) -> None:
@@ -35,15 +47,6 @@ def configure(url: str | None = None, rate_limit: int = 1) -> None:
     if url:
         _BNF_URL = url
     _MIN_REQUEST_INTERVAL = 1.0 / max(rate_limit, 1)
-
-
-def _rate_limit() -> None:
-    """Enforce minimum interval between API calls."""
-    global _last_request_time
-    elapsed = time.time() - _last_request_time
-    if elapsed < _MIN_REQUEST_INTERVAL:
-        time.sleep(_MIN_REQUEST_INTERVAL - elapsed)
-    _last_request_time = time.time()
 
 
 def _normalize_isbn(isbn: str) -> str:
@@ -69,6 +72,35 @@ def _extract_all_text(element, xpath: str, namespaces: dict) -> list[str]:
     """Extract all text values from XML elements using XPath."""
     results = element.findall(xpath, namespaces)
     return [r.text for r in results if r.text]
+
+
+def _bnf_front_cover_url(marc_record, namespaces: dict) -> Optional[str]:
+    """Build a remote BnF thumbnail URL only for an explicit first-cover reference."""
+    has_front_cover = False
+    for field in marc_record.findall('.//mxc:datafield[@tag="856"]', namespaces):
+        if field.get("ind2") != "2":
+            continue
+        label = field.find('mxc:subfield[@code="b"]', namespaces)
+        resource_id = field.find('mxc:subfield[@code="u"]', namespaces)
+        if (
+            label is not None
+            and (label.text or "").strip().casefold() == "première de couverture"
+            and resource_id is not None
+            and (resource_id.text or "").strip()
+        ):
+            has_front_cover = True
+            break
+
+    if not has_front_cover:
+        return None
+
+    ark_field = marc_record.find('.//mxc:controlfield[@tag="003"]', namespaces)
+    ark_match = _BNF_ARK_PATTERN.search(ark_field.text or "") if ark_field is not None else None
+    if ark_match is None:
+        return None
+
+    query = urlencode({"idArk": ark_match.group(0), "couverture": "1"})
+    return f"{_BNF_COVER_IMAGE_URL}?{query}"
 
 
 def _parse_author_name(surname: Optional[str], forename: Optional[str]) -> Optional[str]:
@@ -179,6 +211,10 @@ def parse_unimarc_xml(xml_content: bytes) -> Optional[dict]:
         isbn_elem = marc_record.find('.//mxc:datafield[@tag="010"]/mxc:subfield[@code="a"]', ns)
         if isbn_elem is not None:
             data["isbn"] = _normalize_isbn(isbn_elem.text)
+
+        cover_url = _bnf_front_cover_url(marc_record, ns)
+        if cover_url:
+            data["cover_url"] = cover_url
 
         # Binding type (010$b)
         binding_elem = marc_record.find('.//mxc:datafield[@tag="010"]/mxc:subfield[@code="b"]', ns)
@@ -369,133 +405,335 @@ def parse_unimarc_xml(xml_content: bytes) -> Optional[dict]:
         return None
 
 
-def search_by_isbn(isbn: str, timeout: int = 10) -> Optional[dict]:
+class BNFClientError(RuntimeError):
+    """Base error for malformed or unsuccessful BnF SRU responses."""
+
+
+class BNFTransientError(BNFClientError):
+    """SRU diagnostic indicating a temporary service failure."""
+
+
+class BNFResponseError(BNFClientError):
+    """Invalid or non-retryable SRU response."""
+
+
+_SRW_NS = "http://www.loc.gov/zing/srw/"
+_MXC_NS = "info:lc/xmlns/marcxchange-v2"
+_SRW_NAMESPACES = {"srw": _SRW_NS, "mxc": _MXC_NS}
+_MAX_SRU_RECORDS = 1000
+_MAX_SRU_PAGES = 100
+
+
+def _parse_sru_page(content: bytes) -> tuple[int, list[Optional[dict]], int]:
+    """Return SRU total, parsed notices, and raw record count for pagination."""
+    from lxml import etree
+
+    try:
+        root = etree.fromstring(content)
+    except etree.XMLSyntaxError as exc:
+        raise BNFResponseError("BnF returned invalid XML") from exc
+
+    diagnostics = root.xpath(
+        "/*[local-name()='searchRetrieveResponse']"
+        "/*[local-name()='diagnostics']/*[local-name()='diagnostic']"
+    )
+    if diagnostics:
+        diagnostic = diagnostics[0]
+        uri = diagnostic.xpath("string(./*[local-name()='uri'])")
+        details = diagnostic.xpath("string(./*[local-name()='details'])")
+        message = diagnostic.xpath("string(./*[local-name()='message'])")
+        description = ": ".join(part for part in (uri, details, message) if part)
+        if uri.rstrip("/").endswith("/1/2"):
+            raise BNFTransientError(f"Temporary BnF SRU diagnostic: {description}")
+        raise BNFResponseError(f"BnF SRU diagnostic: {description or 'unspecified error'}")
+
+    total_text = root.findtext(".//srw:numberOfRecords", namespaces=_SRW_NAMESPACES)
+    try:
+        total = int(total_text) if total_text is not None else None
+    except ValueError as exc:
+        raise BNFResponseError("BnF returned an invalid numberOfRecords") from exc
+    if total is None or total < 0:
+        raise BNFResponseError("BnF response has no valid numberOfRecords")
+
+    raw_records = root.findall(".//srw:records/srw:record", namespaces=_SRW_NAMESPACES)
+    parsed_records: list[Optional[dict]] = []
+    for record in raw_records:
+        marc_record = record.find(".//mxc:record", namespaces=_SRW_NAMESPACES)
+        if marc_record is None:
+            parsed_records.append(None)
+            continue
+
+        wrapper = etree.Element(
+            f"{{{_SRW_NS}}}searchRetrieveResponse",
+            nsmap={"srw": _SRW_NS, "mxc": _MXC_NS},
+        )
+        etree.SubElement(wrapper, f"{{{_SRW_NS}}}numberOfRecords").text = "1"
+        records = etree.SubElement(wrapper, f"{{{_SRW_NS}}}records")
+        srw_record = etree.SubElement(records, f"{{{_SRW_NS}}}record")
+        record_data = etree.SubElement(srw_record, f"{{{_SRW_NS}}}recordData")
+        record_data.append(marc_record)
+        parsed_records.append(parse_unimarc_xml(etree.tostring(wrapper)))
+
+    return total, parsed_records, len(raw_records)
+
+
+class AsyncBNFClient(AsyncHTTPProviderClient):
+    """Reusable asynchronous client for BnF SRU lookups and bulk ISBN retrieval.
+
+    Use one instance for a whole job so HTTP connections are reused. The async
+    context manager owns and closes its ``httpx.AsyncClient``. Bulk methods
+    return parsed bibliographic dictionaries only; they never write to BCD's
+    catalogue or create inventory items.
     """
-    Search BNF catalog by ISBN and return bibliographic data.
 
-    Args:
-        isbn: ISBN-10 or ISBN-13 (with or without hyphens)
-        timeout: Request timeout in seconds
+    def __init__(
+        self,
+        *,
+        url: Optional[str] = None,
+        rate_limit: Optional[float] = None,
+        max_concurrency: int = 2,
+        batch_size: int = _MAX_SRU_RECORDS,
+        page_size: int = _MAX_SRU_RECORDS,
+        timeout: float = 20.0,
+        max_attempts: int = 1,
+        retry_base_delay: float = 0.5,
+        retry_max_delay: float = 30.0,
+        max_pages: int = _MAX_SRU_PAGES,
+        transport: Optional[httpx.AsyncBaseTransport] = None,
+        sleep=None,
+    ) -> None:
+        if not 1 <= batch_size <= _MAX_SRU_RECORDS:
+            raise ValueError(f"batch_size must be between 1 and {_MAX_SRU_RECORDS}")
+        if not 1 <= page_size <= _MAX_SRU_RECORDS:
+            raise ValueError(f"page_size must be between 1 and {_MAX_SRU_RECORDS}")
+        if max_pages < 1:
+            raise ValueError("max_pages must be positive")
 
-    Returns:
-        Dictionary with bibliographic metadata or None if not found
+        configured_rate = 1.0 / _MIN_REQUEST_INTERVAL
+        super().__init__(
+            rate_limit=configured_rate if rate_limit is None else rate_limit,
+            max_concurrency=max_concurrency,
+            timeout=timeout,
+            max_attempts=max_attempts,
+            retry_base_delay=retry_base_delay,
+            retry_max_delay=retry_max_delay,
+            transport=transport,
+            sleep=sleep,
+        )
+        self.url = url or _BNF_URL
+        self.batch_size = batch_size
+        self.page_size = page_size
+        self.max_pages = max_pages
 
-    Raises:
-        httpx.HTTPError: If network error occurs (caller should handle)
+    def _is_retryable_error(self, error: Exception) -> bool:
+        return isinstance(error, BNFTransientError) or super()._is_retryable_error(error)
 
-    Example:
-        >>> data = search_by_isbn("978-2-8006-8734-6")
-        >>> print(data['title'])
-        "L'équipe des mascrottes"
+    async def _fetch_page(
+        self, params: dict[str, str], timeout: Optional[float] = None
+    ) -> tuple[int, list[Optional[dict]], int]:
+        result = await self._request(
+            "POST",
+            self.url,
+            data=params,
+            timeout=timeout,
+            response_parser=lambda response: asyncio.to_thread(_parse_sru_page, response.content),
+        )
+        return result
 
-    Reference: /specs/001-school-library-system/contracts/bnf-sru-api.md
-    """
-    import httpx  # lazy — only loaded on first ISBN lookup
+    @staticmethod
+    def _query_params(query: str, start_record: int, page_size: int) -> dict[str, str]:
+        return {
+            "version": "1.2",
+            "operation": "searchRetrieve",
+            "query": query,
+            "recordSchema": "unimarcxchange",
+            "maximumRecords": str(page_size),
+            "startRecord": str(start_record),
+        }
 
-    isbn_normalized = _normalize_isbn(isbn)
+    async def _iter_query_records(
+        self,
+        query: str,
+        *,
+        page_size: int,
+        maximum_results: Optional[int] = None,
+        timeout: Optional[float] = None,
+        max_pages: Optional[int] = None,
+        raise_on_page_limit: bool = True,
+        record_filter: Optional[Callable[[dict], bool]] = None,
+    ) -> AsyncIterator[dict]:
+        start_record = 1
+        total_records: Optional[int] = None
+        yielded = 0
+        page_limit = self.max_pages if max_pages is None else min(max_pages, self.max_pages)
+        if page_limit < 1:
+            raise ValueError("max_pages must be positive")
 
-    if not isbn_normalized:
-        logger.warning(f"Invalid ISBN: {isbn}")
+        for _page_number in range(1, page_limit + 1):
+            if total_records is not None and start_record > total_records:
+                return
+            total_records, records, raw_count = await self._fetch_page(
+                self._query_params(query, start_record, page_size), timeout=timeout
+            )
+            if raw_count == 0 and start_record <= total_records:
+                raise BNFResponseError(
+                    f"BnF pagination stalled at startRecord={start_record} of {total_records}"
+                )
+
+            for record in records:
+                if record is None or (record_filter is not None and not record_filter(record)):
+                    continue
+                yield record
+                yielded += 1
+                if maximum_results is not None and yielded >= maximum_results:
+                    return
+
+            start_record += raw_count
+
+        if raise_on_page_limit and total_records is not None and start_record <= total_records:
+            raise BNFResponseError(
+                f"BnF pagination exceeded the safety limit of {page_limit} pages"
+            )
+
+    _normalize_isbns = staticmethod(normalize_isbns)
+
+    def _isbn_query(self, batch: list[str]) -> str:
+        return f'bib.isbn any "{" ".join(batch)}"'
+
+    async def search_by_isbn(self, isbn: str, *, timeout: Optional[float] = None) -> Optional[dict]:
+        """Search one ISBN asynchronously and request at most one notice."""
+        try:
+            normalized = self._normalize_isbns([isbn])
+        except ValueError:
+            logger.warning("Invalid ISBN for BnF lookup: %r", isbn)
+            return None
+        if not normalized:
+            return None
+        query = self._isbn_query(normalized)
+        async for record in self._iter_query_records(
+            query,
+            page_size=1,
+            maximum_results=1,
+            timeout=timeout,
+            max_pages=1,
+            raise_on_page_limit=False,
+        ):
+            return record
         return None
 
-    # Build query
-    query = f'bib.isbn all "{isbn_normalized}"'
+    async def find_covers(self, isbn: str, *, timeout: Optional[float] = None) -> list[str]:
+        """Expose a parsed BnF notice cover through the shared cover interface."""
+        notice = await self.search_by_isbn(isbn, timeout=timeout)
+        cover_url = notice.get("cover_url") if notice else None
+        return [cover_url] if cover_url else []
 
-    # Build request parameters
-    params = {
-        "version": "1.2",
-        "operation": "searchRetrieve",
-        "query": query,
-        "recordSchema": "unimarcxchange",
-        "maximumRecords": "1",
-    }
-
-    try:
-        # Rate limiting
-        _rate_limit()
-
-        # Make request
-        logger.info(f"Searching BNF for ISBN: {isbn_normalized}")
-
-        with httpx.Client() as client:
-            response = client.get(_BNF_URL, params=params, timeout=timeout)
-            response.raise_for_status()
-
-        # Parse response
-        return parse_unimarc_xml(response.content)
-
-    except httpx.TimeoutException:
-        logger.error(f"BNF API timeout for ISBN {isbn_normalized}")
-        raise
-
-    except httpx.HTTPStatusError as e:
-        logger.error(f"BNF API HTTP error: {e.response.status_code}")
-        raise
-
-    except httpx.HTTPError as e:
-        logger.error(f"BNF API error: {e}")
-        raise
-
-
-def search_by_title(title: str, timeout: int = 10, limit: int = 10) -> list[dict]:
-    """Search BnF by title and return up to ten usable bibliographic records."""
-    clean_title = re.sub(r'["\\]', " ", (title or "")).strip()
-    if not clean_title:
-        return []
-
-    limit = min(max(int(limit), 1), 10)
-    params = {
-        "version": "1.2",
-        "operation": "searchRetrieve",
-        "query": f'bib.title all "{clean_title}"',
-        "recordSchema": "unimarcxchange",
-        "maximumRecords": str(limit),
-    }
-
-    try:
-        import httpx
-
-        _rate_limit()
-        with httpx.Client() as client:
-            response = client.get(_BNF_URL, params=params, timeout=timeout)
-            response.raise_for_status()
-
-        from lxml import etree
-
-        root = etree.fromstring(response.content)
-        namespaces = {
-            "srw": "http://www.loc.gov/zing/srw/",
-            "mxc": "info:lc/xmlns/marcxchange-v2",
-        }
+    async def search_by_title_author(
+        self,
+        title: str,
+        author_lastname: str,
+        *,
+        limit: int = 10,
+        timeout: Optional[float] = None,
+    ) -> list[dict]:
+        """Search BnF by both title and author, returning bounded candidates."""
+        clean_title = _clean_cql_term(title)
+        clean_author = _clean_cql_term(author_lastname)
+        if not clean_title or not clean_author:
+            return []
+        result_limit = min(max(int(limit), 1), 10)
+        query = f'(bib.title all "{clean_title}") and (bib.author all "{clean_author}")'
         results = []
-        for record_data in root.findall(".//srw:recordData", namespaces):
-            marc_record = record_data.find(".//mxc:record", namespaces)
-            if marc_record is None:
-                continue
-
-            wrapper = etree.Element(
-                "{http://www.loc.gov/zing/srw/}searchRetrieveResponse",
-                nsmap={"srw": namespaces["srw"], "mxc": namespaces["mxc"]},
-            )
-            etree.SubElement(wrapper, "{http://www.loc.gov/zing/srw/}numberOfRecords").text = "1"
-            records = etree.SubElement(wrapper, "{http://www.loc.gov/zing/srw/}records")
-            record = etree.SubElement(records, "{http://www.loc.gov/zing/srw/}record")
-            record_data_wrapper = etree.SubElement(
-                record, "{http://www.loc.gov/zing/srw/}recordData"
-            )
-            record_data_wrapper.append(marc_record)
-
-            result = parse_unimarc_xml(etree.tostring(wrapper))
-            if result and result.get("title") and len(results) < limit:
-                results.append(result)
+        async for record in self._iter_query_records(
+            query,
+            page_size=result_limit,
+            maximum_results=result_limit,
+            timeout=timeout,
+            record_filter=lambda record: bool(record.get("title")),
+        ):
+            results.append(record)
         return results
 
-    except httpx.TimeoutException:
-        logger.error("BNF API timeout for title search")
-        raise
-    except httpx.HTTPStatusError as exc:
-        logger.error("BNF API HTTP error: %s", exc.response.status_code)
-        raise
-    except httpx.HTTPError as exc:
-        logger.error("BNF API error: %s", exc)
-        raise
+    async def search_by_text(
+        self, query: str, *, limit: int = 10, timeout: Optional[float] = None
+    ) -> list[dict]:
+        """Search BnF title text asynchronously, capped at ten candidates."""
+        clean_title = _clean_cql_term(query)
+        if not clean_title:
+            return []
+        result_limit = min(max(int(limit), 1), 10)
+        sru_query = f'bib.title all "{clean_title}"'
+        results = []
+        async for record in self._iter_query_records(
+            sru_query,
+            page_size=result_limit,
+            maximum_results=result_limit,
+            timeout=timeout,
+            record_filter=lambda record: bool(record.get("title")),
+        ):
+            if record.get("title"):
+                results.append(record)
+        return results
+
+    async def iter_many(
+        self,
+        isbns: Iterable[str],
+        *,
+        batch_size: Optional[int] = None,
+        timeout: Optional[float] = None,
+    ) -> AsyncIterator[dict]:
+        """Yield notices batch-by-batch to keep memory bounded for large inputs."""
+        normalized = self._normalize_isbns(isbns, strict=False)
+        size = self.batch_size if batch_size is None else batch_size
+        if not 1 <= size <= _MAX_SRU_RECORDS:
+            raise ValueError(f"batch_size must be between 1 and {_MAX_SRU_RECORDS}")
+
+        for offset in range(0, len(normalized), size):
+            query = self._isbn_query(normalized[offset : offset + size])
+            async for record in self._iter_query_records(
+                query, page_size=self.page_size, timeout=timeout
+            ):
+                yield record
+
+    async def search_many(
+        self,
+        isbns: Iterable[str],
+        *,
+        batch_size: Optional[int] = None,
+        timeout: Optional[float] = None,
+    ) -> list[dict]:
+        """Fetch all matching notices in bounded-concurrency ISBN batches.
+
+        Results are grouped in input-batch order. For inputs too large to keep
+        all parsed notices in memory, consume :meth:`iter_many` instead.
+        """
+        normalized = self._normalize_isbns(isbns, strict=False)
+        size = self.batch_size if batch_size is None else batch_size
+        if not 1 <= size <= _MAX_SRU_RECORDS:
+            raise ValueError(f"batch_size must be between 1 and {_MAX_SRU_RECORDS}")
+        batches = [normalized[offset : offset + size] for offset in range(0, len(normalized), size)]
+
+        async def fetch_batch(batch: list[str]) -> list[dict]:
+            records = []
+            async for record in self._iter_query_records(
+                self._isbn_query(batch), page_size=self.page_size, timeout=timeout
+            ):
+                records.append(record)
+            return records
+
+        records = []
+        work_window = max(1, self.max_concurrency * 4)
+        for offset in range(0, len(batches), work_window):
+            tasks = [
+                asyncio.create_task(fetch_batch(batch))
+                for batch in batches[offset : offset + work_window]
+            ]
+            try:
+                batch_results = await asyncio.gather(*tasks)
+            except BaseException:
+                for task in tasks:
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                raise
+            records.extend(record for batch in batch_results for record in batch)
+        return records

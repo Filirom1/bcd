@@ -6,17 +6,21 @@ import {
     removeItem,
     getJSON,
     setJSON,
+    getSessionJSON,
+    setSessionJSON,
     clearStorage
 } from '../../../src/bcd_web_vue/js/utils/storage.js';
 
 beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
 afterEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     vi.restoreAllMocks();
 });
 
@@ -47,6 +51,15 @@ describe('localStorage Utility Adapter', () => {
         const fallback = { empty: true };
         expect(getJSON('bad_json', fallback)).toEqual(fallback);
         expect(console.error).toHaveBeenCalled();
+    });
+
+    it('stores JSON in prefixed sessionStorage for the current browser session', () => {
+        const preferences = { providers: ['bnf'], useIdentifiers: false };
+        setSessionJSON('notice_enrichment', preferences);
+
+        expect(sessionStorage.getItem('bcd_notice_enrichment')).toBe(JSON.stringify(preferences));
+        expect(getSessionJSON('notice_enrichment')).toEqual(preferences);
+        expect(localStorage.getItem('bcd_notice_enrichment')).toBeNull();
     });
 
     it('clears only bcd prefixed keys', () => {

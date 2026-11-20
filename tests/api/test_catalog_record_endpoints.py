@@ -1,17 +1,22 @@
 from types import SimpleNamespace
 
+import pytest
+
 from src.bcd_api.api.v1 import catalog
+from src.bcd_api.schemas.bibliographic_record import BibliographicRecordUpdate
 
 
-def test_update_record_delegates_payload(monkeypatch):
+@pytest.mark.asyncio
+async def test_update_record_delegates_payload(monkeypatch):
     expected = SimpleNamespace(id=4, title="Updated")
     calls = []
     monkeypatch.setattr(
         catalog.catalog_service, "update_record", lambda **kwargs: calls.append(kwargs) or expected
     )
-    payload = {"title": "Updated"}
-    assert catalog.update_record_endpoint(4, payload, db="db") is expected
-    assert calls == [{"db": "db", "record_id": 4, "update_data": payload}]
+    payload = BibliographicRecordUpdate(title="Updated")
+    result = await catalog.update_record_endpoint(4, payload, db="db")
+    assert result is expected
+    assert calls == [{"db": "db", "record_id": 4, "update_data": {"title": "Updated"}}]
 
 
 def test_delete_record_uses_bulk_service(monkeypatch):

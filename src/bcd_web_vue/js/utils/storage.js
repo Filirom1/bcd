@@ -88,6 +88,41 @@ export function setJSON(key, value) {
 }
 
 /**
+ * Safely get and parse a JSON value from sessionStorage.
+ * @param {string} key
+ * @param {any} fallback
+ * @returns {any}
+ */
+export function getSessionJSON(key, fallback = null) {
+    try {
+        const value = globalThis.sessionStorage.getItem(getPrefixedKey(key));
+        if (value === null) return fallback;
+        try {
+            return JSON.parse(value);
+        } catch (e) {
+            console.error(`Failed to parse session JSON for key '${key}':`, e);
+            return fallback;
+        }
+    } catch (e) {
+        console.warn(`sessionStorage.getItem('${key}') blocked by browser:`, e instanceof Error ? e.message : String(e));
+        return fallback;
+    }
+}
+
+/**
+ * Safely stringify and set a JSON value in sessionStorage.
+ * @param {string} key
+ * @param {any} value
+ */
+export function setSessionJSON(key, value) {
+    try {
+        globalThis.sessionStorage.setItem(getPrefixedKey(key), JSON.stringify(value));
+    } catch (e) {
+        console.warn(`sessionStorage.setItem('${key}') blocked by browser:`, e instanceof Error ? e.message : String(e));
+    }
+}
+
+/**
  * Clear all localStorage items that have the BCD prefix.
  */
 export function clearStorage() {

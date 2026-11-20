@@ -17,9 +17,11 @@ import ItemEditForm from './ItemEditForm.js';
 import CopiesList from './CopiesList.js';
 import RecordDeleteDialog from './RecordDeleteDialog.js';
 import BibliographicFields from './BibliographicFields.js';
+import CoverPickerModal from '../cataloging/CoverPickerModal.js';
 import { getLocalizedErrorMessage } from '../../models/error.js';
 import { isPeriodicalRecord } from '../../utils/domain.js';
 import { useErrorHandler } from '../../composables/useErrorHandler.js';
+import { useNotification } from '../../composables/useNotification.js';
 import { useAppState } from '../../composables/useAppState.js';
 import { useItemBadge } from '../../composables/useItemBadge.js';
 import { getItemStatusBadge, getItemConditionLabel } from '../../utils/itemPresentation.js';
@@ -40,7 +42,8 @@ export default defineComponent({
         ItemEditForm,
         CopiesList,
         RecordDeleteDialog,
-        BibliographicFields
+        BibliographicFields,
+        CoverPickerModal
     },
 
     props: {
@@ -66,7 +69,7 @@ export default defineComponent({
         }
     },
 
-    emits: ['close', 'update:show', 'saved', 'deleted', 'quick-return', 'view-borrower'],
+    emits: ['close', 'update:show', 'saved', 'deleted', 'quick-return', 'view-borrower', 'enrich-notice'],
 
     setup(props, { emit }) {
         const { t, locale } = useI18n();
@@ -76,6 +79,7 @@ export default defineComponent({
         const settingsValue = computed(() => props.settings || globalSettings.value);
         const { getShelfBadge, getCoteBadge } = useItemBadge(settingsValue);
         const { handleError, handleValidationError } = useErrorHandler(t);
+        const { success } = useNotification();
 
         const record = ref(null);
         const items = ref([]);
@@ -89,6 +93,85 @@ export default defineComponent({
 
         // Edit mode state
         const isEditMode = ref(props.initialMode === 'edit');
+        const selectedCover = ref(null);
+        const coverPickerOpen = ref(false);
+        const isSavingCover = ref(false);
+        const hasCoverIsbn = computed(() => Boolean(record.value?.isbn_value || record.value?.isbn));
+        const canEditCover = computed(() => isEditMode.value && hasCoverIsbn.value);
+        const canLoadMissingCover = computed(() => Boolean(
+            !isEditMode.value && !record.value?.cover_image && hasCoverIsbn.value
+        ));
+        const canOpenCoverPicker = computed(() => (
+            canEditCover.value || canLoadMissingCover.value
+        ));
+        const coverPreviewUrl = computed(() => {
+            if (selectedCover.value?.cover_url) return selectedCover.value.cover_url;
+            return record.value?.cover_image ? `/covers/${record.value.cover_image}` : '';
+        });
+        const coverAttribution = computed(() => {
+            if (selectedCover.value?.source !== 'bnf') return '';
+            const date = selectedCover.value.retrieved_at
+                ? new Date(selectedCover.value.retrieved_at)
+                : new Date();
+            return t('cataloging.bnf_cover_attribution', {
+                date: new Intl.DateTimeFormat(locale.value || undefined, { dateStyle: 'medium' }).format(date)
+            });
+        });
+
+        const openCoverPicker = () => {
+            if (canOpenCoverPicker.value && !isSavingCover.value) coverPickerOpen.value = true;
+        };
+        const applyCoverSelection = async selection => {
+            coverPickerOpen.value = false;
+            coverLoadFailed.value = false;
+
+            if (isEditMode.value) {
+                selectedCover.value = selection;
+                return;
+            }
+            if (!canLoadMissingCover.value || isSavingCover.value) return;
+
+            isSavingCover.value = true;
+            try {
+                const updatedRecord = await apiClient.patch(`/catalog/records/${record.value.id}`, {
+                    cover_selection: selection
+                });
+                record.value = updatedRecord;
+                initForm(updatedRecord);
+                selectedCover.value = null;
+                coverLoadFailed.value = false;
+                emit('saved', updatedRecord);
+                events.emit('catalog:refresh');
+                success(t('cataloging.cover_saved_success'));
+            } catch (error) {
+                handleError(error, { fallbackMessage: t('cataloging.cover_save_failed') });
+            } finally {
+                isSavingCover.value = false;
+            }
+        };
+
+        const applyEnrichedValues = values => {
+            if (!record.value || !values) return;
+            const listFields = ['authors', 'illustrators', 'keywords'];
+            const numberFields = ['page_count', 'publication_year'];
+            const toFormValue = (field, value) => {
+                if (listFields.includes(field)) return Array.isArray(value) ? value : [];
+                if (field === 'has_illustrations') return Boolean(value);
+                if (numberFields.includes(field)) return value || null;
+                return value || '';
+            };
+            const sameValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+
+            Object.entries(values).forEach(([field, value]) => {
+                if (!(field in formData.value)) return;
+                const formIsUnchanged = sameValue(
+                    formData.value[field],
+                    toFormValue(field, record.value[field])
+                );
+                if (formIsUnchanged) formData.value[field] = toFormValue(field, value);
+                record.value[field] = value;
+            });
+        };
 
         // Form data (all 23 editable fields from BibliographicRecordUpdate)
         const formData = ref({
@@ -175,6 +258,7 @@ export default defineComponent({
                 itemsLoadError.value = '';
                 holdsLoadError.value = '';
                 coverLoadFailed.value = false;
+                selectedCover.value = null;
                 itemHistoryLoaded.value = false;
                 itemHistoryError.value = '';
                 itemHistoryItems.value = [];
@@ -418,6 +502,8 @@ export default defineComponent({
         };
 
         const handleCancelEdit = () => {
+            selectedCover.value = null;
+            coverPickerOpen.value = false;
             if (props.initialMode === 'edit') {
                 handleClose();
             } else {
@@ -496,9 +582,12 @@ export default defineComponent({
                         payload[key] = value;
                     }
                 });
+                if (selectedCover.value) payload.cover_selection = selectedCover.value;
 
                 const updatedRecord = await apiClient.patch(`/catalog/records/${record.value.id}`, payload);
                 record.value = updatedRecord;
+                selectedCover.value = null;
+                coverLoadFailed.value = false;
                 emit('saved', updatedRecord);
                 events.emit('catalog:refresh');
 
@@ -599,7 +688,18 @@ export default defineComponent({
             showItemEditModal,
             editingItem,
             showDeleteDialog,
-            isPeriodicalRecord: computed(() => isPeriodicalRecord(record.value))
+            isPeriodicalRecord: computed(() => isPeriodicalRecord(record.value)),
+            selectedCover,
+            coverPickerOpen,
+            canEditCover,
+            canLoadMissingCover,
+            canOpenCoverPicker,
+            isSavingCover,
+            coverPreviewUrl,
+            coverAttribution,
+            openCoverPicker,
+            applyCoverSelection,
+            applyEnrichedValues
         };
     },
 
@@ -642,16 +742,37 @@ export default defineComponent({
                     <div class="col-md-4">
                         <div class="card bg-light position-sticky" style="top: 1rem;">
                             <div class="card-body text-center">
-                                <div class="mb-3">
+                                <div class="mb-3"
+                                    :role="canOpenCoverPicker ? 'button' : null"
+                                    :tabindex="canOpenCoverPicker ? 0 : null"
+                                    :aria-label="canOpenCoverPicker ? t('cataloging.choose_cover_title') : null"
+                                    :aria-haspopup="canOpenCoverPicker ? 'dialog' : null"
+                                    :title="canOpenCoverPicker
+                                        ? t('cataloging.choose_cover_help')
+                                        : (!isEditMode && record.cover_image ? t('cataloging.edit_cover_prompt') : null)"
+                                    :style="canOpenCoverPicker ? { cursor: 'pointer' } : null"
+                                    data-testid="record-detail-cover-trigger"
+                                    @click="openCoverPicker"
+                                    @keydown.enter.prevent="openCoverPicker"
+                                    @keydown.space.prevent="openCoverPicker">
                                     <img
-                                        v-if="record.cover_image && !coverLoadFailed"
-                                        :src="'/covers/' + record.cover_image"
+                                        v-if="coverPreviewUrl && !coverLoadFailed"
+                                        :src="coverPreviewUrl"
                                         :alt="record.title"
                                         class="img-fluid rounded shadow-sm"
                                         style="max-height: 200px; object-fit: contain;"
                                         @error="coverLoadFailed = true"
                                     />
                                     <i v-else class="bi bi-book display-4 text-muted"></i>
+                                </div>
+                                <div v-if="isSavingCover" class="small text-muted mb-2" role="status"
+                                    data-testid="saving-cover-status">
+                                    <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                                    {{ t('cataloging.cover_saving') }}
+                                </div>
+                                <div v-if="coverAttribution" class="small text-muted mb-3"
+                                    data-testid="record-detail-bnf-cover-attribution">
+                                    {{ coverAttribution }}
                                 </div>
                                 <h6>{{ t('catalog.total_copies') }}</h6>
                                 <h2 class="mb-0">{{ items.length }}</h2>
@@ -905,10 +1026,20 @@ export default defineComponent({
                       <i class="bi bi-trash me-1"></i>
                       {{ t('common.delete') }}
                     </button>
-                    <div>
+                    <div class="d-flex flex-wrap justify-content-end gap-2">
                         <button
                           type="button"
-                          class="btn btn-secondary me-2"
+                          class="btn btn-outline-primary"
+                          data-testid="button-rerun-enrichment"
+                          @click="$emit('enrich-notice', record.id)"
+                          :disabled="isSubmitting"
+                        >
+                          <i class="bi bi-cloud-download me-1"></i>
+                          {{ t('catalog.notice_enrichment.rerun_button') }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-secondary"
                           data-testid="button-cancel"
                           @click="handleCancelEdit"
                           :disabled="isSubmitting"
@@ -928,6 +1059,14 @@ export default defineComponent({
                 </div>
             </template>
         </modal>
+
+        <cover-picker-modal
+            v-if="coverPickerOpen && record"
+            :open="coverPickerOpen"
+            :record-id="record.id"
+            @close="coverPickerOpen = false"
+            @select="applyCoverSelection"
+        />
 
         <!-- Item Edit Modal -->
         <item-edit-form

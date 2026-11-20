@@ -18,7 +18,7 @@ class CirculationPage(BasePage):
     BORROWER_CARD = ".borrower-strip, .card-header h5, .card-header"
     ITEM_INPUT = "input.font-monospace"  # Matches the font-monospace class of the item input
     CHECKOUT_BUTTON = 'button.btn-success:has-text("Emprunter"), button:has-text("Checkout")'
-    RETURN_BUTTON = 'button.btn-info:has-text("Retourner"), button:has-text("Return")'
+    RETURN_BUTTON = 'button.btn-primary:has-text("Retourner"), button:has-text("Return")'
     SCANNED_ITEMS_LIST = "table tbody tr"
     RENEW_ALL_BUTTON = 'button:has-text("Renouveler tout"), button:has-text("Renew All")'
     AUTOCOMPLETE_DROPDOWN = ".autocomplete-dropdown"

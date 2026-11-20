@@ -67,6 +67,84 @@ describe('ApiClient', () => {
         expect(options.headers.get('Content-Type')).toBe('application/json');
     });
 
+    it('streams progress events and returns the final result from a POST event stream', async () => {
+        const body = [
+            'event: progress\ndata: {"phase":"identifier","provider":"bnf","status":"searching"}\n\n',
+            'event: result\ndata: {"records":[]}\n\n'
+        ].join('');
+        const fetchMock = vi.fn().mockResolvedValue(new Response(body, {
+            headers: { 'Content-Type': 'text/event-stream' }
+        }));
+        vi.stubGlobal('fetch', fetchMock);
+        const client = new ApiClient('/api/v1', { getLocale: () => 'fr' });
+        const onEvent = vi.fn();
+
+        await expect(client.postEventStream(
+            '/catalog/notices/enrichment/preview/stream',
+            { record_ids: [10] },
+            {},
+            { onEvent, skipGlobalLoading: true }
+        )).resolves.toEqual({ records: [] });
+
+        const [url, options] = fetchMock.mock.calls[0];
+        expect(new URL(url).pathname).toBe('/api/v1/catalog/notices/enrichment/preview/stream');
+        expect(options.method).toBe('POST');
+        expect(options.headers.get('Accept')).toBe('text/event-stream');
+        expect(options.headers.get('Accept-Language')).toBe('fr');
+        expect(onEvent).toHaveBeenCalledWith({
+            phase: 'identifier', provider: 'bnf', status: 'searching'
+        });
+    });
+
+    it('normalizes event-stream failures to ApiError', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(new Response(
+            'event: error\ndata: {"detail":"Notice preview failed."}\n\n',
+            { headers: { 'Content-Type': 'text/event-stream' } }
+        ));
+        vi.stubGlobal('fetch', fetchMock);
+        const client = new ApiClient();
+
+        await expect(client.postEventStream('/stream', {}, {}, { skipGlobalLoading: true }))
+            .rejects.toMatchObject({
+                name: 'ApiError', code: 'unknown_error', statusCode: 500,
+                message: 'Notice preview failed.'
+            });
+
+        fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        await expect(client.postEventStream('/stream', {}, {}, { skipGlobalLoading: true }))
+            .rejects.toMatchObject({ name: 'ApiError', code: 'network_error', statusCode: 0 });
+    });
+
+    it('parses CRLF split across chunks and CR-only event delimiters', async () => {
+        const chunks = [
+            'event: progress\r',
+            '\ndata: {"provider":"bnf"}\r',
+            '\n\r',
+            '\nevent: result\rdata: {"records":[]}\r\r'
+        ];
+        const body = new ReadableStream({
+            start(controller) {
+                chunks.forEach(chunk => controller.enqueue(new TextEncoder().encode(chunk)));
+                controller.close();
+            }
+        });
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, body });
+        vi.stubGlobal('fetch', fetchMock);
+        const client = new ApiClient();
+        const onEvent = vi.fn();
+        const controller = new AbortController();
+
+        await expect(client.postEventStream(
+            '/catalog/notices/enrichment/preview/stream',
+            { record_ids: [10] },
+            {},
+            { onEvent, signal: controller.signal, skipGlobalLoading: true }
+        )).resolves.toEqual({ records: [] });
+
+        expect(onEvent).toHaveBeenCalledWith({ provider: 'bnf' });
+        expect(fetchMock.mock.calls[0][1].signal).toBe(controller.signal);
+    });
+
     it('does not override the multipart content type for FormData', async () => {
         const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ imported: 1 }));
         vi.stubGlobal('fetch', fetchMock);

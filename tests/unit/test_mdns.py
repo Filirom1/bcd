@@ -12,6 +12,13 @@ def test_normalize_hostname():
     assert mdns.normalize_hostname("---") == ""
 
 
+@pytest.mark.asyncio
+async def test_stop_mdns_is_safe_when_startup_never_created_zeroconf(monkeypatch):
+    monkeypatch.setattr(mdns, "_zeroconf", None)
+
+    await mdns.stop_mdns()
+
+
 def test_get_local_ip_uses_socket_address():
     socket_mod = __import__("socket")
     fake = type(

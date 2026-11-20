@@ -57,7 +57,6 @@ BEST PRACTICES DEMONSTRATED:
 """
 
 from datetime import date, datetime, timedelta
-from unittest.mock import patch
 
 import pytest
 from sqlalchemy import text
@@ -103,9 +102,7 @@ class TestBibliographicRecordCreation:
         record_data = BibliographicRecordCreate(title="The Great Gatsby", isbn="9780743273565")
 
         # Act
-        result = catalog_service.create_bibliographic_record(
-            db_session, record_data, isbn_lookup=False
-        )
+        result = catalog_service.create_bibliographic_record(db_session, record_data)
 
         # Assert
         assert result.id is not None
@@ -146,9 +143,7 @@ class TestBibliographicRecordCreation:
         )
 
         # Act
-        result = catalog_service.create_bibliographic_record(
-            db_session, record_data, isbn_lookup=False
-        )
+        result = catalog_service.create_bibliographic_record(db_session, record_data)
 
         # Assert - Verify all fields
         assert result.id is not None
@@ -167,174 +162,6 @@ class TestBibliographicRecordCreation:
         assert result.description == "The adventures of a mouse in New York City"
         assert "mouse" in result.keywords
 
-    @patch("src.bcd_api.services.external.bnf.search_by_isbn")
-    def test_create_bibliographic_record_with_bnf_lookup(self, mock_search, db_session):
-        """
-        Test creating a bibliographic record with BNF API lookup.
-
-        This tests the automatic ISBN lookup feature where the system
-        fetches metadata from the BNF (French National Library) API.
-        The BNF data should populate most fields automatically.
-        """
-        # Arrange - Mock BNF API response
-        mock_search.return_value = {
-            "title": "L'équipe des mascrottes",
-            "authors": ["Petit, Dominique"],
-            "publisher": "Hemma",
-            "publication_year": 2004,
-            "language": "fr",
-            "country_code": "be",
-            "isbn": "2800687347",
-            "page_count": 83,
-            "has_illustrations": True,
-            "medium_type": "Livre",
-            "target_audience": "child",
-        }
-
-        record_data = BibliographicRecordCreate(
-            title="Placeholder",  # This should be overridden by BNF
-            isbn="2-8006-8734-7",
-        )
-
-        # Act
-        result = catalog_service.create_bibliographic_record(
-            db_session, record_data, isbn_lookup=True
-        )
-
-        # Assert
-        assert result.id is not None
-        # BNF data should override placeholder title
-        assert result.title == "L'équipe des mascrottes"
-        assert "Petit, Dominique" in result.authors
-        assert result.publisher == "Hemma"
-        assert result.publication_year == 2004
-        assert result.language == "fr"
-        assert result.page_count == 83
-
-        # Verify BNF service was called with normalized ISBN
-        mock_search.assert_called_once()
-
-    @patch("src.bcd_api.services.external.bnf.search_by_isbn")
-    def test_create_bibliographic_record_bnf_fallback_on_error(self, mock_search, db_session):
-        """
-        Test graceful fallback when BNF lookup fails.
-
-        If the BNF API is down or returns an error, the system should
-        fall back to manual entry mode using the provided data.
-        """
-        # Arrange - Mock BNF API failure
-        mock_search.side_effect = Exception("BNF API unavailable")
-
-        record_data = BibliographicRecordCreate(title="Test Book", isbn="9781234567890")
-
-        # Act - Should not raise exception
-        result = catalog_service.create_bibliographic_record(
-            db_session, record_data, isbn_lookup=True
-        )
-
-        # Assert - Should use manual data
-        assert result.id is not None
-        assert result.title == "Test Book"
-        assert result.isbn == "isbn:9781234567890"
-
-    @patch("src.bcd_api.services.external.sudoc.search_by_isbn")
-    @patch("src.bcd_api.services.external.google_books.search_by_isbn")
-    @patch("src.bcd_api.services.external.bnf.search_by_isbn")
-    def test_lookup_isbn_falls_back_to_google_when_bnf_returns_none(
-        self, mock_bnf, mock_google, mock_sudoc, db_session
-    ):
-        """
-        Test that lookup_isbn falls back to Google Books when BNF returns None.
-
-        Business rule: BNF is the primary source for French books, but Google
-        Books is used as a fallback when BNF has no record for the given ISBN.
-        """
-        # Arrange — BNF finds nothing, Google Books returns data
-        mock_bnf.return_value = None
-        mock_google.return_value = {
-            "title": "Stuart Little",
-            "authors": ["White, E.B."],
-            "publisher": "Ecole des loisirs",
-            "publication_year": 2000,
-            "language": "fr",
-            "isbn": "2211056466",
-            "medium_type": "Livre",
-            "target_audience": "child",
-        }
-        mock_sudoc.return_value = None
-
-        # Act
-        result = catalog_service.lookup_isbn(db_session, "2211056466")
-
-        # Assert — Google Books data returned transparently
-        assert result is not None
-        assert result["title"] == "Stuart Little"
-        assert result["publisher"] == "Ecole des loisirs"
-        mock_bnf.assert_called_once()
-        mock_google.assert_called_once()
-
-    @patch("src.bcd_api.services.external.sudoc.search_by_isbn")
-    @patch("src.bcd_api.services.external.google_books.search_by_isbn")
-    @patch("src.bcd_api.services.external.bnf.search_by_isbn")
-    def test_lookup_isbn_falls_back_to_google_when_bnf_raises_network_error(
-        self, mock_bnf, mock_google, mock_sudoc, db_session
-    ):
-        """
-        Test that lookup_isbn falls back to Google Books when BNF raises a network error.
-
-        Business rule: if BNF is unreachable (offline mode), the lookup should
-        gracefully fall back to Google Books rather than propagating the exception.
-        """
-        import httpx
-
-        # Arrange — BNF raises a network error (offline), Google Books has the book
-        mock_bnf.side_effect = httpx.ConnectError("Network unreachable")
-        mock_google.return_value = {
-            "title": "Stuart Little",
-            "authors": ["White, E.B."],
-            "publisher": "Ecole des loisirs",
-            "publication_year": 2000,
-            "language": "fr",
-            "isbn": "2211056466",
-            "medium_type": "Livre",
-            "target_audience": "child",
-        }
-        mock_sudoc.return_value = None
-
-        # Act — should not raise
-        result = catalog_service.lookup_isbn(db_session, "2211056466")
-
-        # Assert — Google Books data returned despite BNF failure
-        assert result is not None
-        assert result["title"] == "Stuart Little"
-        mock_bnf.assert_called_once()
-        mock_google.assert_called_once()
-
-    @patch("src.bcd_api.services.external.sudoc.search_by_isbn")
-    @patch("src.bcd_api.services.external.google_books.search_by_isbn")
-    @patch("src.bcd_api.services.external.bnf.search_by_isbn")
-    def test_lookup_isbn_returns_none_when_all_sources_unreachable(
-        self, mock_bnf, mock_google, mock_sudoc, db_session
-    ):
-        """
-        Test that lookup_isbn returns None (→ 404) when all external sources fail.
-
-        Business rule: in fully offline mode, no catalog source is available.
-        The endpoint must return 404, not crash with 500.
-        """
-        import httpx
-
-        # Arrange — all sources raise network errors
-        mock_bnf.side_effect = httpx.ConnectError("Network unreachable")
-        mock_google.side_effect = httpx.ConnectError("Network unreachable")
-        mock_sudoc.side_effect = httpx.ConnectError("Network unreachable")
-
-        # Act — should not raise, must return None
-        result = catalog_service.lookup_isbn(db_session, "2211056466")
-
-        # Assert — None signals "not found" to the endpoint (→ 404)
-        assert result is None
-
     def test_create_bibliographic_record_duplicate_isbn_error(self, db_session):
         """
         Test that duplicate ISBNs are rejected with proper error message.
@@ -344,7 +171,7 @@ class TestBibliographicRecordCreation:
         """
         # Arrange - Create first record
         first_record = BibliographicRecordCreate(title="First Book", isbn="9780451524935")
-        catalog_service.create_bibliographic_record(db_session, first_record, isbn_lookup=False)
+        catalog_service.create_bibliographic_record(db_session, first_record)
 
         # Act & Assert - Try to create duplicate
         duplicate_record = BibliographicRecordCreate(
@@ -352,9 +179,7 @@ class TestBibliographicRecordCreation:
         )
 
         with pytest.raises(ConflictError) as exc_info:
-            catalog_service.create_bibliographic_record(
-                db_session, duplicate_record, isbn_lookup=False
-            )
+            catalog_service.create_bibliographic_record(db_session, duplicate_record)
 
         # Verify error message is helpful
         assert "already exists" in str(exc_info.value).lower()
@@ -374,9 +199,7 @@ class TestBibliographicRecordCreation:
         )
 
         # Act
-        result = catalog_service.create_bibliographic_record(
-            db_session, record_data, isbn_lookup=False
-        )
+        result = catalog_service.create_bibliographic_record(db_session, record_data)
 
         # Assert
         assert result.id is not None
@@ -398,9 +221,7 @@ class TestBibliographicRecordRetrieval:
         record_data = BibliographicRecordCreate(
             title="1984", isbn="9780451524935", authors=["Orwell, George"]
         )
-        created = catalog_service.create_bibliographic_record(
-            db_session, record_data, isbn_lookup=False
-        )
+        created = catalog_service.create_bibliographic_record(db_session, record_data)
 
         # Act
         result = catalog_service.get_bibliographic_record(db_session, created.id)
@@ -438,17 +259,14 @@ class TestBibliographicRecordSearch:
         catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Python Programming", isbn="9781111111111"),
-            isbn_lookup=False,
         )
         catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Java Programming", isbn="9782222222222"),
-            isbn_lookup=False,
         )
         catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Python for Data Science", isbn="9783333333333"),
-            isbn_lookup=False,
         )
 
         # Act - Search for "Python"
@@ -471,14 +289,12 @@ class TestBibliographicRecordSearch:
             BibliographicRecordCreate(
                 title="Harry Potter", isbn="9784444444444", authors=["Rowling, J.K."]
             ),
-            isbn_lookup=False,
         )
         catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(
                 title="The Casual Vacancy", isbn="9785555555555", authors=["Rowling, J.K."]
             ),
-            isbn_lookup=False,
         )
 
         # Act
@@ -500,7 +316,6 @@ class TestBibliographicRecordSearch:
             BibliographicRecordCreate(
                 title="The Hobbit", isbn="9786666666666", authors=["Tolkien, J.R.R."]
             ),
-            isbn_lookup=False,
         )
 
         # Act - Search for author name using general query
@@ -521,8 +336,7 @@ class TestBibliographicRecordSearch:
             ),
         ]
         created = [
-            catalog_service.create_bibliographic_record(db_session, record, isbn_lookup=False)
-            for record in records
+            catalog_service.create_bibliographic_record(db_session, record) for record in records
         ]
 
         results, total = catalog_service.search_bibliographic_records(db_session, q="Adele")
@@ -534,12 +348,10 @@ class TestBibliographicRecordSearch:
         coeur = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Cœur d’œuvre"),
-            isbn_lookup=False,
         )
         aether = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Æther"),
-            isbn_lookup=False,
         )
 
         for search_term, expected in (("coeur", coeur), ("oeuvre", coeur), ("aether", aether)):
@@ -553,7 +365,6 @@ class TestBibliographicRecordSearch:
         catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Adèle"),
-            isbn_lookup=False,
         )
 
         results, total = catalog_service.search_bibliographic_records(db_session, q="ad")
@@ -565,7 +376,6 @@ class TestBibliographicRecordSearch:
         record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Searchable keyword"),
-            isbn_lookup=False,
         )
 
         results, total = catalog_service.search_bibliographic_records(db_session, q="searchable")
@@ -605,12 +415,10 @@ class TestBibliographicRecordSearch:
         matching_record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Matching copy"),
-            isbn_lookup=False,
         )
         partial_match_record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Partial barcode match"),
-            isbn_lookup=False,
         )
         catalog_service.create_item(
             db_session,
@@ -630,7 +438,6 @@ class TestBibliographicRecordSearch:
         record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="1984"),
-            isbn_lookup=False,
         )
 
         results, total = catalog_service.search_bibliographic_records(db_session, q="1984")
@@ -649,7 +456,6 @@ class TestBibliographicRecordSearch:
             catalog_service.create_bibliographic_record(
                 db_session,
                 BibliographicRecordCreate(title=f"Book {i}", isbn=f"978999999999{i}"),
-                isbn_lookup=False,
             )
 
         # Act - Get first page (limit=2)
@@ -697,14 +503,12 @@ class TestBibliographicRecordSearch:
                 language="fr",
                 target_audience="child",
             ),
-            isbn_lookup=False,
         )
         catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(
                 title="Les Misérables", isbn="9788888888889", language="fr", target_audience="adult"
             ),
-            isbn_lookup=False,
         )
 
         # Act - Search with multiple filters
@@ -721,12 +525,10 @@ class TestBibliographicRecordSearch:
         matching = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Matching title", isbn="991", publication_year=2020),
-            isbn_lookup=False,
         )
         outside_range = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Outside range", isbn="992", publication_year=2010),
-            isbn_lookup=False,
         )
 
         for item_id, record_id, loanable in (
@@ -765,7 +567,6 @@ class TestBibliographicRecordSearch:
         record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Mixed copies", isbn="993"),
-            isbn_lookup=False,
         )
         catalog_service.create_item(
             db_session,
@@ -806,7 +607,6 @@ class TestItemManagement:
         bib_record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Test Book", isbn="9787777777777"),
-            isbn_lookup=False,
         )
 
         # Act - Create item
@@ -848,7 +648,6 @@ class TestItemManagement:
         bib_record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Minimal Item Test", isbn="9781010101010"),
-            isbn_lookup=False,
         )
 
         # Act
@@ -884,7 +683,6 @@ class TestItemManagement:
         bib_record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Duplicate Test", isbn="9781212121212"),
-            isbn_lookup=False,
         )
 
         item_data1 = ItemCreate(item_id="DUP001", bibliographic_record_id=bib_record.id)
@@ -912,7 +710,6 @@ class TestItemManagement:
         bib_record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Prefix Strip Test", isbn="9789999999999"),
-            isbn_lookup=False,
         )
 
         # Act - Create item with prefixed barcode (e.g. .785)
@@ -935,7 +732,6 @@ class TestItemManagement:
         bib_record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Get Item Test", isbn="9781313131313"),
-            isbn_lookup=False,
         )
         item_data = ItemCreate(item_id="GET001", bibliographic_record_id=bib_record.id)
         catalog_service.create_item(db_session, item_data)
@@ -964,7 +760,6 @@ class TestItemManagement:
         bib_record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Multi-Copy Book", isbn="9781414141414"),
-            isbn_lookup=False,
         )
 
         for i in range(3):
@@ -992,7 +787,6 @@ class TestItemManagement:
         bib_record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="No Copies", isbn="9781515151515"),
-            isbn_lookup=False,
         )
 
         # Act
@@ -1009,31 +803,24 @@ class TestCatalogIntegrationScenarios:
         """
         Test complete workflow: catalog a book and add multiple copies.
 
-        This simulates a real librarian workflow:
-        1. Catalog a new book (with ISBN lookup)
-        2. Add 3 physical copies with different locations
-        3. Verify everything is linked correctly
+        This simulates a librarian entering a bibliographic record and then
+        adding physical copies.
         """
-        # Step 1: Catalog the book (simulating BNF lookup)
-        with patch("src.bcd_api.services.external.bnf.search_by_isbn") as mock_search:
-            mock_search.return_value = {
-                "title": "Charlotte's Web",
-                "authors": ["White, E.B."],
-                "publisher": "Harper & Brothers",
-                "publication_year": 1952,
-                "isbn": "9780064400558",
-                "language": "eng",
-                "medium_type": "Livre",
-                "target_audience": "child",
-            }
+        bib_record = catalog_service.create_bibliographic_record(
+            db_session,
+            BibliographicRecordCreate(
+                title="Charlotte's Web",
+                authors=["White, E.B."],
+                publisher="Harper & Brothers",
+                publication_year=1952,
+                isbn="9780064400558",
+                language="eng",
+                medium_type="Livre",
+                target_audience="child",
+            ),
+        )
 
-            bib_record = catalog_service.create_bibliographic_record(
-                db_session,
-                BibliographicRecordCreate(title="Temp", isbn="9780064400558"),
-                isbn_lookup=True,
-            )
-
-        # Step 2: Add 3 physical copies
+        # Add 3 physical copies
         copy1 = catalog_service.create_item(
             db_session,
             ItemCreate(
@@ -1095,7 +882,6 @@ class TestCatalogIntegrationScenarios:
             BibliographicRecordCreate(
                 title="Animal Farm", isbn="9780451526342", authors=["Orwell, George"], level="CM1"
             ),
-            isbn_lookup=False,
         )
 
         catalog_service.create_bibliographic_record(
@@ -1106,7 +892,6 @@ class TestCatalogIntegrationScenarios:
                 authors=["Huxley, Aldous"],
                 level="CM1",
             ),
-            isbn_lookup=False,
         )
 
         # Step 1: Search for novels
@@ -1150,7 +935,6 @@ class TestGetAvailableItemIDs:
             BibliographicRecordCreate(
                 title="Test Book", isbn="9780123456789", authors=["Test Author"]
             ),
-            isbn_lookup=False,
         )
 
         # Create items with IDs 100, 101, 102 (simulating existing books)
@@ -1176,7 +960,6 @@ class TestGetAvailableItemIDs:
             BibliographicRecordCreate(
                 title="Test Book", isbn="9780123456789", authors=["Test Author"]
             ),
-            isbn_lookup=False,
         )
 
         catalog_service.create_item(
@@ -1258,7 +1041,6 @@ class TestGetAvailableItemIDs:
             BibliographicRecordCreate(
                 title="Test Book", isbn="9780123456789", authors=["Test Author"]
             ),
-            isbn_lookup=False,
         )
 
         for item_id in ["1", "2", "4", "5"]:
@@ -1293,7 +1075,6 @@ class TestGetAvailableItemIDs:
             BibliographicRecordCreate(
                 title="Test Book", isbn="9780123456789", authors=["Test Author"]
             ),
-            isbn_lookup=False,
         )
 
         existing_ids = ["1", "2", "4", "5", "6", "9", "10"]
@@ -1317,7 +1098,6 @@ class TestGetAvailableItemIDs:
             BibliographicRecordCreate(
                 title="Test Book", isbn="9780123456789", authors=["Test Author"]
             ),
-            isbn_lookup=False,
         )
 
         for item_id in ["1", "2", "4", "5"]:
@@ -1342,7 +1122,6 @@ class TestGetAvailableItemIDs:
         bib_record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Test Book", isbn="9780123456789"),
-            isbn_lookup=False,
         )
         for item_id in ["1", "2", "4", "5"]:
             catalog_service.create_item(
@@ -1367,7 +1146,6 @@ class TestGetAvailableItemIDs:
         bib_record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Test Book 2", isbn="9780123456780"),
-            isbn_lookup=False,
         )
         for item_id in ["1", "2", "4", "6", "8"]:
             catalog_service.create_item(
@@ -1391,7 +1169,6 @@ class TestGetAvailableItemIDs:
         bib_record = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Test Book 3", isbn="9780123456781"),
-            isbn_lookup=False,
         )
         for item_id in ["101", "103"]:
             catalog_service.create_item(
@@ -1433,7 +1210,6 @@ class TestDeleteItemValidation:
             BibliographicRecordCreate(
                 title="On Loan Book", isbn="9780123456789", authors=["Test Author"]
             ),
-            isbn_lookup=False,
         )
 
         item = catalog_service.create_item(
@@ -1492,7 +1268,6 @@ class TestDeleteItemValidation:
             BibliographicRecordCreate(
                 title="Returned Book", isbn="9780123456788", authors=["Test Author"]
             ),
-            isbn_lookup=False,
         )
 
         item = catalog_service.create_item(

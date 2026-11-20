@@ -21,7 +21,15 @@ from ...schemas.inventory import (
     BulkUpdateResponse,
     ExportCSVRequest,
     InventorySearchResponse,
+    InventorySelectionRequest,
+    InventorySelectionResponse,
     ItemInventoryResponse,
+)
+from ...schemas.notice_enrichment import (
+    NoticeEnrichmentApplyRequest,
+    NoticeEnrichmentApplyResponse,
+    NoticeEnrichmentPreviewRequest,
+    NoticeEnrichmentPreviewResponse,
 )
 from ...services import inventory_service
 
@@ -104,6 +112,18 @@ def bulk_mark_inventoried_endpoint(request: BulkInventoryRequest, db: Session = 
     except Exception as e:
         logger.error(f"Error bulk marking items as inventoried: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to bulk mark items: {str(e)}")
+
+
+@router.post("/items/selection", response_model=InventorySelectionResponse)
+def resolve_inventory_selection_endpoint(
+    request: InventorySelectionRequest,
+    db: Session = Depends(get_db),
+):
+    """Resolve a deliberately transferred set of notices or copies for Inventory."""
+    result = inventory_service.resolve_inventory_selection(
+        db, record_ids=request.record_ids, item_ids=request.item_ids
+    )
+    return InventorySelectionResponse(**result)
 
 
 @router.get("/items/search", response_model=InventorySearchResponse)
@@ -189,6 +209,43 @@ def search_items_endpoint(
     except Exception as e:
         logger.error(f"Error searching items: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to search items: {str(e)}")
+
+
+# ==================== Bulk Bibliographic Notice Enrichment ====================
+
+
+@router.post(
+    "/notices/enrichment/preview",
+    response_model=NoticeEnrichmentPreviewResponse,
+    deprecated=True,
+)
+async def preview_notice_enrichment_endpoint(
+    request: NoticeEnrichmentPreviewRequest,
+    db: Session = Depends(get_db),
+):
+    """Compatibility alias for the catalog notice-enrichment preview."""
+    try:
+        return await inventory_service.preview_notice_enrichment(
+            db, request.record_ids, request.fields
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post(
+    "/notices/enrichment/apply",
+    response_model=NoticeEnrichmentApplyResponse,
+    deprecated=True,
+)
+async def apply_notice_enrichment_endpoint(
+    request: NoticeEnrichmentApplyRequest,
+    db: Session = Depends(get_db),
+):
+    """Compatibility alias for applying an approved catalog enrichment lot."""
+    try:
+        return await inventory_service.apply_notice_enrichment(db, request)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 # ==================== User Story 3: Bulk Edit of Items and Records ====================

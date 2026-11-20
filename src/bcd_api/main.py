@@ -16,6 +16,10 @@ from src.bcd_api.core.middleware import register_middlewares
 from src.bcd_api.core.spa import serve_spa
 from src.bcd_api.core.startup import run_startup_tasks
 from src.bcd_api.core.web_assets import get_web_assets
+from src.bcd_api.services.external.catalog_clients import (
+    close_shared_clients,
+    start_shared_clients,
+)
 from src.bcd_api.services.report.usage_snapshot import close_usage_analytics_engines
 
 # Initialize logging — returns the dict passed to uvicorn so its loggers
@@ -68,14 +72,19 @@ web_assets_config = get_web_assets(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application startup and shutdown lifecycle handler."""
-    await run_startup_tasks(settings, is_portable)
-    yield
-
-    # Shutdown
     try:
-        await mdns.stop_mdns()
+        await run_startup_tasks(settings, is_portable)
+        await start_shared_clients()
+        yield
     finally:
-        close_usage_analytics_engines()
+        # Clean up partially initialized services as well as normal shutdown.
+        try:
+            await close_shared_clients()
+        finally:
+            try:
+                await mdns.stop_mdns()
+            finally:
+                close_usage_analytics_engines()
 
 
 # Create FastAPI app

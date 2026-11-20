@@ -94,9 +94,13 @@ describe('useInventoryColumnSettings', () => {
 describe('keyboard shortcuts', () => {
     const Harness = defineComponent({
         setup() {
-            const calls = { admin: 0 };
+            const calls = { admin: 0, enrich: 0, selectNotice: 0 };
             useKeyboardShortcuts();
-            useAdminShortcuts({ I: () => { calls.admin++; } });
+            useAdminShortcuts({
+                I: () => { calls.admin++; },
+                H: () => { calls.enrich++; },
+                N: () => { calls.selectNotice++; }
+            });
             return { calls };
         },
         render() { return h('div'); }
@@ -111,6 +115,10 @@ describe('keyboard shortcuts', () => {
         expect(window.location.hash).toBe('#/catalog');
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', altKey: true }));
         expect(wrapper.vm.calls.admin).toBe(1);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', altKey: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', altKey: true }));
+        expect(wrapper.vm.calls.enrich).toBe(1);
+        expect(wrapper.vm.calls.selectNotice).toBe(1);
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', altKey: true, ctrlKey: true }));
         expect(wrapper.vm.calls.admin).toBe(1);
         window.dispatchEvent(new Event('blur'));

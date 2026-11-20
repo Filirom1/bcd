@@ -18,6 +18,10 @@ const { ref } = Vue;
 const globalRecordId = ref(null);
 /** @type {import('vue').Ref<string|null>} */
 const globalBorrowerId = ref(null);
+/** @typedef {{ recordId: number, sequence: number }} NoticeEnrichmentRequest */
+/** @type {import('vue').Ref<NoticeEnrichmentRequest|null>} */
+const pendingNoticeEnrichment = ref(null);
+let noticeEnrichmentSequence = 0;
 
 export function useGlobalModal() {
     /**
@@ -42,6 +46,22 @@ export function useGlobalModal() {
         globalBorrowerId.value = null;
     };
 
+    /** @param {number|string|null|undefined} recordId */
+    const requestNoticeEnrichment = recordId => {
+        const id = Number(recordId);
+        if (!Number.isInteger(id) || id <= 0) return null;
+        const request = { recordId: id, sequence: ++noticeEnrichmentSequence };
+        pendingNoticeEnrichment.value = request;
+        return request;
+    };
+
+    /** @param {NoticeEnrichmentRequest|null|undefined} request */
+    const consumeNoticeEnrichment = request => {
+        if (pendingNoticeEnrichment.value?.sequence !== request?.sequence) return false;
+        pendingNoticeEnrichment.value = null;
+        return true;
+    };
+
     return {
         globalRecordId,
         globalBorrowerId,
@@ -49,5 +69,8 @@ export function useGlobalModal() {
         closeRecord,
         openBorrower,
         closeBorrower,
+        pendingNoticeEnrichment,
+        requestNoticeEnrichment,
+        consumeNoticeEnrichment,
     };
 }

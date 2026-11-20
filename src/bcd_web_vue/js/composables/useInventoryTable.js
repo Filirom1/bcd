@@ -206,12 +206,14 @@ export function useInventoryTable() {
     // Auto-persist on itemIds changes (not full items)
     watch(itemIds, persist, { deep: true });
 
-    // Restore on mount (called by consumer)
-    restore();
+    // Expose the in-flight initial restore so incoming transfers can be appended
+    // without racing the persisted working table.
+    const ready = restore();
 
     return {
         items,
         loading,
+        ready,
         addItem,
         addItems,
         removeItems,

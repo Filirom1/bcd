@@ -354,6 +354,7 @@
       "criteria": {
         "isbn": "ISBN",
         "issn": "ISSN",
+        "title": "Titre",
         "title_author": "Titre + auteur"
       },
       "match_score": "score : {score} %",

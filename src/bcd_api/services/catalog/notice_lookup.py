@@ -14,12 +14,14 @@ cascade.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import Any, Optional
 
 from sqlalchemy import and_, case, exists, func, or_
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from src.bcd_api.core.exceptions import ValidationError
 from src.bcd_api.models.bibliographic_record import BibliographicRecord
@@ -33,6 +35,7 @@ from src.bcd_api.utils.catalog_input import (
 from src.shared.constants import MediumType
 
 from .._catalog_utils import normalize as normalize_catalog_text
+from ..external.catalog_clients import use_catalog_client
 from ._serialization import decode_list
 from ._validation import item_id_search_values
 from .projections import availability_by_record
@@ -195,6 +198,22 @@ def _settings_value(db: Session, source: str, field: str) -> Any:
         if value is not None:
             return value
     return _SOURCE_DEFAULTS[source][field]
+
+
+def _source_settings(db: Session, source: str) -> tuple[bool, int]:
+    """Read both source settings in one synchronous DB round-trip."""
+    row = db.query(SystemSettings).first()
+    enabled = getattr(row, f"{source}_enabled", None) if row is not None else None
+    timeout = getattr(row, f"{source}_timeout", None) if row is not None else None
+    return (
+        bool(_SOURCE_DEFAULTS[source]["enabled"] if enabled is None else enabled),
+        int(_SOURCE_DEFAULTS[source]["timeout"] if timeout is None else timeout),
+    )
+
+
+def source_settings(db: Session, source: str) -> tuple[bool, int]:
+    """Public accessor for one provider's enabled state and timeout."""
+    return _source_settings(db, source)
 
 
 def source_configuration(db: Session) -> list[dict[str, Any]]:
@@ -396,57 +415,100 @@ def _normalised_external_data(
     return result
 
 
-def _call_source(
+async def _call_source(
     source: str,
     classified: CatalogInput,
     timeout: int,
 ) -> Optional[dict[str, Any]] | list[dict[str, Any]]:
+    async with asyncio.timeout(timeout):
+        async with use_catalog_client(source) as client:
+            if classified.kind == "text":
+                return await client.search_by_text(classified.raw, timeout=timeout, limit=10)
+            identifier = classified.identifier_value or ""
+            if classified.identifier_type == "issn":
+                if source != "sudoc":
+                    raise ValidationError(f"External source {source} does not search ISSNs")
+                return await client.search_by_issn(identifier, timeout=timeout)
+            return await client.search_by_isbn(identifier, timeout=timeout)
+
+
+async def _lookup_external(
+    source: str,
+    classified: CatalogInput,
+    timeout: int,
+) -> dict[str, Any]:
+    """Call one enabled provider and shape its result without database work."""
+    started = time.perf_counter()
+    try:
+        data = await _call_source(source, classified, timeout)
+    except Exception as exc:  # providers are optional and must not block manual entry
+        elapsed_ms = round((time.perf_counter() - started) * 1000)
+        logger.warning("External catalog source %s failed: %s", source, exc)
+        return {
+            "status": "error",
+            "source": source,
+            "items": [],
+            "total": 0,
+            "input_type": classified.kind,
+            "normalized_identifier": classified.normalized_identifier,
+            "elapsed_ms": elapsed_ms,
+            "error": str(exc) or type(exc).__name__,
+        }
+
+    elapsed_ms = round((time.perf_counter() - started) * 1000)
     if classified.kind == "text":
-        if source == "bnf":
-            from ..external.bnf import search_by_title
+        items = [
+            normalized
+            for candidate in data or []
+            if (normalized := _normalised_external_data(candidate, classified, source))
+            and normalized.get("title")
+        ]
+        return {
+            "status": "results" if items else "not_found",
+            "source": source,
+            "items": items[:10],
+            "total": min(len(items), 10),
+            "input_type": classified.kind,
+            "normalized_identifier": classified.normalized_identifier,
+            "elapsed_ms": elapsed_ms,
+        }
 
-            return search_by_title(classified.raw, timeout=timeout, limit=10)
-        if source == "google_books":
-            from ..external.google_books import search_by_text
-
-            return search_by_text(classified.raw, timeout=timeout, limit=10)
-        if source == "sudoc":
-            from ..external.sudoc import search_by_text
-
-            return search_by_text(classified.raw, timeout=timeout, limit=10)
-
-    if source == "bnf":
-        from ..external.bnf import search_by_isbn
-
-        return search_by_isbn(classified.identifier_value or "", timeout=timeout)
-    if source == "google_books":
-        from ..external.google_books import search_by_isbn
-
-        return search_by_isbn(classified.identifier_value or "", timeout=timeout)
-    if source == "sudoc":
-        from ..external.sudoc import search_by_issn
-
-        return search_by_issn(classified.identifier_value or "", timeout=timeout)
-    raise ValidationError(f"Unknown external catalog source: {source}")
+    normalized = _normalised_external_data(data, classified, source)
+    return {
+        "status": "found" if normalized else "not_found",
+        "source": source,
+        "data": normalized,
+        "items": [normalized] if normalized else [],
+        "total": 1 if normalized else 0,
+        "input_type": classified.kind,
+        "normalized_identifier": classified.normalized_identifier,
+        "elapsed_ms": elapsed_ms,
+    }
 
 
-def lookup_notice_source(
+async def lookup_notice_source(
     db: Session,
     query: str,
     source: str,
+    *,
+    include_external_on_local_match: bool = False,
 ) -> dict[str, Any]:
-    """Perform one external source lookup, except for local identifier matches.
+    """Perform one external source lookup, optionally alongside local matches.
 
-    Identifier lookups stop at a local match to avoid duplicate notices.
-    Text lookups can intentionally return local and external candidates side
-    by side, so a local text match does not suppress the selected source.
+    Identifier lookups normally stop at a local match to avoid unnecessary
+    provider calls. Cataloging review can opt in to external alternatives while
+    retaining its local candidates in the separate local-search response.
+    Text lookups continue to return external candidates alongside local text
+    matches.
     """
     source = source.strip().lower()
     if source not in EXTERNAL_SOURCES:
         raise ValidationError(f"Unknown external catalog source: {source}")
 
-    local_items, local_total, classified = search_local_notices(db, query, limit=20)
-    if local_total and classified.kind != "text":
+    local_items, local_total, classified = await run_in_threadpool(
+        search_local_notices, db, query, limit=20
+    )
+    if local_total and classified.kind != "text" and not include_external_on_local_match:
         return {
             "status": "local",
             "source": "local",
@@ -461,7 +523,8 @@ def lookup_notice_source(
             f"External source {source} is not applicable to {classified.kind} input"
         )
 
-    if not bool(_settings_value(db, source, "enabled")):
+    enabled, timeout = await run_in_threadpool(_source_settings, db, source)
+    if not enabled:
         return {
             "status": "disabled",
             "source": source,
@@ -471,74 +534,10 @@ def lookup_notice_source(
             "normalized_identifier": classified.normalized_identifier,
         }
 
-    timeout = int(_settings_value(db, source, "timeout"))
-    started = time.perf_counter()
-    try:
-        data = _call_source(source, classified, timeout)
-    except Exception as exc:  # providers are optional and must not block manual entry
-        elapsed_ms = round((time.perf_counter() - started) * 1000)
-        logger.warning("External catalog source %s failed: %s", source, exc)
-        return {
-            "status": "error",
-            "source": source,
-            "items": [],
-            "total": 0,
-            "input_type": classified.kind,
-            "normalized_identifier": classified.normalized_identifier,
-            "elapsed_ms": elapsed_ms,
-            "error": str(exc),
-        }
-
-    elapsed_ms = round((time.perf_counter() - started) * 1000)
-    if classified.kind == "text":
-        items = [
-            normalised
-            for candidate in data or []
-            if (normalised := _normalised_external_data(candidate, classified, source))
-            and normalised.get("title")
-        ]
-        return {
-            "status": "results" if items else "not_found",
-            "source": source,
-            "items": items[:10],
-            "total": min(len(items), 10),
-            "input_type": classified.kind,
-            "normalized_identifier": classified.normalized_identifier,
-            "elapsed_ms": elapsed_ms,
-        }
-
-    normalised = _normalised_external_data(data, classified, source)
-    return {
-        "status": "found" if normalised else "not_found",
-        "source": source,
-        "data": normalised,
-        "items": [normalised] if normalised else [],
-        "total": 1 if normalised else 0,
-        "input_type": classified.kind,
-        "normalized_identifier": classified.normalized_identifier,
-        "elapsed_ms": elapsed_ms,
-    }
+    return await _lookup_external(source, classified, timeout)
 
 
-def lookup_identifier_cascade(db: Session, query: str) -> Optional[dict[str, Any]]:
-    """Run the fixed ISBN or ISSN route for legacy/API callers.
-
-    This is still sequential and has no title-search cascade.  In particular,
-    SUDOC is never attempted for an ISBN.
-    """
-    local_items, local_total, classified = search_local_notices(db, query, limit=1)
-    if local_total:
-        return local_items[0]
-    if not classified.is_identifier:
-        return None
-    for source in classified.external_sources:
-        result = lookup_notice_source(db, query, source)
-        if result.get("status") == "found":
-            return result["data"]
-    return None
-
-
-def test_external_source(
+async def test_external_source(
     db: Session,
     source: str,
     query: Optional[str] = None,
@@ -552,12 +551,13 @@ def test_external_source(
     classified = classify_catalog_input(value)
     if source not in classified.external_sources:
         raise ValidationError(f"Invalid test identifier for source {source}: {value}")
-    if not bool(_settings_value(db, source, "enabled")):
+    enabled, timeout = await run_in_threadpool(_source_settings, db, source)
+    if not enabled:
         return {"source": source, "status": "disabled", "ok": False}
 
     started = time.perf_counter()
     try:
-        data = _call_source(source, classified, int(_settings_value(db, source, "timeout")))
+        data = await _call_source(source, classified, timeout)
         status = "reachable" if data else "not_found"
         return {
             "source": source,
@@ -571,6 +571,6 @@ def test_external_source(
             "source": source,
             "status": "error",
             "ok": False,
-            "error": str(exc),
+            "error": str(exc) or type(exc).__name__,
             "elapsed_ms": round((time.perf_counter() - started) * 1000),
         }

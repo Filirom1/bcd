@@ -17,6 +17,34 @@ from ..utils.display import (
     print_warning,
 )
 
+_EXTERNAL_RECORD_FIELDS = frozenset(
+    {
+        "isbn",
+        "title",
+        "subtitle",
+        "authors",
+        "illustrators",
+        "publisher",
+        "publication_year",
+        "collection",
+        "series_number",
+        "language",
+        "country_code",
+        "binding_type",
+        "level",
+        "medium_type",
+        "target_audience",
+        "keywords",
+        "description",
+        "dewey_number",
+        "page_count",
+        "has_illustrations",
+        "dimensions",
+        "physical_size",
+        "cover_image",
+    }
+)
+
 
 @click.group(name="catalog")
 def catalog():
@@ -338,7 +366,7 @@ def import_dublin_core(file_path: str, api_url: str, yes: bool, source_format: s
 
 
 @catalog.command(name="add")
-@click.option("--isbn", help="ISBN for BNF lookup")
+@click.option("--isbn", help="ISBN for catalog lookup (BnF, then Google Books)")
 @click.option("--title", help="Title (for manual entry)")
 @click.option("--author", help="Author (for manual entry)")
 @click.option("--publisher", help="Publisher")
@@ -364,7 +392,7 @@ def add(
 
     \b
     Examples:
-        # With BNF ISBN lookup
+        # Look up metadata by ISBN in BnF, then Google Books
         bcd-cli catalog add --isbn 978-2-8006-8734-6
 
         # Manual entry
@@ -380,35 +408,74 @@ def add(
             print_error("Either --isbn or --title is required")
             raise click.Abort()
 
-        # Prepare data
-        data = {}
+        # User-provided values take precedence over metadata from external catalogs.
+        manual_data = {}
         if isbn:
-            data["isbn"] = isbn
+            manual_data["isbn"] = isbn
         if title:
-            data["title"] = title
-        else:
-            data["title"] = "Placeholder"  # Will be replaced by BNF data
+            manual_data["title"] = title
         if author:
-            data["authors"] = [author]
+            manual_data["authors"] = [author]
         if publisher:
-            data["publisher"] = publisher
+            manual_data["publisher"] = publisher
         if year:
-            data["publication_year"] = year
+            manual_data["publication_year"] = year
         if category:
-            data["category"] = category
+            manual_data["category"] = category
 
-        # Determine if ISBN lookup should be used
-        isbn_lookup = bool(isbn)
-
-        console.print(f"[cyan]Mode:[/cyan] {'ISBN Lookup' if isbn_lookup else 'Manual Entry'}")
-        if isbn_lookup:
+        console.print(f"[cyan]Mode:[/cyan] {'ISBN Lookup' if isbn else 'Manual Entry'}")
+        if isbn:
             console.print(f"[cyan]ISBN:[/cyan] {isbn}")
-        console.print()
+            console.print()
 
-        # Create record
-        response = client.post(
-            f"/api/v1/catalog/bibliographic?isbn_lookup={isbn_lookup}", json=data
-        )
+            external_data = None
+            for source in ("bnf", "google_books"):
+                lookup_response = client.post(
+                    "/api/v1/catalog/notices/lookup",
+                    json={"query": isbn, "source": source},
+                )
+                if lookup_response.status_code != 200:
+                    print_error(
+                        f"ISBN lookup failed ({lookup_response.status_code}): "
+                        f"{lookup_response.text}"
+                    )
+                    raise click.Abort()
+
+                lookup_result = lookup_response.json()
+                lookup_status = lookup_result.get("status")
+                if lookup_status == "local":
+                    local_items = lookup_result.get("items") or []
+                    local_record = local_items[0] if local_items else {}
+                    print_error(
+                        f"ISBN already exists in the local catalog "
+                        f"(record {local_record.get('notice_id', 'unknown')})."
+                    )
+                    raise click.Abort()
+                if lookup_status == "found":
+                    candidate_data = lookup_result.get("data") or {}
+                    external_data = {
+                        field: value
+                        for field, value in candidate_data.items()
+                        if field in _EXTERNAL_RECORD_FIELDS
+                    }
+                    console.print(f"[green]Metadata found via {source}.[/green]")
+                    break
+                if lookup_status == "error":
+                    print_warning(
+                        f"{source} lookup failed: {lookup_result.get('error', 'unknown error')}"
+                    )
+
+            data = {**(external_data or {}), **manual_data}
+            if not data.get("title"):
+                print_error(
+                    "No catalog found this ISBN. Provide --title to create the record manually."
+                )
+                raise click.Abort()
+        else:
+            data = manual_data
+
+        # Create the record through the regular manual-entry endpoint.
+        response = client.post("/api/v1/catalog/bibliographic", json=data)
 
         if response.status_code != 201:
             print_error(f"Failed to create record: {response.status_code}")

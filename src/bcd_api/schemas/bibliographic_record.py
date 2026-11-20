@@ -6,6 +6,7 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.bcd_api.schemas.common import TimestampMixin
+from src.bcd_api.schemas.cover_picker import CoverSelection
 from src.shared.constants import BindingType, TargetAudience
 from src.shared.validators import clean_call_number
 
@@ -50,6 +51,19 @@ class BibliographicRecordBase(BaseModel):
     cover_image: Optional[str] = Field(
         None, max_length=50, description="Local cover filename ({isbn}.jpg)"
     )
+
+
+class BibliographicRecordBatchRequest(BaseModel):
+    """Batch hydration of catalog notices selected by another workflow."""
+
+    record_ids: list[int] = Field(..., min_length=1, max_length=500)
+
+    @field_validator("record_ids")
+    @classmethod
+    def ensure_unique_record_ids(cls, values):
+        if len(values) != len(set(values)):
+            raise ValueError("record_ids must be unique")
+        return values
 
 
 class BibliographicRecordCreate(BibliographicRecordBase):
@@ -147,6 +161,7 @@ class BibliographicRecordUpdate(BaseModel):
     dimensions: Optional[str] = Field(None, max_length=50)
     physical_size: Optional[str] = Field(None, max_length=100)
     dewey_number: Optional[str] = None
+    cover_selection: Optional[CoverSelection] = None
 
 
 class BibliographicRecordResponse(BibliographicRecordBase, TimestampMixin):

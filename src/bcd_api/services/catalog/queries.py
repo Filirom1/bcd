@@ -5,7 +5,7 @@ import unicodedata
 from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import and_, column, false, or_, select, table, text
+from sqlalchemy import and_, column, false, func, or_, select, table, text
 from sqlalchemy.orm import Session, joinedload
 
 from src.bcd_api.core.catalog_search import CATALOG_FTS_TABLE
@@ -44,6 +44,26 @@ def get_bibliographic_record_with_counts(db: Session, record_id: int) -> Bibliog
     record = require_record(db, record_id)
     record.total_items = db.query(Item).filter(Item.bibliographic_record_id == record_id).count()
     return record
+
+
+def get_bibliographic_records_with_counts(db: Session, record_ids: list[int]):
+    """Batch-load existing notices in request order with their copy counts."""
+    records = db.query(BibliographicRecord).filter(BibliographicRecord.id.in_(record_ids)).all()
+    counts = dict(
+        db.query(Item.bibliographic_record_id, func.count(Item.id))
+        .filter(Item.bibliographic_record_id.in_(record_ids))
+        .group_by(Item.bibliographic_record_id)
+        .all()
+    )
+    records_by_id = {record.id: record for record in records}
+    ordered_records = []
+    for record_id in record_ids:
+        record = records_by_id.get(record_id)
+        if record is None:
+            continue
+        record.total_items = counts.get(record_id, 0)
+        ordered_records.append(record)
+    return ordered_records
 
 
 def search_bibliographic_records(

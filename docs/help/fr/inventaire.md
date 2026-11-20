@@ -91,22 +91,31 @@ La table de travail persiste dans le navigateur et survit aux rafraîchissements
 
 ## Opérations en lot
 
-### Modification groupée
+### Modifier les exemplaires et les notices
 
-Modifier plusieurs exemplaires et leurs notices en une fois :
+Les deux opérations sont séparées pour rendre visible leur portée :
 
-1. Sélectionner des exemplaires dans la table de travail
-2. Cliquer sur le menu admin (⋮) → « Modification groupée »
-3. Modifier les champs d'exemplaire (statut, état, empruntable, emplacement)
-4. Modifier les champs de notice (type de support, niveau, public cible)
-5. Laisser les champs « — inchangé — » pour conserver les valeurs existantes
-6. Sélectionner « — Vider — » dans un champ pour effacer sa valeur actuelle
-7. Confirmer l'opération
+- **Modifier les exemplaires** change le statut, l'état, l'empruntabilité, l'emplacement ou la cote des copies sélectionnées.
+- **Modifier les notices** change les champs bibliographiques communs au titre. Les champs actuels (niveau, public cible, langue et type de support) restent éditables manuellement. Les changements de notice s'appliquent à toutes les copies liées, même hors sélection.
+
+Laisser un champ « — inchangé — » pour le conserver. Les champs manuels vides ne sont pas envoyés ; choisir « — Vider — » pour effacer une valeur quand cette option est proposée.
+
+### Enrichir automatiquement les notices
+
+1. Sélectionner les exemplaires dans la table de travail.
+2. Dans **Modifier les notices**, cocher les champs à enrichir et cliquer sur **Préparer l'aperçu**.
+3. Vérifier les valeurs proposées pour le lot affiché.
+4. Valider le lot pour appliquer uniquement les champs encore vides et passer au suivant, ou arrêter pour ne pas appliquer le lot courant ni les suivants.
+
+L'enrichissement cherche d'abord par identifiant : ISBN → BnF en lot puis Google Books si la notice manque ou si BnF échoue ; ISSN → SUDOC. Si des champs sélectionnés restent absents, le système peut lancer une seconde recherche titre + auteur quand les deux informations existent dans la notice locale. Seuls les candidats avec un score d'au moins 75 % sont proposés. Le meilleur score est présélectionné ; en cas d'égalité, le candidat renseignant le plus de champs demandés est favorisé. Les valeurs appliquées proviennent toutes du même document externe, sans mélange entre sources. L'aperçu affiche la source, le critère, le score et l'identifiant externe ; un autre candidat peut être choisi. Le score reste un indicateur de pertinence, pas une garantie.
+
+Le réglage global du lot est **Compléter les champs manquants** par défaut ou **Remplacer les valeurs proposées**. Pour chaque champ proposé, vous pouvez individuellement **conserver la valeur actuelle** ou **utiliser la nouvelle valeur** ; ce choix l'emporte sur le réglage global. Une donnée absente de la source ne sera jamais effacée.
+
+Les lots sont limités à **10 notices distinctes** chacun. Chaque lot nécessite une validation séparée ; les lots déjà validés restent appliqués si l'on arrête ensuite.
 
 **Remarques :**
-- Les exemplaires en prêt ne peuvent pas changer de statut (mesure de sécurité)
-- Les modifications de notice affectent tous les exemplaires du même titre
-- La confirmation affiche combien d'autres exemplaires seront affectés
+- Les exemplaires en prêt ne peuvent pas changer de statut (mesure de sécurité).
+- La modification manuelle d'une notice affecte toutes les copies du titre ; l'aperçu de l'enrichissement affiche les propositions par notice.
 
 ### Suppression groupée
 

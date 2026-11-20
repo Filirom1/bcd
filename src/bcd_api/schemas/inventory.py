@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Dict, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.shared.validators import clean_call_number
 
@@ -90,8 +90,8 @@ class InventoryItemResult(BaseModel):
     )
 
     # Calculated loan fields
-    circulation_count: Optional[int] = Field(
-        default=None, description="Total checkout count in current and archived history"
+    circulation_count: int = Field(
+        default=0, description="Total checkout count in current and archived history"
     )
     period_loan_count: Optional[int] = Field(
         default=None, description="Checkout count in the specified half-open date interval"
@@ -110,6 +110,26 @@ class InventorySearchResponse(BaseModel):
     archive_cutoff_date: Optional[datetime] = Field(
         default=None, description="Oldest transaction date (archive boundary)"
     )
+
+
+class InventorySelectionRequest(BaseModel):
+    """Resolve explicitly transferred record or item IDs to working-table rows."""
+
+    record_ids: list[int] = Field(default_factory=list, max_length=500)
+    item_ids: list[str] = Field(default_factory=list, max_length=5000)
+
+    @model_validator(mode="after")
+    def validate_single_scope(self):
+        if bool(self.record_ids) == bool(self.item_ids):
+            raise ValueError("Provide either record_ids or item_ids, but not both")
+        return self
+
+
+class InventorySelectionResponse(BaseModel):
+    """Fresh, read-only inventory rows resolved for a transferred selection."""
+
+    items: list[InventoryItemResult] = Field(default_factory=list)
+    total_count: int
 
 
 # T008: ItemUpdates, RecordUpdates, BulkUpdateRequest, BulkUpdateResponse

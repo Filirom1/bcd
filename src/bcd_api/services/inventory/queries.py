@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ...models.bibliographic_record import BibliographicRecord
 from ...models.item import Item
 from ...models.system_settings import SystemSettings
-from ..circulation.history import archive_cutoff_date
+from ..circulation.history import archive_cutoff_date, loan_counts_by_item
 from ._search import build_item_search_query
 from ._serialization import parse_authors
 
@@ -147,6 +147,63 @@ def search_items(
         "capped": capped,
         "archive_cutoff_date": archive_cutoff,
     }
+
+
+def resolve_inventory_selection(
+    db: Session,
+    record_ids: list[int] | None = None,
+    item_ids: list[str] | None = None,
+) -> dict:
+    """Resolve an explicit notice/copy handoff into fresh Inventory table rows."""
+    query = db.query(Item, BibliographicRecord).join(
+        BibliographicRecord, Item.bibliographic_record_id == BibliographicRecord.id
+    )
+    if record_ids:
+        query = query.filter(Item.bibliographic_record_id.in_(set(record_ids)))
+    elif item_ids:
+        query = query.filter(Item.item_id.in_(set(item_ids)))
+    else:
+        return {"items": [], "total_count": 0}
+
+    resolved_rows = query.order_by(BibliographicRecord.title, Item.item_id).all()
+    item_ids = [item.id for item, _record in resolved_rows]
+    loan_counts = loan_counts_by_item(db)
+    counts_by_item_id = (
+        dict(
+            db.query(loan_counts.c.item_id, loan_counts.c.loan_count)
+            .filter(loan_counts.c.item_id.in_(item_ids))
+            .all()
+        )
+        if item_ids
+        else {}
+    )
+    today = datetime.now(timezone.utc).date()
+    resolved = []
+    for item, record in resolved_rows:
+        age_days = (today - item.acquisition_date).days if item.acquisition_date else None
+        resolved.append(
+            {
+                "item_id": item.item_id,
+                "bibliographic_record_id": item.bibliographic_record_id,
+                "status": item.status,
+                "condition": item.condition,
+                "loanable": item.loanable,
+                "shelf_location": item.shelf_location,
+                "acquisition_date": item.acquisition_date,
+                "last_inventoried_at": item.last_inventoried_at,
+                "title": record.title,
+                "authors": parse_authors(record.authors) if record.authors else None,
+                "call_number": item.call_number,
+                "level": record.level,
+                "target_audience": record.target_audience,
+                "language": record.language,
+                "medium_type": record.medium_type,
+                "publication_year": record.publication_year,
+                "age_days": age_days,
+                "circulation_count": counts_by_item_id.get(item.id, 0),
+            }
+        )
+    return {"items": resolved, "total_count": len(resolved)}
 
 
 def get_orphan_records(db: Session) -> dict:

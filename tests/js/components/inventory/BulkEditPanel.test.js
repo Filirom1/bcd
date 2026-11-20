@@ -43,27 +43,19 @@ describe('BulkEditPanel', () => {
         expect(wrapper.vm.itemCondition).toBe('unchanged');
         expect(wrapper.vm.itemStatus).toBe('unchanged');
         expect(wrapper.vm.loanable).toBe('unchanged');
-        expect(wrapper.vm.targetAudience).toBe('unchanged');
         expect(wrapper.vm.shelfLocationOptions).toEqual([
             { label: 'Romans', color: '#4D99F2' },
             { label: 'Documentaires', color: '#33CC66' }
         ]);
-        expect(wrapper.vm.languageSuggestions).toEqual(['fr', 'en']);
-        expect(wrapper.vm.mediumTypeSuggestions).toEqual(['Livre', 'DVD']);
-        expect(wrapper.vm.levelSuggestions).toEqual(['CP', 'CM2']);
     });
 
-    it('builds item and record update payloads while leaving unchanged fields out', async () => {
+    it('builds item-only update payloads while leaving unchanged fields out', async () => {
         const wrapper = mountPanel();
         wrapper.vm.itemCondition = 'damaged';
         wrapper.vm.itemStatus = 'available';
         wrapper.vm.loanable = 'no';
         wrapper.vm.shelfLocation = 'Romans';
         wrapper.vm.callNumber = '800 DUP';
-        wrapper.vm.level = 'CM2';
-        wrapper.vm.targetAudience = 'child';
-        wrapper.vm.language = 'fr';
-        wrapper.vm.mediumType = 'Livre';
         await nextTick();
         // A shelf normally opts into generated call numbers; disable that
         // option here to cover the explicit manual call-number branch too.
@@ -79,12 +71,6 @@ describe('BulkEditPanel', () => {
                     loanable: false,
                     shelf_location: 'Romans',
                     call_number: '800 DUP'
-                },
-                record_updates: {
-                    level: 'CM2',
-                    target_audience: 'child',
-                    language: 'fr',
-                    medium_type: 'Livre'
                 }
             }
         ]]);
@@ -94,10 +80,6 @@ describe('BulkEditPanel', () => {
         const wrapper = mountPanel();
         wrapper.vm.shelfLocation = '__clear__';
         wrapper.vm.callNumber = '__clear__';
-        wrapper.vm.level = '__clear__';
-        wrapper.vm.language = '__clear__';
-        wrapper.vm.mediumType = '__clear__';
-        wrapper.vm.targetAudience = 'adult';
 
         wrapper.vm.handleApply();
 
@@ -106,12 +88,6 @@ describe('BulkEditPanel', () => {
                 item_updates: {
                     shelf_location: '',
                     call_number: ''
-                },
-                record_updates: {
-                    level: '',
-                    target_audience: 'adult',
-                    language: '',
-                    medium_type: ''
                 }
             }
         ]]);

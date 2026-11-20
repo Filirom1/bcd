@@ -31,7 +31,7 @@ class TestBulkEditRecords:
                 title=f"Test Book {i}", authors=[f"Author {i}"], language="eng"
             )
             record = catalog_service.create_bibliographic_record(
-                db=db_session, record_data=record_data, isbn_lookup=False
+                db=db_session, record_data=record_data
             )
             records.append(record)
 
@@ -73,9 +73,7 @@ class TestBulkEditRecords:
         record_data = BibliographicRecordCreate(
             title="Test Book", authors=["Author"], language="eng"
         )
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         # ACT - Update level only (language = null = no change)
         catalog_service.bulk_edit_records(
@@ -92,7 +90,7 @@ class TestBulkEditRecords:
         # ARRANGE - Create valid records
         record1_data = BibliographicRecordCreate(title="Book 1", authors=["Author 1"])
         record1 = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record1_data, isbn_lookup=False
+            db=db_session, record_data=record1_data
         )
 
         # ACT - Try to update with invalid IDs mixed in
@@ -110,9 +108,7 @@ class TestBulkEditRecords:
         """Test error when no update fields provided."""
         # ARRANGE
         record_data = BibliographicRecordCreate(title="Test Book", authors=["Author"])
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         # ACT & ASSERT - Error when all fields are null
         with pytest.raises(ValidationError) as exc:
@@ -149,7 +145,7 @@ class TestBulkDeleteRecords:
         for i in range(3):
             record_data = BibliographicRecordCreate(title=f"Test Book {i}", authors=[f"Author {i}"])
             record = catalog_service.create_bibliographic_record(
-                db=db_session, record_data=record_data, isbn_lookup=False
+                db=db_session, record_data=record_data
             )
             records.append(record)
 
@@ -189,9 +185,7 @@ class TestBulkDeleteRecords:
         """Test CASCADE delete removes associated items even if on loan."""
         # ARRANGE - Create record with item on loan
         record_data = BibliographicRecordCreate(title="Test Book", authors=["Author"])
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         from src.bcd_api.schemas.item import ItemCreate
 
@@ -224,9 +218,7 @@ class TestBulkDeleteRecords:
         """Test that bulk delete only deletes valid record IDs."""
         # ARRANGE - Create one valid record
         record_data = BibliographicRecordCreate(title="Book 1", authors=["Author 1"])
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         # ACT - Delete with invalid ID mixed in (should delete valid IDs only)
         result = catalog_service.bulk_delete_records(
@@ -258,7 +250,6 @@ class TestBulkDeleteRecords:
             BibliographicRecordCreate(
                 title="Safe to Delete", isbn="9780123456780", authors=["Author"]
             ),
-            isbn_lookup=False,
         )
 
         record2 = catalog_service.create_bibliographic_record(
@@ -266,7 +257,6 @@ class TestBulkDeleteRecords:
             BibliographicRecordCreate(
                 title="Has Active Loan", isbn="9780123456781", authors=["Author"]
             ),
-            isbn_lookup=False,
         )
 
         # Create items
@@ -337,12 +327,10 @@ class TestMergeBibliographicRecords:
         target = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Wakou", authors=["Milan"]),
-            isbn_lookup=False,
         )
         source = catalog_service.create_bibliographic_record(
             db_session,
             BibliographicRecordCreate(title="Wakou 396", authors=["Milan"]),
-            isbn_lookup=False,
         )
         source_item = catalog_service.create_item(
             db_session,
@@ -387,13 +375,13 @@ class TestMergeBibliographicRecords:
 
     def test_merge_rejects_copy_outside_selected_records(self, db_session: Session):
         target = catalog_service.create_bibliographic_record(
-            db_session, BibliographicRecordCreate(title="Target"), isbn_lookup=False
+            db_session, BibliographicRecordCreate(title="Target")
         )
         source = catalog_service.create_bibliographic_record(
-            db_session, BibliographicRecordCreate(title="Source"), isbn_lookup=False
+            db_session, BibliographicRecordCreate(title="Source")
         )
         unrelated = catalog_service.create_bibliographic_record(
-            db_session, BibliographicRecordCreate(title="Unrelated"), isbn_lookup=False
+            db_session, BibliographicRecordCreate(title="Unrelated")
         )
         unrelated_item = catalog_service.create_item(
             db_session,

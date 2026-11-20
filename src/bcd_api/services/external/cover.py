@@ -194,23 +194,35 @@ def _fetch(url: str, client: httpx.Client, timeout: int = 2) -> Optional[bytes]:
 # ---------------------------------------------------------------------------
 
 
-def _try_amazon(isbn10: Optional[str], client: httpx.Client, timeout: int = 2) -> Optional[bytes]:
+def _amazon_urls(isbn10: Optional[str]) -> list[str]:
     if not isbn10:
-        return None
-    for suffix in _AMAZON_SUFFIXES:
-        for host in _AMAZON_HOSTS:
-            url = f"https://{host}/images/P/{isbn10}.01.{suffix}.jpg"
-            data = _fetch(url, client, timeout)
-            if data:
-                return data
+        return []
+    return [
+        f"https://{host}/images/P/{isbn10}.01.{suffix}.jpg"
+        for suffix in _AMAZON_SUFFIXES
+        for host in _AMAZON_HOSTS
+    ]
+
+
+def _openlibrary_urls(isbn10: Optional[str], isbn13: Optional[str]) -> list[str]:
+    return [
+        f"https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg?default=false"
+        for isbn in filter(None, [isbn13, isbn10])
+    ]
+
+
+def _try_amazon(isbn10: Optional[str], client: httpx.Client, timeout: int = 2) -> Optional[bytes]:
+    for url in _amazon_urls(isbn10):
+        data = _fetch(url, client, timeout)
+        if data:
+            return data
     return None
 
 
 def _try_openlibrary(
     isbn10: Optional[str], isbn13: Optional[str], client: httpx.Client, timeout: int = 2
 ) -> Optional[bytes]:
-    for isbn in filter(None, [isbn13, isbn10]):
-        url = f"https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg?default=false"
+    for url in _openlibrary_urls(isbn10, isbn13):
         data = _fetch(url, client, timeout)
         if data:
             return data
@@ -280,6 +292,65 @@ def _expand_isbn_url_pattern(pattern: str, isbn13: str) -> str:
     return url
 
 
+def _configured_cover_url(isbn13: Optional[str], pattern: Optional[str]) -> Optional[str]:
+    if not isbn13 or len(isbn13) != 13 or not isbn13.isdigit() or not pattern:
+        return None
+    try:
+        url = _expand_isbn_url_pattern(pattern.strip(), isbn13)
+        parsed = httpx.URL(url)
+    except (IndexError, ValueError, httpx.InvalidURL) as exc:
+        logger.warning("Invalid cover image URL pattern: %s", exc)
+        return None
+    if parsed.scheme not in {"http", "https"} or not parsed.host or parsed.userinfo:
+        logger.warning("Cover image URL pattern must produce a credential-free HTTP(S) URL")
+        return None
+    return str(parsed)
+
+
+def cover_url_candidates(
+    source: str,
+    isbn: str,
+    source_settings: Optional[Mapping[str, bool | int | str | None]] = None,
+) -> list[str]:
+    """Build direct image URLs for non-catalog cover providers.
+
+    Google Books and BnF are intentionally handled by their async catalog
+    clients, which already parse the notice and its cover URL.
+    """
+    source = source.strip().lower()
+    options = {**_COVER_SOURCE_DEFAULTS, **(source_settings or {})}
+    source_flags = {
+        "custom_url": "cover_custom_url_enabled",
+        "amazon": "cover_amazon_enabled",
+        "openlibrary": "cover_openlibrary_enabled",
+        "geobib": "cover_geobib_enabled",
+    }
+    if source not in source_flags or not options[source_flags[source]]:
+        return []
+    value = isbn.strip()
+    if value.lower().startswith(("issn:", "isbn:")):
+        if value.lower().startswith("issn:"):
+            return []
+        value = value[5:]
+    normalized = _normalize(value)
+    isbn10, isbn13 = _both_forms(normalized)
+    if source == "custom_url":
+        pattern = options["cover_image_url_pattern"]
+        if pattern is None:
+            from src.bcd_api.core.config import settings
+
+            pattern = settings.cover_image_url_pattern
+        url = _configured_cover_url(isbn13, str(pattern or ""))
+        return [url] if url else []
+    if source == "amazon":
+        return _amazon_urls(isbn10)
+    if source == "openlibrary":
+        return _openlibrary_urls(isbn10, isbn13)
+    if source == "geobib" and isbn13:
+        return [f"https://couverture.geobib.fr/api/v1/{isbn13}/medium"]
+    return []
+
+
 def _try_configured_url(
     isbn13: Optional[str],
     client: httpx.Client,
@@ -292,28 +363,12 @@ def _try_configured_url(
     slices, such as ``{isbn[-1]}`` or ``{isbn[-2:]}``. Only numeric ISBN-13
     values are used.
     """
-    if not isbn13 or len(isbn13) != 13 or not isbn13.isdigit():
-        return None
-
     if pattern is None:
         from src.bcd_api.core.config import settings
 
         pattern = settings.cover_image_url_pattern
-    pattern = pattern.strip()
-    if not pattern:
-        return None
-
-    try:
-        url = _expand_isbn_url_pattern(pattern, isbn13)
-    except (IndexError, ValueError) as exc:
-        logger.warning("Invalid cover image URL pattern: %s", exc)
-        return None
-
-    if not url.startswith(("http://", "https://")):
-        logger.warning("Cover image URL pattern must produce an HTTP(S) URL")
-        return None
-
-    return _fetch(url, client, timeout)
+    url = _configured_cover_url(isbn13, pattern)
+    return _fetch(url, client, timeout) if url else None
 
 
 # ---------------------------------------------------------------------------

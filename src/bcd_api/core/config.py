@@ -101,6 +101,9 @@ class Settings(BaseSettings):
     # Version is read from pyproject.toml (single source of truth)
     app_version: str = get_version()
 
+    # Bounded preview endpoint deadline, independent of the progress-stream route.
+    catalog_enrichment_preview_timeout_seconds: float = 30.0
+
     # BNF API
     bnf_api_url: str = "https://catalogue.bnf.fr/api/SRU"
     bnf_rate_limit: int = 1  # requests per second

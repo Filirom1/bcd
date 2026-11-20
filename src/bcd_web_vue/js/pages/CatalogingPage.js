@@ -1,6 +1,6 @@
 /**
  * Cataloging Page Component
- * Workflow: Find a notice → Bibliographic Form → Item Creation
+ * Workflow: Find a notice → Search → Compare → Edit notice → Add copies
  */
 
 const { defineComponent, ref, computed, onMounted, onBeforeUnmount, watch, nextTick } = Vue;
@@ -10,8 +10,10 @@ import FindNotice from '../components/cataloging/FindNotice.js';
 import BibliographicForm from '../components/cataloging/BibliographicForm.js';
 import ItemBarcodeInput from '../components/cataloging/ItemBarcodeInput.js';
 import HelpPanel from '../components/ui/HelpPanel.js';
+import WorkflowStatusStepper from '../components/ui/WorkflowStatusStepper.js';
 import { apiClient } from '../api/client.js';
 import { useNotification } from '../composables/useNotification.js';
+import { useAdminShortcuts } from '../composables/useKeyboardShortcuts.js';
 
 import PageHeader from '../components/ui/PageHeader.js';
 
@@ -23,7 +25,8 @@ export default defineComponent({
         FindNotice,
         BibliographicForm,
         ItemBarcodeInput,
-        HelpPanel
+        HelpPanel,
+        WorkflowStatusStepper
     },
 
     setup() {
@@ -34,6 +37,41 @@ export default defineComponent({
 
         // Workflow state machine
         const state = ref('find-notice');
+        const noticeReviewActive = ref(false);
+        const noticeReviewAvailable = ref(false);
+        const searchInProgress = ref(false);
+        const searchProgressVisible = ref(false);
+        const lookupProviderStates = ref([]);
+        const formSession = ref(0);
+        const bibliographicFormAvailable = ref(false);
+        const revisitingSavedRecord = ref(false);
+        const comparisonDraft = ref(null);
+        let preserveWorkflowOnLookupRoute = false;
+        const activeWorkflowStep = computed(() => {
+            if (state.value === 'find-notice' && noticeReviewActive.value) return 'notice-review';
+            if (state.value === 'find-notice' && searchProgressVisible.value) return 'search-progress';
+            return state.value;
+        });
+        const catalogingWorkflowSteps = computed(() => {
+            const current = activeWorkflowStep.value;
+            return [
+                { id: 'find-notice', label: t('cataloging.step_lookup'), icon: 'bi-1-circle' },
+                { id: 'search-progress', label: t('cataloging.step_searching'), icon: 'bi-2-circle' },
+                { id: 'notice-review', label: t('cataloging.step_compare'), icon: 'bi-3-circle' },
+                { id: 'bibliographic-form', label: t('cataloging.step_record'), icon: 'bi-4-circle' },
+                { id: 'item-creation', label: t('cataloging.step_items'), icon: 'bi-5-circle' }
+            ].map(step => {
+                const active = step.id === current;
+                const disabled = active || (step.id === 'search-progress' && !lookupProviderStates.value.length)
+                    || (step.id === 'notice-review' && !noticeReviewAvailable.value)
+                    || (step.id === 'bibliographic-form' && !bibliographicFormAvailable.value && !createdRecord.value)
+                    || (step.id === 'item-creation' && !createdRecord.value);
+                const status = !active
+                    ? 'pending'
+                    : step.id === 'search-progress' ? 'searching' : 'active';
+                return { ...step, status, disabled };
+            });
+        });
 
         // Data passed between workflow steps
         const bnfData = ref(null);
@@ -47,6 +85,11 @@ export default defineComponent({
         const findNoticeRef = ref(null);
         const bibliographicFormRef = ref(null);
         const itemBarcodeInputRef = ref(null);
+        watch(state, nextState => {
+            if (nextState === 'item-creation') {
+                nextTick(() => itemBarcodeInputRef.value?.focusNextInput?.());
+            }
+        });
         let routeSyncGeneration = 0;
 
         const routeValue = (value) => Array.isArray(value) ? String(value[0] || '') : String(value || '');
@@ -92,6 +135,38 @@ export default defineComponent({
         };
 
         const handleLookupSuccess = (data) => {
+            bibliographicFormAvailable.value = true;
+            if (revisitingSavedRecord.value && createdRecord.value?.id) {
+                existingRecord.value = {
+                    ...createdRecord.value,
+                    ...(comparisonDraft.value || {}),
+                    ...(data._reviewed_fields || {})
+                };
+                bnfData.value = data;
+                isbn.value = data.isbn || createdRecord.value.isbn || '';
+                initialTitle.value = existingRecord.value.title || data.title || '';
+                revisitingSavedRecord.value = false;
+                comparisonDraft.value = null;
+                state.value = 'bibliographic-form';
+                updateRoute('push', routeQuery(
+                    'bibliographic-form', '', existingRecord.value.id
+                ));
+                return;
+            }
+            if (comparisonDraft.value) {
+                const source = data._source;
+                const reviewedFields = data._reviewed_fields || {};
+                data = {
+                    ...data,
+                    ...comparisonDraft.value,
+                    ...reviewedFields,
+                    ...(source ? { _source: source } : {}),
+                    _reviewed_fields: reviewedFields
+                };
+            }
+            revisitingSavedRecord.value = false;
+            comparisonDraft.value = null;
+            formSession.value += 1;
             bnfData.value = data;
             isbn.value = data.isbn || '';
             lookupQuery.value = lookupQuery.value || originalInput.value || data.isbn || '';
@@ -112,6 +187,12 @@ export default defineComponent({
          * an identifier and should start with an empty ISBN/ISSN field.
          */
         const handleLookupNotFound = (value) => {
+            bibliographicFormAvailable.value = true;
+            formSession.value += 1;
+            createdRecord.value = null;
+            existingRecord.value = null;
+            revisitingSavedRecord.value = false;
+            comparisonDraft.value = null;
             const input = typeof value === 'string' ? { value } : (value || {});
             const inputValue = input.value || '';
             const inputTypeValue = input.inputType || 'text';
@@ -130,6 +211,12 @@ export default defineComponent({
          * that is not an ISBN/ISSN.
          */
         const handleManualEntry = (payload = {}) => {
+            bibliographicFormAvailable.value = true;
+            formSession.value += 1;
+            createdRecord.value = null;
+            existingRecord.value = null;
+            revisitingSavedRecord.value = false;
+            comparisonDraft.value = null;
             const input = typeof payload === 'string' ? { value: payload } : payload;
             const inputValue = input.value || '';
             const inputTypeValue = input.inputType || 'text';
@@ -144,8 +231,32 @@ export default defineComponent({
         };
 
         const handleLocalResults = ({ query }) => {
+            noticeReviewAvailable.value = false;
+            noticeReviewActive.value = false;
+            createdRecord.value = null;
+            existingRecord.value = null;
+            bnfData.value = null;
+            revisitingSavedRecord.value = false;
+            comparisonDraft.value = null;
+            bibliographicFormAvailable.value = false;
             lookupQuery.value = query || lookupQuery.value;
+            const routeAlreadyMatchesLookup = routeValue(route.query.step) === 'lookup'
+                && routeValue(route.query.query) === lookupQuery.value
+                && !route.query.record_id;
+            if (!routeAlreadyMatchesLookup) preserveWorkflowOnLookupRoute = true;
             updateRoute('replace', routeQuery('lookup', lookupQuery.value));
+        };
+
+        const handleSearchState = inProgress => {
+            searchInProgress.value = Boolean(inProgress);
+        };
+
+        const handleSearchProgressView = visible => {
+            searchProgressVisible.value = Boolean(visible);
+        };
+
+        const handleProviderStatus = states => {
+            lookupProviderStates.value = (states || []).map(state => ({ ...state }));
         };
 
         const handleNoticeSelected = (record) => {
@@ -156,9 +267,13 @@ export default defineComponent({
          * Handle existing record found (ISBN already exists in database)
          */
         const handleExistingRecordFound = (record) => {
+            revisitingSavedRecord.value = false;
+            comparisonDraft.value = null;
+            bibliographicFormAvailable.value = false;
             // Selecting an existing notice skips notice creation and goes
             // directly to adding a physical copy.
             createdRecord.value = normalizeRecord(record);
+            existingRecord.value = null;
             state.value = 'item-creation';
             updateRoute('push', routeQuery('item-creation', '', createdRecord.value.id));
         };
@@ -167,6 +282,7 @@ export default defineComponent({
          * Handle bibliographic record created or updated
          */
         const handleRecordCreated = (record) => {
+            bibliographicFormAvailable.value = true;
             const recordWithCover = { ...record };
             if (!recordWithCover.cover_image && bnfData.value?.cover_image) {
                 recordWithCover.cover_image = bnfData.value.cover_image;
@@ -176,6 +292,7 @@ export default defineComponent({
             }
             createdRecord.value = normalizeRecord(recordWithCover);
             existingRecord.value = null;
+            comparisonDraft.value = null;
             state.value = 'item-creation';
             if (createdRecord.value.id) {
                 const id = createdRecord.value.id;
@@ -184,11 +301,17 @@ export default defineComponent({
             }
         };
 
+        const handleCoverUpdated = record => {
+            if (!createdRecord.value || !record) return;
+            createdRecord.value = normalizeRecord({ ...createdRecord.value, ...record });
+        };
+
         /**
          * Handle edit record from item creation step
          */
         const handleEditRecord = async () => {
             if (!createdRecord.value) return;
+            bibliographicFormAvailable.value = true;
             state.value = 'bibliographic-form';
             updateRoute('push', routeQuery(
                 'bibliographic-form',
@@ -213,6 +336,8 @@ export default defineComponent({
         const handleFormCancel = () => {
             if (existingRecord.value) {
                 existingRecord.value = null;
+                comparisonDraft.value = null;
+                revisitingSavedRecord.value = false;
                 state.value = 'item-creation';
                 updateRoute('push', routeQuery(
                     'item-creation',
@@ -246,19 +371,116 @@ export default defineComponent({
 
         const goToLookup = () => {
             const query = lookupQuery.value || originalInput.value;
+            const previousState = state.value;
+            if (previousState === 'bibliographic-form' && createdRecord.value?.id
+                && bibliographicFormRef.value?.formData) {
+                comparisonDraft.value = { ...bibliographicFormRef.value.formData };
+            }
+            if (noticeReviewActive.value) {
+                findNoticeRef.value?.cancelCandidateReview?.();
+            } else {
+                findNoticeRef.value?.openLookupPage?.();
+            }
+            noticeReviewActive.value = false;
+            revisitingSavedRecord.value = false;
             state.value = 'find-notice';
-            bnfData.value = null;
-            existingRecord.value = null;
-            createdRecord.value = null;
-            updateRoute('push', routeQuery('lookup', query));
+            if (previousState !== 'find-notice') {
+                preserveWorkflowOnLookupRoute = true;
+                updateRoute('push', routeQuery('lookup', query));
+            }
             focusLookup();
         };
+
+        const goToSearchProgress = () => {
+            if (!lookupProviderStates.value.length) return;
+            const previousState = state.value;
+            state.value = 'find-notice';
+            if (previousState !== 'find-notice') {
+                preserveWorkflowOnLookupRoute = true;
+                updateRoute('push', routeQuery('lookup', lookupQuery.value || originalInput.value));
+            }
+            revisitingSavedRecord.value = false;
+            noticeReviewActive.value = false;
+            findNoticeRef.value?.openSearchProgress?.();
+        };
+
+        const goToCompare = () => {
+            if (!noticeReviewAvailable.value) return;
+            const previousState = state.value;
+            revisitingSavedRecord.value = Boolean(createdRecord.value?.id);
+            let formComparisonValues = null;
+            if (previousState === 'bibliographic-form' && bibliographicFormRef.value?.formData) {
+                formComparisonValues = { ...bibliographicFormRef.value.formData };
+                comparisonDraft.value = bibliographicFormRef.value.getManualEdits?.() || {};
+            }
+            if (revisitingSavedRecord.value || comparisonDraft.value) {
+                const currentRecord = {
+                    ...(revisitingSavedRecord.value ? createdRecord.value : {}),
+                    ...(formComparisonValues || comparisonDraft.value || {})
+                };
+                findNoticeRef.value?.setComparisonCurrentRecord?.(currentRecord);
+            }
+            state.value = 'find-notice';
+            if (previousState !== 'find-notice') {
+                preserveWorkflowOnLookupRoute = true;
+                updateRoute('push', routeQuery('lookup', lookupQuery.value || originalInput.value));
+            }
+            if (findNoticeRef.value?.openCandidateReview?.()) {
+                noticeReviewActive.value = true;
+            } else {
+                revisitingSavedRecord.value = false;
+            }
+        };
+
+        const goToBibliographicForm = () => {
+            if (!bibliographicFormAvailable.value && !createdRecord.value?.id) return;
+            const previousState = state.value;
+            if (createdRecord.value?.id && !existingRecord.value) {
+                handleEditRecord();
+                return;
+            }
+            state.value = 'bibliographic-form';
+            if (previousState !== 'bibliographic-form') {
+                updateRoute('push', routeQuery(
+                    'bibliographic-form', lookupQuery.value || originalInput.value,
+                    existingRecord.value?.id
+                ));
+            }
+        };
+
+        const goToItemCreation = () => {
+            if (!createdRecord.value) return;
+            const previousState = state.value;
+            state.value = 'item-creation';
+            if (previousState !== 'item-creation') {
+                updateRoute('push', routeQuery('item-creation', '', createdRecord.value.id));
+            }
+        };
+
+        const handleWorkflowStepAction = step => ({
+            'find-notice': goToLookup,
+            'search-progress': goToSearchProgress,
+            'notice-review': goToCompare,
+            'bibliographic-form': goToBibliographicForm,
+            'item-creation': goToItemCreation
+        }[step]?.());
 
         /**
          * Reset workflow to start
          */
         const resetWorkflow = () => {
+            preserveWorkflowOnLookupRoute = false;
+            noticeReviewAvailable.value = false;
+            bibliographicFormAvailable.value = false;
+            revisitingSavedRecord.value = false;
+            comparisonDraft.value = null;
+            noticeReviewActive.value = false;
+            findNoticeRef.value?.resetSearch?.();
             state.value = 'find-notice';
+            formSession.value += 1;
+            searchInProgress.value = false;
+            searchProgressVisible.value = false;
+            lookupProviderStates.value = [];
             bnfData.value = null;
             isbn.value = '';
             originalInput.value = '';
@@ -276,6 +498,7 @@ export default defineComponent({
                 const record = await apiClient.get(`/catalog/bibliographic/${recordId}`);
                 if (generation !== routeSyncGeneration) return;
                 createdRecord.value = normalizeRecord(record);
+                bibliographicFormAvailable.value = true;
                 if (step === 'bibliographic-form') {
                     existingRecord.value = record;
                     isbn.value = record.isbn || '';
@@ -307,8 +530,20 @@ export default defineComponent({
             }
 
             if (step === 'lookup') {
+                if (preserveWorkflowOnLookupRoute) {
+                    preserveWorkflowOnLookupRoute = false;
+                    state.value = 'find-notice';
+                    lookupQuery.value = query || lookupQuery.value;
+                    return;
+                }
+                noticeReviewAvailable.value = false;
+                bibliographicFormAvailable.value = false;
+                noticeReviewActive.value = false;
+                revisitingSavedRecord.value = false;
+                comparisonDraft.value = null;
                 state.value = 'find-notice';
                 lookupQuery.value = query;
+                findNoticeRef.value?.resetSearch?.();
                 bnfData.value = null;
                 isbn.value = '';
                 originalInput.value = query;
@@ -322,6 +557,7 @@ export default defineComponent({
             }
 
             if (step === 'bibliographic-form') {
+                bibliographicFormAvailable.value = true;
                 if (
                     !hasRecordId
                     && state.value === 'bibliographic-form'
@@ -337,7 +573,9 @@ export default defineComponent({
                     return;
                 }
                 if (hasRecordId) {
-                    existingRecord.value = createdRecord.value;
+                    if (state.value !== 'bibliographic-form' || !existingRecord.value) {
+                        existingRecord.value = createdRecord.value;
+                    }
                     state.value = 'bibliographic-form';
                     return;
                 }
@@ -356,6 +594,7 @@ export default defineComponent({
             }
 
             if (step === 'item-creation' && hasRecordId) {
+                bibliographicFormAvailable.value = true;
                 if (Number(createdRecord.value?.id) === recordId) {
                     existingRecord.value = null;
                     state.value = 'item-creation';
@@ -371,10 +610,15 @@ export default defineComponent({
         const handleKeydown = (event) => {
             if (event.key === 'Escape') {
                 event.preventDefault();
+                if (noticeReviewActive.value) {
+                    findNoticeRef.value?.cancelCandidateReview?.();
+                    noticeReviewActive.value = false;
+                    return;
+                }
                 resetWorkflow();
                 return;
             }
-            if (event.key !== 'Enter' || event.repeat) return;
+            if (event.key !== 'Enter' || event.repeat || event.defaultPrevented || noticeReviewActive.value) return;
 
             const target = event.target;
             if (
@@ -385,7 +629,7 @@ export default defineComponent({
             }
 
             const action = {
-                'find-notice': findNoticeRef.value?.search,
+                'find-notice': searchProgressVisible.value ? null : findNoticeRef.value?.search,
                 'bibliographic-form': bibliographicFormRef.value?.submitRecord,
                 'item-creation': itemBarcodeInputRef.value?.createItem
             }[state.value];
@@ -394,6 +638,14 @@ export default defineComponent({
                 action();
             }
         };
+
+        useAdminShortcuts({
+            N: () => {
+                if (state.value === 'find-notice' && noticeReviewActive.value) {
+                    findNoticeRef.value?.approveCandidateReview?.();
+                }
+            }
+        });
 
         onMounted(() => {
             syncFromRoute();
@@ -409,7 +661,10 @@ export default defineComponent({
         const pageTitle = computed(() => {
             switch (state.value) {
                 case 'find-notice':
-                    return t('cataloging.find_notice_title');
+                    if (noticeReviewActive.value) return t('cataloging.enrichment_review_title');
+                    return t(searchProgressVisible.value
+                        ? 'cataloging.search_status_title'
+                        : 'cataloging.find_notice_title');
                 case 'bibliographic-form':
                     return t('cataloging.bibliographic_form_title');
                 case 'item-creation':
@@ -425,6 +680,12 @@ export default defineComponent({
 
         return {
             state,
+            activeWorkflowStep,
+            catalogingWorkflowSteps,
+            handleWorkflowStepAction,
+            noticeReviewActive,
+            noticeReviewAvailable,
+            bibliographicFormAvailable,
             bnfData,
             isbn,
             originalInput,
@@ -445,11 +706,22 @@ export default defineComponent({
             handleNoticeSelected,
             handleExistingRecordFound,
             handleRecordCreated,
+            handleCoverUpdated,
             handleEditRecord,
             handleCheckoutItem,
             handleFormCancel,
             handleItemsDone,
             goToLookup,
+            goToSearchProgress,
+            goToCompare,
+            goToBibliographicForm,
+            handleSearchProgressView,
+            goToItemCreation,
+            handleSearchState,
+            handleProviderStatus,
+            searchInProgress,
+            formSession,
+            lookupProviderStates,
             resetWorkflow,
             syncFromRoute,
             handleKeydown
@@ -485,72 +757,55 @@ export default defineComponent({
             <div class="card mb-3" data-testid="cataloging-workflow-card">
                 <div class="card-header bg-white">
                     <div class="cataloging-stepper flex-grow-1" data-testid="cataloging-stepper">
-                        <div class="btn-group btn-group-sm d-flex w-100" role="group">
-                            <button
-                                type="button"
-                                class="btn flex-fill"
-                                :class="state === 'find-notice' ? 'btn-primary' : 'btn-outline-secondary'"
-                                :disabled="state === 'find-notice'"
-                                @click="goToLookup"
-                            >
-                                <i class="bi bi-1-circle me-1"></i>
-                                {{ $t('cataloging.step_lookup') }}
-                            </button>
-                            <button
-                                type="button"
-                                class="btn flex-fill"
-                                :class="state === 'bibliographic-form' ? 'btn-primary' : 'btn-outline-secondary'"
-                                :disabled="state !== 'item-creation'"
-                                @click="handleEditRecord"
-                            >
-                                <i class="bi bi-2-circle me-1"></i>
-                                {{ $t('cataloging.step_record') }}
-                            </button>
-                            <button
-                                type="button"
-                                class="btn flex-fill"
-                                :class="state === 'item-creation' ? 'btn-primary' : 'btn-outline-secondary'"
-                                disabled
-                            >
-                                <i class="bi bi-3-circle me-1"></i>
-                                {{ $t('cataloging.step_items') }}
-                            </button>
-                        </div>
+                        <WorkflowStatusStepper
+                            class="flex-grow-1"
+                            :steps="catalogingWorkflowSteps"
+                            :group-label="$t('cataloging.page_title')"
+                            @step-action="handleWorkflowStepAction" />
                     </div>
                 </div>
 
                 <div class="card-body">
                     <!-- Workflow Steps -->
-                    <!-- Step 1: Find a notice -->
+                    <!-- Steps 1–3: Find a notice, search providers, and compare proposals -->
                     <FindNotice
                         ref="findNoticeRef"
-                        v-if="state === 'find-notice'"
+                        v-show="state === 'find-notice'"
                         :initial-query="lookupQuery"
                         @lookup-success="handleLookupSuccess"
                         @lookup-not-found="handleLookupNotFound"
                         @manual-entry="handleManualEntry"
                         @local-results="handleLocalResults"
                         @notice-selected="handleNoticeSelected"
+                        @review-state="noticeReviewActive = $event"
+                        @review-available="noticeReviewAvailable = $event"
+                        @search-state="handleSearchState"
+                        @progress-view="handleSearchProgressView"
+                        @provider-status="handleProviderStatus"
                     />
 
-                    <!-- Step 2: Bibliographic Form -->
+                    <!-- Step 3: Bibliographic Form -->
                     <BibliographicForm
                         ref="bibliographicFormRef"
-                        v-if="state === 'bibliographic-form'"
+                        v-show="state === 'bibliographic-form'"
                         :bnf-data="bnfData"
                         :isbn="isbn"
                         :original-input="originalInput"
                         :input-type="inputType"
                         :initial-title="initialTitle"
                         :existing-record="existingRecord"
+                        :session-key="formSession"
+                        :show-compare="noticeReviewAvailable"
                         @record-created="handleRecordCreated"
                         @cancel="handleFormCancel"
+                        @compare="goToCompare"
                     />
 
-                    <!-- Step 3: Item Creation -->
+                    <!-- Step 5: Item Creation -->
                     <ItemBarcodeInput
                         ref="itemBarcodeInputRef"
-                        v-if="state === 'item-creation' && createdRecord"
+                        v-if="createdRecord"
+                        v-show="state === 'item-creation'"
                         :record-id="createdRecord.id"
                         :record-title="createdRecord.title"
                         :record-subtitle="createdRecord.subtitle"
@@ -562,6 +817,7 @@ export default defineComponent({
                         :record-illustrators="createdRecord.illustrators"
                         :record-cover-image="createdRecord.cover_image"
                         :record-cover-url="createdRecord.cover_url"
+                        @cover-updated="handleCoverUpdated"
                         @item-created="(item) => {}"
                         @checkout-item="handleCheckoutItem"
                         @edit-record="handleEditRecord"

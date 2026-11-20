@@ -53,7 +53,6 @@ export default defineComponent({
                 <label for="catalog_levels" class="form-label">{{ t('settings.catalog_levels') }}</label>
                 <textarea id="catalog_levels" v-model="settings.catalog_levels" class="form-control" rows="2" :placeholder="t('settings.catalog_levels_placeholder')"></textarea>
             </div>
-
             <div class="col-12 mt-4">
                 <h4 class="border-bottom pb-2 mb-3"><i class="bi bi-palette me-1"></i>{{ t('settings.dewey_colors') }}</h4>
                 <p class="text-muted small">{{ t('settings.dewey_colors_help') }}</p>

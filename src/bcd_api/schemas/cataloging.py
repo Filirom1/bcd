@@ -12,6 +12,7 @@ class NoticeLookupRequest(BaseModel):
 
     query: str = Field(..., min_length=1, max_length=200)
     source: ExternalSource
+    include_external_on_local_match: bool = False
 
 
 class ExternalSourceTestRequest(BaseModel):

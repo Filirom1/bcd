@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 
 import BibliographicForm from '../../../../src/bcd_web_vue/js/components/cataloging/BibliographicForm.js';
+import CoverPickerModal from '../../../../src/bcd_web_vue/js/components/cataloging/CoverPickerModal.js';
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 import { useNotification } from '../../../../src/bcd_web_vue/js/composables/useNotification.js';
 
@@ -42,6 +43,19 @@ describe('BibliographicForm', () => {
         expect(useNotification().notifications.value).toEqual([
             expect.objectContaining({ type: 'error', message: 'cataloging.error_title_required' })
         ]);
+    });
+
+    it('reports only form fields manually changed since the selected notice was prefilled', async () => {
+        const wrapper = mountForm({ initialTitle: 'Provider title', isbn: '9782123456789' });
+        await wrapper.vm.$nextTick();
+
+        wrapper.vm.formData.title = 'My title';
+        wrapper.vm.formData.authors = ['My author'];
+
+        expect(wrapper.vm.getManualEdits()).toEqual({
+            title: 'My title',
+            authors: ['My author']
+        });
     });
 
     it('builds the complete create payload and emits the created record', async () => {
@@ -173,6 +187,40 @@ describe('BibliographicForm', () => {
         ]);
     });
 
+    it('resets every bibliographic field when a new scan starts in the mounted form', async () => {
+        const wrapper = mountForm({ sessionKey: 1, isbn: '9781111111111', initialTitle: 'First book' });
+        Object.assign(wrapper.vm.formData, {
+            subtitle: 'Old subtitle', authors: ['Old author'], illustrators: ['Old illustrator'],
+            publisher: 'Old publisher', publication_year: 1999, collection: 'Old series',
+            series_number: '9', language: 'en', country_code: 'US', binding_type: 'hardcover',
+            level: 'CM2', medium_type: 'Magazine', target_audience: 'adult', keywords: ['old'],
+            description: 'Old description', dewey_number: '999', page_count: 999,
+            has_illustrations: true, dimensions: 'old', physical_size: 'old size', cover_image: 'old.jpg'
+        });
+
+        await wrapper.setProps({ sessionKey: 2, isbn: '9782222222222', initialTitle: 'Second book' });
+
+        expect(wrapper.vm.formData).toMatchObject({
+            isbn: '9782222222222', title: 'Second book', subtitle: '', authors: [], illustrators: [],
+            publisher: '', publication_year: null, collection: '', series_number: '', language: 'fr',
+            country_code: '', binding_type: null, level: '', medium_type: 'Livre',
+            target_audience: 'child', keywords: [], description: '', dewey_number: '',
+            page_count: null, has_illustrations: null, dimensions: '', physical_size: '', cover_image: ''
+        });
+    });
+
+    it('offers a direct path back to Compare without showing search status or resetting edits', async () => {
+        const wrapper = mountForm({ showCompare: true });
+        wrapper.vm.formData.title = 'Keep my current edits';
+
+        expect(wrapper.find('[data-testid="lookup-status-summary"]').exists()).toBe(false);
+        expect(wrapper.find('[data-testid="search-provider-warning"]').exists()).toBe(false);
+        await wrapper.get('[data-testid="return-to-compare"]').trigger('click');
+
+        expect(wrapper.emitted('compare')).toHaveLength(1);
+        expect(wrapper.vm.formData.title).toBe('Keep my current edits');
+    });
+
     it('prefills BNF data, chooses the cover source, and emits cancellation', () => {
         const wrapper = mountForm({
             isbn: '978-000-000-0000',
@@ -267,5 +315,44 @@ describe('BibliographicForm', () => {
         });
 
         expect(wrapper.vm.coverPreviewUrl).toBe('/covers/saved-cover.jpg');
+    });
+
+    it('opens the provider picker by clicking the existing cover placeholder', async () => {
+        const stream = vi.spyOn(apiClient, 'postEventStream').mockResolvedValue({
+            identifier: '9782070612758', providers: []
+        });
+        const wrapper = mountForm({
+            existingRecord: { id: 42, isbn: 'isbn:9782070612758', title: 'Le Petit Prince' }
+        }, { renderFields: true });
+
+        await wrapper.get('[data-testid="cataloging-cover-frame"]').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.findComponent(CoverPickerModal).props('open')).toBe(true);
+        expect(stream).toHaveBeenCalledWith(
+            '/catalog/records/42/cover-options/stream', {}, {}, expect.any(Object)
+        );
+    });
+
+    it('includes the explicit cover selection in the notice PATCH payload', async () => {
+        const existing = {
+            id: 42, isbn: 'isbn:9782070612758', title: 'Le Petit Prince', cover_image: 'old.jpg'
+        };
+        const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(existing);
+        const wrapper = mountForm({ existingRecord: existing });
+        const selection = {
+            source: 'bnf',
+            identifier: '9782070612758',
+            cover_url: 'https://openapi.bnf.fr/couverture/image?ark=example'
+        };
+
+        wrapper.findComponent(CoverPickerModal).vm.$emit('select', selection);
+        wrapper.vm.formData.title = 'Le Petit Prince';
+        await wrapper.vm.submitRecord();
+
+        expect(patch).toHaveBeenCalledWith('/catalog/records/42', expect.objectContaining({
+            cover_selection: selection
+        }));
+        expect(patch.mock.calls[0][1]).not.toHaveProperty('cover_image');
     });
 });

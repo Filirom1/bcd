@@ -6,6 +6,7 @@
 const { defineComponent, ref, reactive, watch, computed, onMounted } = Vue;
 const { useI18n } = VueI18n;
 import BibliographicFields from '../catalog/BibliographicFields.js';
+import CoverPickerModal from './CoverPickerModal.js';
 import { apiClient } from '../../api/client.js';
 import { useAppState } from '../../composables/useAppState.js';
 import { parseCsv } from '../../utils/domain.js';
@@ -14,7 +15,7 @@ import { useErrorHandler } from '../../composables/useErrorHandler.js';
 
 export default defineComponent({
     name: 'BibliographicForm',
-    components: { BibliographicFields },
+    components: { BibliographicFields, CoverPickerModal },
 
     props: {
         bnfData: {
@@ -40,20 +41,22 @@ export default defineComponent({
         existingRecord: {
             type: Object,
             default: null
-        }
+        },
+        sessionKey: { type: Number, default: 0 },
+        showCompare: { type: Boolean, default: false }
     },
 
-    emits: ['record-created', 'cancel'],
+    emits: ['record-created', 'cancel', 'compare'],
 
     setup(props, { emit }) {
-        const { t } = useI18n();
+        const { t, locale } = useI18n();
         const { settings } = useAppState();
         const { success, error: showError } = useNotification();
         const { handleError } = useErrorHandler(t);
 
 
-        // Form state
-        const formData = reactive({
+        // Form state: one factory keeps initial values and workflow resets in sync.
+        const createInitialFormData = () => ({
             isbn: '',
             title: '',
             subtitle: '',
@@ -78,6 +81,31 @@ export default defineComponent({
             physical_size: '',
             cover_image: ''
         });
+        const formData = reactive(createInitialFormData());
+        const selectedCover = ref(null);
+        const coverPickerOpen = ref(false);
+        const coverAttribution = computed(() => {
+            if (selectedCover.value?.source !== 'bnf') return '';
+            const date = selectedCover.value.retrieved_at
+                ? new Date(selectedCover.value.retrieved_at)
+                : new Date();
+            return t('cataloging.bnf_cover_attribution', {
+                date: new Intl.DateTimeFormat(locale.value || undefined, { dateStyle: 'medium' }).format(date)
+            });
+        });
+
+        const formBaseline = ref({});
+        const cloneFormData = () => Object.fromEntries(Object.entries(formData).map(([field, value]) => [
+            field, Array.isArray(value) ? [...value] : value
+        ]));
+        const getManualEdits = () => Object.fromEntries(
+            Object.entries(formData).filter(([field, value]) => {
+                const initial = formBaseline.value[field];
+                return Array.isArray(value) || Array.isArray(initial)
+                    ? JSON.stringify(value) !== JSON.stringify(initial)
+                    : value !== initial;
+            }).map(([field, value]) => [field, Array.isArray(value) ? [...value] : value])
+        );
 
         // UI state
         const loading = ref(false);
@@ -95,8 +123,14 @@ export default defineComponent({
             return bare;
         };
 
-        // Pre-fill from existing record if provided, otherwise auto-fill from BNF data
+        const resetFormData = () => Object.assign(formData, createInitialFormData());
+
+        // Reset before every prefill so omitted fields from a new scan can never
+        // inherit values left by the previously mounted cataloging form.
         const prefillForm = () => {
+            selectedCover.value = null;
+            coverPickerOpen.value = false;
+            resetFormData();
             if (props.existingRecord) {
                 const rec = props.existingRecord;
                 formData.isbn = normalizeISBN(rec.isbn_value || rec.isbn || props.isbn);
@@ -161,11 +195,13 @@ export default defineComponent({
                     ? '' : normalizeISBN(props.isbn);
                 formData.title = props.initialTitle || '';
             }
+            formBaseline.value = cloneFormData();
         };
 
         // Watchers/Lifecycle
         watch(() => props.existingRecord, prefillForm, { immediate: true });
         watch(() => props.bnfData, prefillForm, { immediate: true });
+        watch(() => props.sessionKey, prefillForm);
         watch(() => [props.isbn, props.originalInput, props.inputType, props.initialTitle], prefillForm);
         onMounted(prefillForm);
 
@@ -186,6 +222,8 @@ export default defineComponent({
                 if (props.existingRecord) {
                     const recordId = props.existingRecord.id || props.existingRecord.record_id;
                     const payload = { ...formData };
+                    delete payload.cover_image;
+                    if (selectedCover.value) payload.cover_selection = selectedCover.value;
                     if (payload.publication_year === '') payload.publication_year = null;
                     if (payload.page_count === '') payload.page_count = null;
 
@@ -218,6 +256,7 @@ export default defineComponent({
         const isBnfData = computed(() => props.bnfData !== null);
         const lookupSource = computed(() => props.bnfData?._source || 'bnf');
         const coverPreviewUrl = computed(() => {
+            if (selectedCover.value?.cover_url) return selectedCover.value.cover_url;
             // Local cover pre-downloaded during lookup (most reliable)
             const coverImage = props.bnfData?.cover_image || props.existingRecord?.cover_image;
             if (coverImage) {
@@ -238,6 +277,14 @@ export default defineComponent({
         });
         const markCoverLoaded = () => {
             coverPreviewLoaded.value = true;
+        };
+        const openCoverPicker = () => {
+            if (props.existingRecord) coverPickerOpen.value = true;
+        };
+        const applyCoverSelection = selection => {
+            selectedCover.value = selection;
+            coverPreviewLoaded.value = false;
+            coverPickerOpen.value = false;
         };
 
         const handleCoverError = (event) => {
@@ -269,6 +316,7 @@ export default defineComponent({
         return {
             formData,
             formDataModel,
+            getManualEdits,
             loading,
             settings,
             submitRecord,
@@ -277,8 +325,12 @@ export default defineComponent({
             lookupSource,
             coverPreviewUrl,
             coverPreviewLoaded,
+            coverAttribution,
             markCoverLoaded,
             handleCoverError,
+            coverPickerOpen,
+            openCoverPicker,
+            applyCoverSelection,
             existingRecord: computed(() => props.existingRecord)
         };
     },
@@ -323,7 +375,15 @@ export default defineComponent({
                     <template #basic-info-aside>
                         <div class="d-flex align-items-start justify-content-lg-end"
                             data-testid="cataloging-cover-preview">
-                            <div data-testid="cataloging-cover-frame" style="width:9rem;">
+                            <div data-testid="cataloging-cover-frame" style="width:9rem;"
+                                :role="existingRecord ? 'button' : null"
+                                :tabindex="existingRecord ? 0 : null"
+                                :aria-label="existingRecord ? $t('cataloging.choose_cover_title') : null"
+                                :aria-haspopup="existingRecord ? 'dialog' : null"
+                                :title="existingRecord ? $t('cataloging.choose_cover_help') : null"
+                                @click="openCoverPicker"
+                                @keydown.enter.prevent="openCoverPicker"
+                                @keydown.space.prevent="openCoverPicker">
                                 <div class="position-relative overflow-hidden rounded" style="aspect-ratio:3 / 4;">
                                     <div v-if="!coverPreviewLoaded"
                                         class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center gap-2 rounded bg-light text-center text-muted"
@@ -341,12 +401,20 @@ export default defineComponent({
                                         @load="markCoverLoaded"
                                         @error="handleCoverError" />
                                 </div>
+                                <div v-if="coverAttribution" class="small text-muted mt-1"
+                                    data-testid="selected-bnf-cover-attribution">
+                                    {{ coverAttribution }}
+                                </div>
                             </div>
                         </div>
                     </template>
                 </bibliographic-fields>
 
                 <div class="position-sticky bottom-0 mt-4 d-flex gap-2 border-top bg-white py-2" style="z-index: 1">
+                    <button v-if="showCompare" type="button" class="btn btn-outline-primary me-auto"
+                        :disabled="loading" data-testid="return-to-compare" @click="$emit('compare')">
+                        <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>{{ $t('cataloging.back_to_compare') }}
+                    </button>
                     <button type="submit" class="btn btn-primary" :disabled="loading">
                         <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
                         <i v-else class="bi bi-save me-2"></i>
@@ -358,6 +426,12 @@ export default defineComponent({
                     </button>
                 </div>
             </form>
+            <cover-picker-modal
+                v-if="existingRecord"
+                :open="coverPickerOpen"
+                :record-id="existingRecord.id || existingRecord.record_id"
+                @close="coverPickerOpen = false"
+                @select="applyCoverSelection" />
         </div>
     `
 });

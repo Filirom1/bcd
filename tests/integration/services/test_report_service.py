@@ -2,7 +2,6 @@
 
 from datetime import date, datetime, timedelta
 
-
 from src.bcd_api.models.bibliographic_record import BibliographicRecord
 from src.bcd_api.models.borrower import Borrower
 from src.bcd_api.models.circulation import CirculationTransaction
@@ -221,10 +220,6 @@ class TestOverdueReports:
         assert summary[1]["overdue_count"] == 1
 
 
-
-
-
-
 class TestCirculationStatistics:
     """Test circulation statistics reporting."""
 
@@ -366,14 +361,8 @@ class TestHoldsReport:
     """Test holds/reservations reporting."""
 
 
-
-
-
 class TestActiveLoansReport:
     """Test active loans reporting."""
-
-
-
 
     def test_active_loans_page_paginates_over_more_than_1000_rows(self, db_session):
         record = BibliographicRecord(title="Bulk active loans", medium_type="Livre", authors="[]")

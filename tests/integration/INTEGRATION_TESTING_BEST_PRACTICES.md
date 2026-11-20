@@ -27,9 +27,7 @@ def test_create_bibliographic_record_manual_entry_minimal(self, db_session):
     )
 
     # Act - Execute the function under test
-    result = catalog_service.create_bibliographic_record(
-        db_session, record_data, isbn_lookup=False
-    )
+    result = catalog_service.create_bibliographic_record(db_session, record_data)
 
     # Assert - Verify the outcome
     assert result.id is not None
@@ -96,27 +94,7 @@ Each feature is tested across multiple dimensions:
 
 ### 5. **Proper Mocking of External Dependencies**
 
-External APIs are mocked to avoid network dependencies:
-
-```python
-@patch("src.bcd_api.services.catalog_service.search_by_isbn")
-def test_create_bibliographic_record_with_bnf_lookup(self, mock_search, db_session):
-    # Mock returns realistic data matching actual API
-    mock_search.return_value = {
-        "title": "L'équipe des mascrottes",
-        "authors": ["Petit, Dominique"],
-        "publisher": "Hemma",
-        "publication_year": 2004,
-        "language": "fre",
-        "isbn": "2800687347",
-    }
-
-    # Test the integration between service and mocked API
-    result = catalog_service.create_bibliographic_record(...)
-
-    # Verify the mock was called
-    mock_search.assert_called_once()
-```
+External provider calls are mocked in the notice-lookup service tests (`test_catalog_notice_lookup.py`). Bibliographic record creation itself is persistence-only; test it with supplied metadata and do not expect it to call a provider.
 
 **Why it matters:**
 - Tests run without network access

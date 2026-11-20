@@ -22,9 +22,7 @@ class TestUpdateRecord:
         record_data = BibliographicRecordCreate(
             title="Original Title", authors=["Original Author"], level="CM1", language="eng"
         )
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         # ACT - Update multiple fields
         update_data = {"title": "Updated Title", "level": "CP"}
@@ -43,9 +41,7 @@ class TestUpdateRecord:
         record_data = BibliographicRecordCreate(
             title="Book to Clear", publisher="Original Publisher", level="CM1", dewey_number="123"
         )
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         # ACT - Clear optional fields
         update_data = {"publisher": None, "level": None, "dewey_number": None}
@@ -63,9 +59,7 @@ class TestUpdateRecord:
         """Test updating list fields (authors, illustrators, keywords)."""
         # ARRANGE
         record_data = BibliographicRecordCreate(title="Test Book", authors=["Author 1"])
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         # ACT - Update authors list
         update_data = {"authors": ["Author 1", "Author 2"], "keywords": ["keyword1", "keyword2"]}
@@ -97,9 +91,7 @@ class TestUpdateRecord:
             publisher="Publisher A",
             publication_year=2020,
         )
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         # ACT - Update only publisher
         update_data = {"publisher": "Publisher B"}
@@ -120,9 +112,7 @@ class TestUpdateItem:
         """Test successful item update."""
         # ARRANGE - Create record and item
         record_data = BibliographicRecordCreate(title="Test Book", authors=["Author"])
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         item_data = ItemCreate(
             item_id="ITEM1",
@@ -154,9 +144,7 @@ class TestUpdateItem:
         """Test clearing optional item fields by setting them to None."""
         # ARRANGE - Create record and item with optional fields
         record_data = BibliographicRecordCreate(title="Test Book", authors=["Author"])
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         item_data = ItemCreate(
             item_id="ITEM1_CLEAR",
@@ -181,9 +169,7 @@ class TestUpdateItem:
         """Test changing item barcode (item_id field)."""
         # ARRANGE
         record_data = BibliographicRecordCreate(title="Test Book", authors=["Author"])
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         item_data = ItemCreate(item_id="ITEM1", bibliographic_record_id=record.id)
         item = catalog_service.create_item(db=db_session, item_data=item_data)
@@ -203,9 +189,7 @@ class TestUpdateItem:
         """Test validation error for duplicate barcode (US6 requirement)."""
         # ARRANGE - Create record and two items
         record_data = BibliographicRecordCreate(title="Test Book", authors=["Author"])
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         item1_data = ItemCreate(item_id="ITEM1", bibliographic_record_id=record.id)
         catalog_service.create_item(db=db_session, item_data=item1_data)
@@ -242,9 +226,7 @@ class TestUpdateItem:
         """Test partial update (only some fields changed)."""
         # ARRANGE
         record_data = BibliographicRecordCreate(title="Test Book", authors=["Author"])
-        record = catalog_service.create_bibliographic_record(
-            db=db_session, record_data=record_data, isbn_lookup=False
-        )
+        record = catalog_service.create_bibliographic_record(db=db_session, record_data=record_data)
 
         item_data = ItemCreate(
             item_id="ITEM1",

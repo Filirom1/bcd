@@ -281,8 +281,7 @@ export default defineComponent({
                         />
                         <button
                             type="submit"
-                            class="btn"
-                            :class="mode === 'checkout' ? 'btn-success' : 'btn-info'"
+                            class="btn btn-primary"
                             :disabled="disabled || scanning || !itemBarcode.trim()"
                         >
                             <span v-if="scanning" class="spinner-border spinner-border-sm me-1"></span>

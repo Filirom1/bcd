@@ -2,9 +2,14 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from pydantic import ValidationError
 
 from src.bcd_api.api.v1 import catalog
-from src.bcd_api.schemas.bibliographic_record import BibliographicRecordCreate
+from src.bcd_api.schemas.bibliographic_record import (
+    BibliographicRecordBatchRequest,
+    BibliographicRecordCreate,
+    BibliographicRecordUpdate,
+)
 from src.bcd_api.schemas.item import ItemCreate
 
 
@@ -25,12 +30,30 @@ def test_get_shelf_locations_endpoint():
     assert result == {"locations": ["Shelf A", "Shelf B"]}
 
 
-def test_create_bibliographic_record_endpoint(monkeypatch):
-    """Test create_bibliographic_record endpoint delegates to catalog_service."""
+def test_batch_bibliographic_hydration_delegates_requested_order(monkeypatch):
+    records = [SimpleNamespace(id=10), SimpleNamespace(id=12)]
+    load = MagicMock(return_value=records)
+    monkeypatch.setattr(catalog.catalog_service, "get_bibliographic_records_with_counts", load)
+    request = BibliographicRecordBatchRequest(record_ids=[10, 11, 12])
+
+    result = catalog.get_bibliographic_records_batch(request, db="session")
+
+    assert result == records
+    load.assert_called_once_with("session", [10, 11, 12])
+
+
+def test_batch_bibliographic_hydration_rejects_duplicate_ids():
+    with pytest.raises(ValidationError):
+        BibliographicRecordBatchRequest(record_ids=[10, 10])
+
+
+@pytest.mark.asyncio
+async def test_create_bibliographic_record_endpoint_persists_supplied_data(monkeypatch):
+    """Creation persists data without performing provider lookup."""
     called_args = {}
 
-    def mock_create(db, record_data, isbn_lookup):
-        called_args.update({"record_data": record_data, "isbn_lookup": isbn_lookup})
+    def mock_create(db, record_data):
+        called_args.update({"db": db, "record_data": record_data})
         return SimpleNamespace(
             id=42,
             isbn=record_data.isbn,
@@ -49,9 +72,8 @@ def test_create_bibliographic_record_endpoint(monkeypatch):
         medium_type="Livre",
     )
 
-    result = catalog.create_bibliographic_record(req, isbn_lookup=True, db=object())
-
-    assert called_args["isbn_lookup"] is True
+    result = await catalog.create_bibliographic_record(req, db="db")
+    assert called_args["db"] == "db"
     assert called_args["record_data"].title == "Le Petit Prince"
     assert result.id == 42
     assert result.title == "Le Petit Prince"
@@ -258,7 +280,8 @@ def test_export_catalog_endpoint(monkeypatch):
     assert b"Le Petit Prince" in result.body
 
 
-def test_update_record_endpoint(monkeypatch):
+@pytest.mark.asyncio
+async def test_update_record_endpoint(monkeypatch):
     """Test update_record_endpoint."""
     called = []
     monkeypatch.setattr(
@@ -268,7 +291,9 @@ def test_update_record_endpoint(monkeypatch):
         or SimpleNamespace(id=record_id, **update_data),
     )
 
-    result = catalog.update_record_endpoint(42, {"title": "New Title"}, db=object())
+    result = await catalog.update_record_endpoint(
+        42, BibliographicRecordUpdate(title="New Title"), db=object()
+    )
     assert called == [(42, {"title": "New Title"})]
     assert result.title == "New Title"
 
@@ -312,7 +337,8 @@ def test_delete_bibliographic_record_endpoint(monkeypatch):
     assert called == [42]
 
 
-def test_update_record_endpoint_error_handling(monkeypatch):
+@pytest.mark.asyncio
+async def test_update_record_endpoint_error_handling(monkeypatch):
     """Test update_record_endpoint converts service exceptions to HTTPException."""
     from fastapi import HTTPException
 
@@ -322,7 +348,9 @@ def test_update_record_endpoint_error_handling(monkeypatch):
     monkeypatch.setattr(catalog.catalog_service, "update_record", mock_update_fail)
 
     with pytest.raises(HTTPException) as exc_info:
-        catalog.update_record_endpoint(42, {"title": "New Title"}, db=object())
+        await catalog.update_record_endpoint(
+            42, BibliographicRecordUpdate(title="New Title"), db=object()
+        )
 
     assert exc_info.value.status_code == 500
     assert "Update record failed" in exc_info.value.detail

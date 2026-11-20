@@ -17,6 +17,10 @@ import { useErrorHandler } from '../composables/useErrorHandler.js';
 import { usePagination } from '../composables/usePagination.js';
 import { useColumnSettings } from '../composables/useColumnSettings.js';
 import { useSelection } from '../composables/useSelection.js';
+import {
+    navigateWithSelectionTransfer, consumeSelectionTransfer, withoutSelectionTransfer,
+    SELECTION_RECORD_BATCH_LIMIT, splitSelectionIntoBatches,
+} from '../composables/useSelectionTransfer.js';
 import { useBulkOperations } from '../composables/useBulkOperations.js';
 import SearchBar from '../components/catalog/SearchBar.js';
 import AdvancedFilters from '../components/catalog/AdvancedFilters.js';
@@ -25,11 +29,21 @@ import CatalogImport from '../components/catalog/CatalogImport.js';
 import { useGlobalModal } from '../composables/useGlobalModal.js';
 import AdminDropdown from '../components/admin/AdminDropdown.js';
 import Pagination from '../components/ui/Pagination.js';
+import Modal from '../components/ui/Modal.js';
 import BulkEditModal from '../components/catalog/BulkEditModal.js';
+import NoticeEnrichmentSetupModal from '../components/catalog/NoticeEnrichmentSetupModal.js';
+import NoticeEnrichmentReviewModal from '../components/catalog/NoticeEnrichmentReviewModal.js';
+import {
+    buildNoticeEnrichmentApplyPayload,
+    NOTICE_ENRICHMENT_FIELDS,
+    splitRecordIdsIntoLots,
+} from '../utils/noticeEnrichment.js';
 import MergeRecordsModal from '../components/catalog/MergeRecordsModal.js';
 import RecordDetail from '../components/catalog/RecordDetail.js';
 import ProgressIndicator from '../components/admin/ProgressIndicator.js';
 import HelpPanel from '../components/ui/HelpPanel.js';
+import SearchProgressPanel from '../components/ui/SearchProgressPanel.js';
+import WorkflowStatusStepper from '../components/ui/WorkflowStatusStepper.js';
 
 import PageHeader from '../components/ui/PageHeader.js';
 
@@ -44,11 +58,16 @@ export default defineComponent({
         CatalogImport,
         AdminDropdown,
         Pagination,
+        Modal,
         BulkEditModal,
+        NoticeEnrichmentSetupModal,
+        NoticeEnrichmentReviewModal,
         MergeRecordsModal,
         RecordDetail,
         ProgressIndicator,
-        HelpPanel
+        HelpPanel,
+        SearchProgressPanel,
+        WorkflowStatusStepper
     },
 
     setup() {
@@ -74,11 +93,26 @@ export default defineComponent({
             isSelected,
             toggleSelection,
             selectAll,
-            clearSelection,
+            clearSelection: clearPageSelection,
             toggleSelectAll,
             getSelectedIds,
             isAllSelected
         } = useSelection();
+        const transferredRecords = ref([]);
+        const selectionTransferSummary = ref(null);
+        const transferResultsActive = ref(false);
+        const clearSelection = () => {
+            clearPageSelection();
+            transferredRecords.value = [];
+            selectionTransferSummary.value = null;
+        };
+        const preserveTransferredSelection = () => {
+            const transferredIds = new Set(transferredRecords.value
+                .map(record => Number(record.id))
+                .filter(id => selectedIds.value.has(id)));
+            clearPageSelection();
+            selectedIds.value = transferredIds;
+        };
 
         // Bulk operations (useBulkOperations composable)
         const {
@@ -128,6 +162,9 @@ export default defineComponent({
             previousPage,
             setPageSize
         } = usePagination();
+        const displayResults = computed(() => transferResultsActive.value
+            ? transferredRecords.value.slice(offset.value, offset.value + limit.value)
+            : results.value);
 
         /**
          * Normalize ISBN (remove dashes and spaces)
@@ -141,14 +178,28 @@ export default defineComponent({
             return query;
         };
 
-        const { openRecord, openBorrower, closeRecord } = useGlobalModal();
+        const {
+            openRecord,
+            openBorrower,
+            closeRecord,
+            pendingNoticeEnrichment,
+            consumeNoticeEnrichment,
+        } = useGlobalModal();
 
         // Refresh search results when signaled by the event bus
         const unsubscribe = events.on('catalog:refresh', () => performSearch());
         onBeforeUnmount(unsubscribe);
 
         // Initialize from URL params
-        onMounted(() => {
+        onMounted(async () => {
+            const transferToken = route.query.selection_transfer;
+            const transfer = consumeSelectionTransfer(transferToken, 'catalog');
+            if (transferToken) {
+                void router.replace({
+                    path: route.path,
+                    query: withoutSelectionTransfer(route.query),
+                });
+            }
             if (route.query.q) {
                 searchQuery.value = route.query.q;
             }
@@ -204,8 +255,42 @@ export default defineComponent({
                 // Locations are an optional filter; keep the catalog usable without them.
             });
 
-            // Always perform initial search to show all items by default
-            performSearch();
+            // Complete the initial search before replacing it with a transferred-selection view.
+            await performSearch();
+
+            if (transfer?.record_ids?.length) {
+                let hydrated = [];
+                try {
+                    const batches = splitSelectionIntoBatches(
+                        transfer.record_ids, SELECTION_RECORD_BATCH_LIMIT
+                    );
+                    const responses = await Promise.all(batches.map(record_ids => apiClient.post(
+                        '/catalog/bibliographic/batch',
+                        { record_ids },
+                        {},
+                        { skipGlobalLoading: true }
+                    )));
+                    hydrated = responses.flatMap(response => Array.isArray(response) ? response : []);
+                } catch (error) {
+                    handleError(error, 'catalog.selection.transfer_error');
+                }
+                transferredRecords.value = hydrated;
+                selectedIds.value = new Set(transferredRecords.value.map(record => Number(record.id)));
+                currentPage.value = 1;
+                totalItems.value = transferredRecords.value.length;
+                transferResultsActive.value = transferredRecords.value.length > 0;
+                selectionTransferSummary.value = {
+                    source: transfer.source,
+                    requested: transfer.record_ids.length,
+                    received: transferredRecords.value.length,
+                };
+                if (transferredRecords.value.length < transfer.record_ids.length) {
+                    warning(t('catalog.selection.transfer_partial', {
+                        received: transferredRecords.value.length,
+                        requested: transfer.record_ids.length,
+                    }));
+                }
+            }
         });
 
         // Update URL when search parameters change
@@ -263,6 +348,8 @@ export default defineComponent({
          * Perform catalog search
          */
         const performSearch = async (resetPage = false) => {
+            if (transferResultsActive.value) clearSelection();
+            transferResultsActive.value = false;
             if (resetPage) {
                 currentPage.value = 1;
             }
@@ -372,11 +459,9 @@ export default defineComponent({
          * Handle page change
          */
         const handlePageChange = (page) => {
-            // Selection belongs to the current result page. Do not carry
-            // selected records into another page, where they are no longer
-            // visible and cannot be reviewed before a bulk operation.
-            clearSelection();
+            preserveTransferredSelection();
             goToPage(page);
+            if (transferResultsActive.value) return;
             performSearch();
         };
 
@@ -384,10 +469,9 @@ export default defineComponent({
          * Handle page size change
          */
         const handlePageSizeChange = (size) => {
-            // Changing the page size also changes the visible result set and
-            // resets pagination to page 1, so discard the current selection.
-            clearSelection();
+            preserveTransferredSelection();
             setPageSize(size);
+            if (transferResultsActive.value) return;
             performSearch(true); // Reset to page 1
         };
 
@@ -417,13 +501,106 @@ export default defineComponent({
         // Bulk edit modal state
         const showBulkEditModal = ref(false);
         const showMergeRecordsModal = ref(false);
-        const selectedRecords = computed(() => {
-            return results.value.filter(r => selectedIds.value.has(r.id));
+        const showEnrichmentModal = ref(false);
+        const enrichmentStage = ref('fields');
+        const enrichmentLoadingAction = ref('preview');
+        const enrichmentStepIndex = computed(() => ({ fields: 0, loading: 1, review: 2 }[enrichmentStage.value] ?? 0));
+        const enrichmentWorkflowSteps = computed(() => [
+            ['fields', t('catalog.notice_enrichment.step_fields'), 'bi-1-circle'],
+            ['loading', t('catalog.notice_enrichment.step_searching'), 'bi-2-circle'],
+            ['review', t('catalog.notice_enrichment.step_review'), 'bi-3-circle']
+        ].map(([id, label, icon], index) => ({
+            id,
+            label,
+            icon,
+            status: index !== enrichmentStepIndex.value
+                ? 'pending'
+                : id === 'loading' ? 'searching' : 'active',
+            disabled: enrichmentBusy.value || (id === 'loading'
+                ? !enrichmentPreview.value && !enrichmentProgressRows.value.length
+                : id === 'review' && !enrichmentPreview.value)
+        })));
+        const enrichmentBusy = ref(false);
+        const enrichmentPreview = ref(null);
+        const enrichmentProgressRows = ref([]);
+        const enrichmentPreviewController = ref(null);
+        const enrichmentProgressGroups = computed(() => ['identifier', 'title_author']
+            .map(phase => {
+                const rows = enrichmentProgressRows.value.filter(
+                    row => row.phase === phase && row.status !== 'disabled'
+                );
+                const steps = rows.map(row => {
+                    const detail = [
+                        t(`cataloging.external_${row.status}`),
+                        row.total ? `${row.completed || 0} / ${row.total}` : '',
+                        row.found ? t('catalog.notice_enrichment.progress_found', { count: row.found }) : '',
+                        row.error || ''
+                    ].filter(Boolean).join(' · ');
+                    return {
+                        id: `${row.phase}-${row.provider}`,
+                        label: t(`catalog.notice_enrichment.providers.${row.provider}`),
+                        icon: ({ bnf: 'bi-bank', google_books: 'bi-book', sudoc: 'bi-journal-bookmark' })[row.provider]
+                            || 'bi-globe2',
+                        status: row.status,
+                        detail
+                    };
+                });
+                return { phase, rows, steps };
+            })
+            .filter(group => group.rows.length));
+        const enrichmentProgressHasIssues = computed(() => enrichmentProgressRows.value
+            .some(row => row.status === 'error'));
+        const updateEnrichmentProgress = event => {
+            if (!event?.phase || !event?.provider) return;
+            const rows = [...enrichmentProgressRows.value];
+            const index = rows.findIndex(row => row.phase === event.phase && row.provider === event.provider);
+            if (index < 0) rows.push(event);
+            else rows[index] = {
+                ...rows[index],
+                ...event,
+                total: Math.max(rows[index].total || 0, event.total || 0),
+                completed: Math.max(rows[index].completed || 0, event.completed || 0),
+            };
+            enrichmentProgressRows.value = rows;
+        };
+        const enrichmentFields = ref([...NOTICE_ENRICHMENT_FIELDS]);
+        const enrichmentPreferredFields = ref([]);
+        const enrichmentProviders = ref(null);
+        const enrichmentUseIdentifiers = ref(true);
+        const enrichmentUseTitleAuthor = ref(true);
+        const enrichmentMinimumMatchScore = ref(0.75);
+        const enrichmentLots = ref([]);
+        const enrichmentLotIndex = ref(0);
+        const enrichmentSession = ref(0);
+        const enrichmentSummary = ref({
+            recordsUpdated: 0,
+            fieldsUpdated: 0,
+            recordsNotFound: 0,
+            fieldsSkippedChanged: 0,
+            fieldsSkippedExisting: 0,
+            rejected: [],
+            errors: 0,
         });
+        const selectedTransferredRecords = computed(() => transferredRecords.value
+            .filter(record => selectedIds.value.has(Number(record.id))));
+        const selectedRecords = computed(() => {
+            const recordsById = new Map([...results.value, ...transferredRecords.value]
+                .map(record => [Number(record.id), record]));
+            return [...selectedIds.value]
+                .map(id => recordsById.get(Number(id)))
+                .filter(Boolean);
+        });
+        const enrichmentRecordIds = ref(null);
+        const selectedNoticeIds = computed(() => enrichmentRecordIds.value
+            ? enrichmentRecordIds.value
+            : [...new Set(selectedRecords.value
+                .map(record => Number(record.id))
+                .filter(id => Number.isInteger(id) && id > 0))]);
 
         // Record edit modal state
         const showRecordEditModal = ref(false);
         const editingRecord = ref(null);
+        const recordDetailRef = ref(null);
 
         /**
          * Handle bulk edit (from admin dropdown)
@@ -434,6 +611,234 @@ export default defineComponent({
                 return;
             }
             showBulkEditModal.value = true;
+        };
+
+        const handleEnrichNotices = () => {
+            enrichmentRecordIds.value = null;
+            if (selectedNoticeIds.value.length === 0) {
+                showError(t('admin.select_at_least_one'));
+                return;
+            }
+            enrichmentStage.value = 'fields';
+            showEnrichmentModal.value = true;
+        };
+
+        const handleEnrichNotice = recordId => {
+            const id = Number(recordId);
+            if (!Number.isInteger(id) || id <= 0) return;
+            enrichmentRecordIds.value = [id];
+            enrichmentStage.value = 'fields';
+            showEnrichmentModal.value = true;
+        };
+
+        watch(pendingNoticeEnrichment, request => {
+            if (!request) return;
+            handleEnrichNotice(request.recordId);
+            consumeNoticeEnrichment(request);
+        }, { immediate: true });
+
+        const updateSearchResultsFromEnrichment = (appliedRecords) => {
+            const updates = new Map(appliedRecords.map(record => [Number(record.record_id), record.values || {}]));
+            if (!updates.size) return;
+            const applyUpdates = record => ({
+                ...record,
+                ...(updates.get(Number(record.id)) || {}),
+            });
+            results.value = results.value.map(applyUpdates);
+            transferredRecords.value = transferredRecords.value.map(applyUpdates);
+            const editedValues = updates.get(Number(editingRecord.value?.id));
+            if (editedValues) {
+                Object.assign(editingRecord.value, editedValues);
+                recordDetailRef.value?.applyEnrichedValues?.(editedValues);
+            }
+        };
+
+        const finishEnrichment = (stopped = false) => {
+            showEnrichmentModal.value = false;
+            enrichmentRecordIds.value = null;
+            enrichmentStage.value = 'fields';
+            enrichmentPreview.value = null;
+            enrichmentFields.value = [...NOTICE_ENRICHMENT_FIELDS];
+            enrichmentPreferredFields.value = [];
+            enrichmentProviders.value = null;
+            enrichmentUseIdentifiers.value = true;
+            enrichmentUseTitleAuthor.value = true;
+            enrichmentMinimumMatchScore.value = 0.75;
+            enrichmentLots.value = [];
+            enrichmentLotIndex.value = 0;
+            enrichmentPreviewController.value = null;
+            const hasSummary = enrichmentSummary.value.recordsUpdated || enrichmentSummary.value.errors
+                || enrichmentSummary.value.recordsNotFound || enrichmentSummary.value.fieldsSkippedChanged
+                || enrichmentSummary.value.fieldsSkippedExisting || enrichmentSummary.value.rejected.length;
+            if (hasSummary) {
+                const message = t(`catalog.notice_enrichment.${stopped ? 'stopped' : 'completed'}`, {
+                    records: enrichmentSummary.value.recordsUpdated,
+                    fields: enrichmentSummary.value.fieldsUpdated,
+                    errors: enrichmentSummary.value.errors,
+                    recordsNotFound: enrichmentSummary.value.recordsNotFound,
+                    fieldsSkippedChanged: enrichmentSummary.value.fieldsSkippedChanged,
+                    fieldsSkippedExisting: enrichmentSummary.value.fieldsSkippedExisting,
+                    rejected: enrichmentSummary.value.rejected.length,
+                });
+                if (stopped || enrichmentSummary.value.errors || enrichmentSummary.value.recordsNotFound
+                    || enrichmentSummary.value.fieldsSkippedChanged || enrichmentSummary.value.fieldsSkippedExisting
+                    || enrichmentSummary.value.rejected.length) {
+                    warning(message);
+                } else {
+                    success(message);
+                }
+            }
+        };
+
+        const prepareEnrichmentLot = async () => {
+            if (enrichmentLotIndex.value >= enrichmentLots.value.length) {
+                finishEnrichment();
+                return;
+            }
+            enrichmentStage.value = 'loading';
+            enrichmentLoadingAction.value = 'preview';
+            enrichmentProgressRows.value = [];
+            enrichmentBusy.value = true;
+            const controller = new AbortController();
+            enrichmentPreviewController.value = controller;
+            try {
+                enrichmentPreview.value = await apiClient.postEventStream(
+                    '/catalog/notices/enrichment/preview/stream',
+                    {
+                        record_ids: enrichmentLots.value[enrichmentLotIndex.value],
+                        fields: enrichmentFields.value,
+                        preferred_fields: enrichmentPreferredFields.value,
+                        providers: enrichmentProviders.value,
+                        use_identifiers: enrichmentUseIdentifiers.value,
+                        use_title_author: enrichmentUseTitleAuthor.value,
+                        minimum_match_score: enrichmentMinimumMatchScore.value,
+                    },
+                    {},
+                    { skipGlobalLoading: true, onEvent: updateEnrichmentProgress, signal: controller.signal }
+                );
+                enrichmentStage.value = 'review';
+            } catch (error) {
+                if (controller.signal.aborted) {
+                    finishEnrichment(true);
+                } else {
+                    handleError(error, 'catalog.notice_enrichment.error');
+                    enrichmentSummary.value.errors += 1;
+                    finishEnrichment(true);
+                }
+            } finally {
+                if (enrichmentPreviewController.value === controller) enrichmentPreviewController.value = null;
+                enrichmentBusy.value = false;
+            }
+        };
+
+        const startNoticeEnrichment = (preferredFields = [], searchMethods = {}) => {
+            if (enrichmentStage.value !== 'fields' || enrichmentBusy.value) return;
+            if (!selectedNoticeIds.value.length) {
+                showError(t('admin.select_at_least_one'));
+                return;
+            }
+            const useIdentifiers = searchMethods.useIdentifiers ?? true;
+            const useTitleAuthor = searchMethods.useTitleAuthor ?? true;
+            if (!useIdentifiers && !useTitleAuthor) {
+                showError(t('catalog.notice_enrichment.search_method_required'));
+                return;
+            }
+            enrichmentLots.value = splitRecordIdsIntoLots(selectedNoticeIds.value);
+            enrichmentFields.value = [...NOTICE_ENRICHMENT_FIELDS];
+            enrichmentPreferredFields.value = [...preferredFields];
+            enrichmentProviders.value = searchMethods.providers ? [...searchMethods.providers] : null;
+            enrichmentUseIdentifiers.value = useIdentifiers;
+            enrichmentUseTitleAuthor.value = useTitleAuthor;
+            enrichmentMinimumMatchScore.value = Number(searchMethods.minimumMatchScore ?? 75) / 100;
+            enrichmentSession.value += 1;
+            enrichmentLotIndex.value = 0;
+            enrichmentSummary.value = {
+                recordsUpdated: 0,
+                fieldsUpdated: 0,
+                recordsNotFound: 0,
+                fieldsSkippedChanged: 0,
+                fieldsSkippedExisting: 0,
+                rejected: [],
+                errors: 0,
+            };
+            prepareEnrichmentLot();
+        };
+
+        const approveEnrichmentLot = async (reviewChoice = {}) => {
+            const preview = enrichmentPreview.value;
+            if (!preview || enrichmentBusy.value) return;
+            const payload = buildNoticeEnrichmentApplyPayload(
+                preview,
+                enrichmentFields.value,
+                reviewChoice.policy || 'fill_missing',
+                reviewChoice.candidateSelections || {},
+                reviewChoice.fieldChoices || {},
+                reviewChoice.fieldEdits || {}
+            );
+            enrichmentSummary.value.errors += (preview.records || []).filter(record => record.status === 'error').length;
+            enrichmentSummary.value.recordsNotFound += (preview.records || [])
+                .filter(record => record.status === 'missing_record').length;
+            enrichmentBusy.value = true;
+            enrichmentStage.value = 'loading';
+            enrichmentLoadingAction.value = 'apply';
+            try {
+                if (payload.records.length) {
+                    const result = await apiClient.post(
+                        '/catalog/notices/enrichment/apply', payload, {}, { skipGlobalLoading: true }
+                    );
+                    enrichmentSummary.value.recordsUpdated += result.records_updated || 0;
+                    enrichmentSummary.value.fieldsUpdated += result.fields_updated || 0;
+                    enrichmentSummary.value.recordsNotFound += result.records_not_found || 0;
+                    enrichmentSummary.value.fieldsSkippedChanged += result.fields_skipped_changed || 0;
+                    enrichmentSummary.value.fieldsSkippedExisting += result.fields_skipped_existing || 0;
+                    enrichmentSummary.value.rejected.push(...(result.rejected || []));
+                    if (result.rejected?.length) {
+                        const details = result.rejected.slice(0, 3).map(item => t(
+                            'catalog.notice_enrichment.rejected_field',
+                            {
+                                record: item.record_id,
+                                field: t(`catalog.notice_enrichment.fields.${item.field}`),
+                                reason: t(`catalog.notice_enrichment.rejected_reasons.${item.reason}`),
+                            }
+                        )).join(' · ');
+                        warning(t('catalog.notice_enrichment.apply_rejected', {
+                            count: result.rejected.length,
+                            details,
+                        }));
+                    }
+                    updateSearchResultsFromEnrichment(result.applied || []);
+                }
+                enrichmentPreview.value = null;
+                enrichmentLotIndex.value += 1;
+                await prepareEnrichmentLot();
+            } catch (error) {
+                handleError(error, 'catalog.notice_enrichment.error');
+                finishEnrichment(true);
+            } finally {
+                enrichmentBusy.value = false;
+            }
+        };
+
+        const handleEnrichmentStepAction = stage => {
+            if (enrichmentBusy.value) return;
+            if (stage === 'fields') enrichmentStage.value = 'fields';
+            if (stage === 'loading' && (enrichmentPreview.value || enrichmentProgressRows.value.length)) {
+                enrichmentStage.value = 'loading';
+            }
+            if (stage === 'review' && enrichmentPreview.value) enrichmentStage.value = 'review';
+        };
+
+        const retryEnrichmentSearch = () => {
+            if (enrichmentBusy.value || !enrichmentLots.value[enrichmentLotIndex.value]) return;
+            void prepareEnrichmentLot();
+        };
+
+        const cancelNoticeEnrichment = () => {
+            if (enrichmentBusy.value) {
+                if (enrichmentLoadingAction.value === 'preview') enrichmentPreviewController.value?.abort();
+                return;
+            }
+            finishEnrichment(enrichmentStage.value === 'review');
         };
 
         const handleMergeRecords = () => {
@@ -479,9 +884,8 @@ export default defineComponent({
                 return;
             }
 
-            // Get the single selected record
-            const recordId = getSelectedIds()[0];
-            const record = results.value.find(r => r.id === recordId);
+            // Use hydrated transfer records as well as rows in the current search page.
+            const record = selectedRecords.value[0];
             if (record) {
                 editingRecord.value = record;
                 showRecordEditModal.value = true;
@@ -552,16 +956,55 @@ export default defineComponent({
             toggleSelection(recordId);
         };
 
+        const removeTransferredRecord = recordId => {
+            const numericId = Number(recordId);
+            if (selectedIds.value.has(numericId)) toggleSelection(numericId);
+            transferredRecords.value = transferredRecords.value.filter(record => Number(record.id) !== numericId);
+            if (transferResultsActive.value && transferredRecords.value.length) {
+                totalItems.value = transferredRecords.value.length;
+                if (currentPage.value > totalPages.value) currentPage.value = totalPages.value;
+            }
+            if (!transferredRecords.value.length) {
+                const restoreDefaultResults = transferResultsActive.value;
+                selectionTransferSummary.value = null;
+                transferResultsActive.value = false;
+                if (restoreDefaultResults) void performSearch(true);
+            }
+        };
+
+        const clearTransferredSelection = () => {
+            const restoreDefaultResults = transferResultsActive.value;
+            clearSelection();
+            transferResultsActive.value = false;
+            if (restoreDefaultResults) void performSearch(true);
+        };
+
+        const handleTransferToInventory = async () => {
+            if (!selectedNoticeIds.value.length) {
+                showError(t('admin.select_at_least_one'));
+                return;
+            }
+            try {
+                await navigateWithSelectionTransfer(router, {
+                    target: 'inventory',
+                    source: 'catalog',
+                    record_ids: selectedNoticeIds.value,
+                });
+            } catch (error) {
+                handleError(error, 'catalog.selection.transfer_error');
+            }
+        };
+
         /**
          * Handle select all toggle
          */
         const handleToggleSelectAll = () => {
-            toggleSelectAll(results.value);
+            toggleSelectAll(displayResults.value);
         };
 
         // Computed: check if all visible records are selected
         const selectAllChecked = computed(() => {
-            return isAllSelected(results.value);
+            return isAllSelected(displayResults.value);
         });
 
         // Export state
@@ -598,7 +1041,10 @@ export default defineComponent({
             window.open('#/print/catalog/labels', '_blank');
         };
 
-        useAdminShortcuts({ N: () => { window.location.hash = '/cataloging'; } });
+        useAdminShortcuts({
+            N: () => { window.location.hash = '/cataloging'; },
+            H: () => { if (!showEnrichmentModal.value) handleEnrichNotices(); }
+        });
 
         return {
             searchQuery,
@@ -625,6 +1071,8 @@ export default defineComponent({
             handleImportClick,
             handleBulkEdit,
             handleMergeRecords,
+            handleEnrichNotices,
+            handleEnrichNotice,
             handleEditSelected,
             handleFilter,
             handleRecordClick,
@@ -635,14 +1083,41 @@ export default defineComponent({
             // Selection & Bulk Operations
             selectedIds,
             selectedRecords,
+            clearSelection,
+            selectedTransferredRecords,
+            selectionTransferSummary,
+            clearTransferredSelection,
+            displayResults,
+            removeTransferredRecord,
+            handleTransferToInventory,
             selectAllChecked,
             handleToggleSelection,
             handleToggleSelectAll,
             showBulkEditModal,
             showMergeRecordsModal,
+            showEnrichmentModal,
+            enrichmentStage,
+            enrichmentLoadingAction,
+            enrichmentProgressRows,
+            enrichmentProgressGroups,
+            enrichmentProgressHasIssues,
+            enrichmentStepIndex,
+            enrichmentWorkflowSteps,
+            handleEnrichmentStepAction,
+            retryEnrichmentSearch,
+            enrichmentBusy,
+            enrichmentPreview,
+            enrichmentLots,
+            enrichmentLotIndex,
+            enrichmentSession,
+            selectedNoticeIds,
+            startNoticeEnrichment,
+            approveEnrichmentLot,
+            cancelNoticeEnrichment,
             executeMergeRecords,
             showRecordEditModal,
             editingRecord,
+            recordDetailRef,
             handleExecuteBulkOperation,
             handleRecordSaved,
             handleRecordDeleted,
@@ -684,12 +1159,42 @@ export default defineComponent({
                         @bulk-edit="handleBulkEdit"
                         @edit-selected="handleEditSelected"
                         @merge-records="handleMergeRecords"
+                        @enrich-notices="handleEnrichNotices"
+                        @transfer-to-inventory="handleTransferToInventory"
                         @print-labels="handlePrintLabels"
                     ></admin-dropdown>
                     <help-panel section="catalog" />
                     </div>
                 </template>
             </page-header>
+
+            <div v-if="selectionTransferSummary" class="alert alert-info" role="status" data-testid="catalog-selection-transfer">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <strong>{{ t('catalog.selection.transferred_summary', {
+                            count: selectionTransferSummary.received,
+                            source: t('catalog.selection.sources.' + selectionTransferSummary.source)
+                        }) }}</strong>
+                        <div v-if="selectionTransferSummary.received < selectionTransferSummary.requested" class="small mt-1">
+                            {{ t('catalog.selection.transfer_partial', {
+                                received: selectionTransferSummary.received,
+                                requested: selectionTransferSummary.requested
+                            }) }}
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" :aria-label="t('catalog.selection.clear_transfer')"
+                        @click="clearTransferredSelection"></button>
+                </div>
+                <div v-if="selectedTransferredRecords.length" class="d-flex flex-wrap gap-2 mt-2">
+                    <span v-for="record in selectedTransferredRecords" :key="record.id"
+                        class="badge bg-white text-dark border d-inline-flex align-items-center gap-2">
+                        {{ record.title }}
+                        <button type="button" class="btn-close" style="font-size:.55rem"
+                            :aria-label="t('catalog.selection.remove_transferred', { title: record.title })"
+                            @click="removeTransferredRecord(record.id)"></button>
+                    </span>
+                </div>
+            </div>
 
             <!-- Search Bar -->
             <search-bar
@@ -712,7 +1217,7 @@ export default defineComponent({
 
             <!-- Search Results -->
             <search-results
-                :results="results"
+                :results="displayResults"
                 :loading="loading"
                 :query="searchQuery"
                 :view-mode="viewMode"
@@ -752,6 +1257,109 @@ export default defineComponent({
                 @execute="handleExecuteBulkOperation"
             />
 
+            <modal
+                :show="showEnrichmentModal"
+                :size="enrichmentStage === 'review' ? 'xl' : 'lg'"
+                :centered="true"
+                :scrollable="true"
+                :priority="true"
+                :static="enrichmentBusy || enrichmentStage === 'review'"
+                :show-close="enrichmentStage === 'fields' && !enrichmentBusy"
+                @close="cancelNoticeEnrichment"
+            >
+                <template #header>
+                    <i :class="['bi me-2', enrichmentStage === 'review' ? 'bi-clipboard-check' : 'bi-cloud-download']"></i>
+                    {{ t(enrichmentStage === 'review' ? 'catalog.notice_enrichment.review_title' : 'catalog.notice_enrichment.title') }}
+                </template>
+
+                <WorkflowStatusStepper
+                    data-testid="notice-enrichment-steps"
+                    :steps="enrichmentWorkflowSteps"
+                    :group-label="t('catalog.notice_enrichment.workflow_steps')"
+                    @step-action="handleEnrichmentStepAction" />
+
+                <notice-enrichment-setup-modal
+                    v-if="enrichmentStage === 'fields'"
+                    :show="showEnrichmentModal"
+                    :selected-count="selectedNoticeIds.length"
+                    :busy="enrichmentBusy"
+                    :settings="settings || {}"
+                    @close="cancelNoticeEnrichment"
+                    @start="startNoticeEnrichment"
+                />
+
+                <div v-else-if="enrichmentStage === 'loading'" class="py-3">
+                    <SearchProgressPanel
+                        v-if="enrichmentLoadingAction === 'preview'"
+                        data-testid="notice-enrichment-loading"
+                        role="status"
+                        :busy="enrichmentBusy"
+                        :description="t(enrichmentBusy ? 'catalog.notice_enrichment.loading_preview'
+                            : 'catalog.notice_enrichment.search_results', {
+                                current: enrichmentLotIndex + 1,
+                                total: enrichmentLots.length
+                            })"
+                        :warning="enrichmentProgressHasIssues">
+                        <template #providers>
+                            <div v-if="enrichmentProgressGroups.length" class="text-start"
+                                data-testid="notice-enrichment-provider-progress">
+                                <section v-for="group in enrichmentProgressGroups" :key="group.phase"
+                                    class="d-flex flex-wrap align-items-center gap-2 mb-2 last-child-mb-0">
+                                    <h6 class="small text-uppercase text-muted mb-0">
+                                        {{ t(group.phase === 'identifier' ? 'catalog.notice_enrichment.identifier_search' : 'catalog.notice_enrichment.title_author_search') }}
+                                    </h6>
+                                    <WorkflowStatusStepper
+                                        class="ms-auto"
+                                        :steps="group.steps"
+                                        :compact="true"
+                                        :group-label="t(group.phase === 'identifier'
+                                            ? 'catalog.notice_enrichment.identifier_search'
+                                            : 'catalog.notice_enrichment.title_author_search')" />
+                                </section>
+                            </div>
+                        </template>
+                        <template #actions>
+                            <button v-if="enrichmentBusy" type="button" class="btn btn-sm btn-outline-secondary"
+                                data-testid="notice-enrichment-cancel-search" @click="cancelNoticeEnrichment">
+                                {{ t('catalog.notice_enrichment.cancel_search') }}
+                            </button>
+                            <template v-else>
+                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                    data-testid="notice-enrichment-back-to-review"
+                                    @click="handleEnrichmentStepAction('review')">
+                                    {{ t('catalog.notice_enrichment.back_to_review') }}
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-primary"
+                                    data-testid="notice-enrichment-retry-search" @click="retryEnrichmentSearch">
+                                    {{ t('catalog.notice_enrichment.retry_search') }}
+                                </button>
+                            </template>
+                        </template>
+                    </SearchProgressPanel>
+                    <div v-else class="text-center py-5" role="status" data-testid="notice-enrichment-loading">
+                        <div class="spinner-border text-primary mb-3" aria-hidden="true"></div>
+                        <h6>{{ t('catalog.notice_enrichment.loading_title') }}</h6>
+                        <p class="text-muted mb-0">
+                            {{ t('catalog.notice_enrichment.loading_apply', {
+                                current: enrichmentLotIndex + 1,
+                                total: enrichmentLots.length
+                            }) }}
+                        </p>
+                    </div>
+                </div>
+
+                <notice-enrichment-review-modal
+                    v-else-if="enrichmentStage === 'review'"
+                    :preview="enrichmentPreview"
+                    :lot-index="enrichmentLotIndex + 1"
+                    :lot-total="enrichmentLots.length"
+                    :review-session="enrichmentSession"
+                    :busy="enrichmentBusy"
+                    @approve="approveEnrichmentLot"
+                    @cancel="cancelNoticeEnrichment"
+                />
+            </modal>
+
             <merge-records-modal
                 :show="showMergeRecordsModal"
                 :selected-records="selectedRecords"
@@ -764,6 +1372,7 @@ export default defineComponent({
             <!-- Record Detail / Edit Modal -->
             <record-detail
                 v-if="editingRecord"
+                ref="recordDetailRef"
                 :record-id="editingRecord.id"
                 :record="editingRecord"
                 :show="showRecordEditModal"
@@ -772,6 +1381,7 @@ export default defineComponent({
                 @update:show="showRecordEditModal = $event"
                 @saved="handleRecordSaved"
                 @deleted="handleRecordDeleted"
+                @enrich-notice="handleEnrichNotice"
                 @view-borrower="openBorrower"
             />
 

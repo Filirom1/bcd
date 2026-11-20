@@ -3,6 +3,8 @@
 Handles bibliographic records and items management.
 """
 
+import asyncio
+import json
 import logging
 from datetime import date, datetime
 from typing import Optional
@@ -18,15 +20,21 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
+from ...core.config import settings
 from ...core.deps import get_db
 from ...core.exceptions import (
     BCDException,
     ExportFailedException,
     ExportTooLargeException,
 )
+from ...models.bibliographic_record import BibliographicRecord
+from ...models.system_settings import SystemSettings
 from ...schemas.bibliographic_record import (
+    BibliographicRecordBatchRequest,
     BibliographicRecordCreate,
     BibliographicRecordResponse,
     BibliographicRecordUpdate,
@@ -40,13 +48,136 @@ from ...schemas.item import (
     ItemUpdate,
     ItemWithCurrentLoan,
 )
+from ...schemas.notice_enrichment import (
+    NoticeEnrichmentApplyRequest,
+    NoticeEnrichmentApplyResponse,
+    NoticeEnrichmentPreviewRequest,
+    NoticeEnrichmentPreviewResponse,
+)
 from ...schemas.shelf_suggestion import ShelfSuggestionRequest, ShelfSuggestionResponse
 from ...services import catalog as catalog_service
+from ...services.catalog.cover_picker import (
+    lookup_cover_previews,
+    normalize_cover_isbn,
+    save_selected_cover,
+    snapshot_picker_settings,
+)
 from ...services.catalog.export import ExportService
 from ...services.shelving import suggestion as shelf_suggestion_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/catalog", tags=["catalog"])
+
+
+@router.post(
+    "/notices/enrichment/preview",
+    response_model=NoticeEnrichmentPreviewResponse,
+)
+async def preview_notice_enrichment_endpoint(
+    request: NoticeEnrichmentPreviewRequest,
+    db: Session = Depends(get_db),
+):
+    """Prepare one bounded, read-only enrichment preview for catalog notices."""
+    try:
+        return await asyncio.wait_for(
+            catalog_service.preview_notice_enrichment(
+                db,
+                request.record_ids,
+                request.fields,
+                preferred_fields=request.preferred_fields,
+                providers=request.providers,
+                use_identifiers=request.use_identifiers,
+                use_title_author=request.use_title_author,
+                minimum_match_score=request.minimum_match_score,
+            ),
+            timeout=settings.catalog_enrichment_preview_timeout_seconds,
+        )
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Catalog notice enrichment preview timed out.",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/notices/enrichment/preview/stream")
+async def stream_notice_enrichment_preview_endpoint(
+    request: NoticeEnrichmentPreviewRequest,
+    db: Session = Depends(get_db),
+):
+    """Stream provider progress followed by one bounded read-only preview result."""
+    queue: asyncio.Queue = asyncio.Queue()
+
+    def report_progress(event: dict):
+        # The preview invokes this callback on the event loop; if provider work is
+        # moved to worker threads, marshal queue writes with loop.call_soon_threadsafe.
+        queue.put_nowait(("progress", event))
+
+    async def run_preview():
+        try:
+            preview = await catalog_service.preview_notice_enrichment(
+                db,
+                request.record_ids,
+                request.fields,
+                progress_callback=report_progress,
+                preferred_fields=request.preferred_fields,
+                providers=request.providers,
+                use_identifiers=request.use_identifiers,
+                use_title_author=request.use_title_author,
+                minimum_match_score=request.minimum_match_score,
+            )
+            payload = preview.model_dump(mode="json") if hasattr(preview, "model_dump") else preview
+            queue.put_nowait(("result", payload))
+        except Exception:
+            logger.exception("Streaming catalog notice enrichment preview failed")
+            queue.put_nowait(("error", {"detail": "Notice enrichment preview failed."}))
+        finally:
+            queue.put_nowait(None)
+
+    async def event_stream():
+        task = asyncio.create_task(run_preview())
+        try:
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=15)
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+                    continue
+                if event is None:
+                    break
+                event_name, payload = event
+                yield (
+                    f"event: {event_name}\n" f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                )
+        except asyncio.CancelledError:
+            task.cancel()
+            raise
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post(
+    "/notices/enrichment/apply",
+    response_model=NoticeEnrichmentApplyResponse,
+)
+async def apply_notice_enrichment_endpoint(
+    request: NoticeEnrichmentApplyRequest,
+    db: Session = Depends(get_db),
+):
+    """Apply one librarian-approved catalog notice enrichment lot."""
+    try:
+        return await catalog_service.apply_notice_enrichment(db, request)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/shelf-suggestion", response_model=ShelfSuggestionResponse)
@@ -99,34 +230,87 @@ def search_cataloging_notices(
     }
 
 
-@router.get("/notice-search", include_in_schema=False)
-def search_cataloging_notices_alias(
-    q: str = Query(..., min_length=1, max_length=200),
-    limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0),
-    db: Session = Depends(get_db),
-):
-    """Short alias for clients that use the design document terminology."""
-    return search_cataloging_notices(q=q, limit=limit, offset=offset, db=db)
+def _load_cover_picker_context(db: Session, record_id: int):
+    record = db.query(BibliographicRecord).filter(BibliographicRecord.id == record_id).first()
+    if record is None:
+        return None, None
+    system_settings = db.query(SystemSettings).filter(SystemSettings.id == 1).first()
+    identifier = record.isbn
+    provider_settings = snapshot_picker_settings(system_settings)
+    db.rollback()
+    return identifier, provider_settings
+
+
+@router.post("/records/{record_id}/cover-options/stream")
+async def stream_record_cover_options(record_id: int, db: Session = Depends(get_db)):
+    """Stream enabled provider cover candidates for one existing notice."""
+    identifier, provider_settings = await run_in_threadpool(
+        _load_cover_picker_context, db, record_id
+    )
+    if provider_settings is None:
+        raise HTTPException(status_code=404, detail="Bibliographic record not found")
+    try:
+        identifier = normalize_cover_isbn(identifier or "")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    queue: asyncio.Queue = asyncio.Queue()
+
+    def report_progress(event: dict):
+        queue.put_nowait(("progress", event))
+
+    async def run_lookup():
+        try:
+            preview = await lookup_cover_previews(
+                identifier, provider_settings, progress_callback=report_progress
+            )
+            queue.put_nowait(("result", preview.model_dump(mode="json")))
+        except Exception:
+            logger.exception("Streaming cover provider lookup failed for record %s", record_id)
+            queue.put_nowait(("error", {"detail": "Cover provider lookup failed."}))
+        finally:
+            queue.put_nowait(None)
+
+    async def event_stream():
+        task = asyncio.create_task(run_lookup())
+        try:
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=15)
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+                    continue
+                if event is None:
+                    break
+                event_name, payload = event
+                yield f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+        except asyncio.CancelledError:
+            task.cancel()
+            raise
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post("/notices/lookup")
-def lookup_cataloging_notice_source(
+async def lookup_cataloging_notice_source(
     request: NoticeLookupRequest,
     db: Session = Depends(get_db),
 ):
     """Call one applicable external source after a local-search recheck."""
-    return catalog_service.lookup_notice_source(db, request.query, request.source)
-
-
-@router.post("/lookup-source", include_in_schema=False)
-def lookup_cataloging_notice_source_alias(
-    source: str = Query(...),
-    query: str = Query(..., min_length=1, max_length=200),
-    db: Session = Depends(get_db),
-):
-    """Query-parameter alias for simple clients and API integrations."""
-    return catalog_service.lookup_notice_source(db, query, source)
+    return await catalog_service.lookup_notice_source(
+        db,
+        request.query,
+        request.source,
+        include_external_on_local_match=request.include_external_on_local_match,
+    )
 
 
 @router.get("/external-sources")
@@ -136,53 +320,21 @@ def get_external_catalog_sources(db: Session = Depends(get_db)):
 
 
 @router.post("/external-sources/{source}/test")
-def test_external_catalog_source(
+async def test_external_catalog_source(
     source: str,
     request: Optional[ExternalSourceTestRequest] = Body(default=None),
     db: Session = Depends(get_db),
 ):
     """Test one configured external source without changing routing settings."""
-    return catalog_service.test_external_source(db, source, request.query if request else None)
-
-
-@router.post("/lookup-isbn")
-def lookup_isbn_endpoint(
-    isbn: str = Query(..., description="ISBN-10 or ISBN-13 to lookup"),
-    db: Session = Depends(get_db),
-):
-    """
-    Lookup ISBN in BNF / Google Books / SUDOC catalog.
-
-    **Workflow:**
-    1. First checks if ISBN already exists in local database
-    2. If found locally, returns existing record with 409 status
-    3. If not found locally, queries BNF → Google Books → SUDOC in order
-
-    **Returns:**
-    - 200: Bibliographic data found
-    - 404: ISBN not found in any catalog
-    - 409: ISBN already exists in local database (returns existing record)
-    - 500: API error or timeout
-    """
-    from ...services.catalog import lookup_isbn
-
-    # Use service layer for business logic
-    # ConflictError is automatically handled by global exception handler
-    data = lookup_isbn(db, isbn)
-
-    if data is None:
-        raise HTTPException(status_code=404, detail=f"ISBN {isbn} not found in any catalog")
-
-    return data
+    return await catalog_service.test_external_source(
+        db, source, request.query if request else None
+    )
 
 
 @router.post("/bibliographic", response_model=BibliographicRecordResponse, status_code=201)
-def create_bibliographic_record(
+async def create_bibliographic_record(
     record_data: BibliographicRecordCreate,
     db: Session = Depends(get_db),
-    isbn_lookup: bool = Query(
-        False, description="Automatically lookup ISBN in BNF catalog if provided"
-    ),
 ):
     """
     Create a new bibliographic record.
@@ -200,10 +352,8 @@ def create_bibliographic_record(
     }
     ```
 
-    **Modes:**
-    - **ISBN lookup mode**: If isbn_lookup=true and ISBN provided, automatically fetches
-      metadata from BNF API
-    - **Manual entry mode**: If isbn_lookup=false or no ISBN, uses provided data only
+    Metadata lookup is a separate cataloging operation. This endpoint only persists the
+    supplied bibliographic data.
 
     **Returns:**
     - 201: Created bibliographic record
@@ -211,10 +361,18 @@ def create_bibliographic_record(
     - 409: Duplicate ISBN conflict
     """
     # Let BCDExceptions propagate to global handler
-    db_record = catalog_service.create_bibliographic_record(
-        db=db, record_data=record_data, isbn_lookup=isbn_lookup
+    return await run_in_threadpool(
+        catalog_service.create_bibliographic_record, db=db, record_data=record_data
     )
-    return db_record
+
+
+@router.post("/bibliographic/batch", response_model=list[BibliographicRecordResponse])
+def get_bibliographic_records_batch(
+    request: BibliographicRecordBatchRequest,
+    db: Session = Depends(get_db),
+):
+    """Hydrate a selected batch of catalog notices in one API request."""
+    return catalog_service.get_bibliographic_records_with_counts(db, request.record_ids)
 
 
 @router.get("/bibliographic/search")
@@ -647,36 +805,52 @@ def export_catalog(db: Session = Depends(get_db)):
 
 
 @router.patch("/records/{record_id}", response_model=BibliographicRecordResponse)
-def update_record_endpoint(
+async def update_record_endpoint(
     record_id: int, request: BibliographicRecordUpdate, db: Session = Depends(get_db)
 ):
-    """
-    Update a single bibliographic record (US6).
-
-    Allows editing metadata fields for catalog records.
-
-    Args:
-        record_id: Record ID
-        request: Fields to update
-        db: Database session
-
-    Returns:
-        Updated bibliographic record
-
-    Raises:
-        404: Record not found
-    """
+    """Update one catalog record, optionally downloading an explicitly selected cover."""
+    saved_cover_path = None
     try:
-        update_dict = (
-            request if isinstance(request, dict) else request.model_dump(exclude_unset=True)
+        update_dict = request.model_dump(exclude_unset=True, exclude={"cover_selection"})
+        if request.cover_selection is not None:
+            identifier, provider_settings = await run_in_threadpool(
+                _load_cover_picker_context, db, record_id
+            )
+            if provider_settings is None:
+                raise HTTPException(status_code=404, detail="Bibliographic record not found")
+            if not identifier:
+                raise HTTPException(status_code=422, detail="The notice has no ISBN for a cover")
+            selected_isbn = update_dict.get("isbn", identifier)
+            if not selected_isbn:
+                raise HTTPException(status_code=422, detail="The notice has no ISBN for a cover")
+            try:
+                saved_cover_path = await save_selected_cover(
+                    record_id, selected_isbn, request.cover_selection, provider_settings
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            update_dict["cover_image"] = saved_cover_path.name
+
+        record = await run_in_threadpool(
+            catalog_service.update_record,
+            db=db,
+            record_id=record_id,
+            update_data=update_dict,
         )
-        record = catalog_service.update_record(db=db, record_id=record_id, update_data=update_dict)
         return record
+    except HTTPException:
+        if saved_cover_path is not None:
+            await asyncio.to_thread(saved_cover_path.unlink, missing_ok=True)
+        raise
     except BCDException:
+        if saved_cover_path is not None:
+            await asyncio.to_thread(saved_cover_path.unlink, missing_ok=True)
         raise
     except Exception as e:
-        logger.error(f"Update record failed: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Update record failed: {str(e)}")
+        if saved_cover_path is not None:
+            await asyncio.to_thread(saved_cover_path.unlink, missing_ok=True)
+        logger.error("Update record failed: %s", e)
+        raise HTTPException(status_code=500, detail=f"Update record failed: {str(e)}") from e
 
 
 @router.patch("/items/{item_id}", response_model=ItemResponse)

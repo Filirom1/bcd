@@ -36,45 +36,21 @@ from .projections import refresh_total_items_in_transaction
 logger = logging.getLogger(__name__)
 
 
-def create_bibliographic_record(
-    db: Session, record_data: BibliographicRecordCreate, isbn_lookup: bool = True
-) -> BibliographicRecord:
-    """Create a new bibliographic record, optionally performing BNF ISBN lookup."""
+def _ensure_isbn_is_available(db: Session, isbn: Optional[str]) -> None:
+    if not isbn:
+        return
+    existing = db.query(BibliographicRecord).filter(BibliographicRecord.isbn == isbn).first()
+    if existing:
+        raise DuplicateISBNException(isbn, existing.id)
+
+
+def _persist_bibliographic_record(db: Session, db_data: dict) -> BibliographicRecord:
     try:
-        if record_data.isbn:
-            existing = (
-                db.query(BibliographicRecord)
-                .filter(BibliographicRecord.isbn == record_data.isbn)
-                .first()
-            )
-            if existing:
-                raise DuplicateISBNException(record_data.isbn, existing.id)
-
-        bnf_data = None
-        if isbn_lookup and record_data.isbn:
-            try:
-                logger.info(f"Looking up ISBN {record_data.isbn} in BNF catalog")
-                from ..external.bnf import search_by_isbn as bnf_search_by_isbn
-
-                bnf_data = bnf_search_by_isbn(record_data.isbn)
-                if bnf_data:
-                    logger.info(f"Found BNF data for ISBN {record_data.isbn}")
-            except Exception as e:
-                logger.warning(f"BNF API lookup failed for ISBN {record_data.isbn}: {e}")
-
-        if bnf_data:
-            merged_data = {**record_data.model_dump(exclude_unset=True), **bnf_data}
-            db_data = merged_data
-        else:
-            db_data = record_data.model_dump()
-
         if "medium_type" not in db_data or db_data["medium_type"] is None:
             db_data["medium_type"] = MediumType.LIVRE.value
 
-        # Serialize list fields to JSON strings
         db_data = encode_record_lists(db_data)
         db_data.pop("cover_url", None)
-
         if db_data.get("isbn") and not db_data.get("cover_image"):
             filename = _download_cover(db_data["isbn"], db=db)
             if filename:
@@ -84,12 +60,23 @@ def create_bibliographic_record(
         db.add(db_record)
         db.commit()
         db.refresh(db_record)
-
-        logger.info(f"Created bibliographic record ID {db_record.id}: {db_record.title}")
+        logger.info("Created bibliographic record ID %s: %s", db_record.id, db_record.title)
         return db_record
     except Exception:
         db.rollback()
         raise
+
+
+def create_bibliographic_record(
+    db: Session, record_data: BibliographicRecordCreate
+) -> BibliographicRecord:
+    """Create a bibliographic record from librarian-provided metadata only."""
+    try:
+        _ensure_isbn_is_available(db, record_data.isbn)
+    except Exception:
+        db.rollback()
+        raise
+    return _persist_bibliographic_record(db, record_data.model_dump())
 
 
 def update_record(db: Session, record_id: int, update_data: dict) -> BibliographicRecord:

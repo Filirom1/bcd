@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 
 import ItemBarcodeInput from '../../../../src/bcd_web_vue/js/components/cataloging/ItemBarcodeInput.js';
+import CoverPickerModal from '../../../../src/bcd_web_vue/js/components/cataloging/CoverPickerModal.js';
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 import { useAppState } from '../../../../src/bcd_web_vue/js/composables/useAppState.js';
 import { useNotification } from '../../../../src/bcd_web_vue/js/composables/useNotification.js';
@@ -79,6 +80,56 @@ describe('ItemBarcodeInput', () => {
 
         await cover.trigger('error');
         expect(cover.element.style.display).toBe('none');
+    });
+
+    it('opens the cover picker from the cataloging cover and persists the selected cover', async () => {
+        vi.spyOn(apiClient, 'postEventStream').mockResolvedValue({
+            identifier: '9782070612758', providers: []
+        });
+        const updatedRecord = {
+            id: 42, cover_image: 'new-cover.jpg', cover_url: 'https://books.example/new.jpg'
+        };
+        const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(updatedRecord);
+        const wrapper = mountInput({ recordCoverImage: 'old-cover.jpg' });
+        await flushPromises();
+
+        await wrapper.get('[data-testid="record-cover-trigger"]').trigger('click');
+        await flushPromises();
+        const picker = wrapper.findComponent(CoverPickerModal);
+        expect(picker.props('open')).toBe(true);
+        expect(apiClient.postEventStream).toHaveBeenCalledWith(
+            '/catalog/records/42/cover-options/stream', {}, {}, expect.any(Object)
+        );
+
+        const selection = {
+            source: 'google_books',
+            identifier: '9782070612758',
+            cover_url: 'https://books.example/new.jpg'
+        };
+        picker.vm.$emit('select', selection);
+        await flushPromises();
+
+        expect(patch).toHaveBeenCalledWith('/catalog/records/42', { cover_selection: selection });
+        expect(wrapper.emitted('cover-updated')).toEqual([[updatedRecord]]);
+    });
+
+    it('reloads existing copies and resets the scan session when the record changes', async () => {
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/catalog/bibliographic/42/items') return [{ item_id: 'OLD-42' }];
+            if (endpoint === '/catalog/bibliographic/43/items') return [{ item_id: 'OLD-43' }];
+            return {};
+        });
+        const wrapper = mountInput();
+        await flushPromises();
+        wrapper.vm.createdItems.push({ item_id: 'NEW-42' });
+        wrapper.vm.barcode = 'PENDING-42';
+
+        await wrapper.setProps({ recordId: 43, recordTitle: 'Another book' });
+        await flushPromises();
+
+        expect(wrapper.vm.existingItems).toEqual([{ item_id: 'OLD-43' }]);
+        expect(wrapper.vm.createdItems).toEqual([]);
+        expect(wrapper.vm.barcode).toBe('');
     });
 
     it('creates physical item for a record when barcode is submitted', async () => {

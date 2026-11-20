@@ -265,6 +265,98 @@ export class ApiClient {
     }
 
     /**
+     * POST JSON data and consume a Server-Sent Events response.
+     * Progress payloads are passed to onEvent; the final `result` event is returned.
+     * @param {string} endpoint
+     * @param {Object} data
+     * @param {Object} [params]
+     * @param {RequestOptions & RequestInit & {onEvent?: Function}} [options]
+     * @returns {Promise<any>}
+     */
+    async postEventStream(endpoint, data, params = {}, options = {}) {
+        const url = this._buildURL(endpoint, params);
+        const {
+            onEvent = () => {},
+            skipGlobalLoading = false,
+            headers: customHeaders,
+            ...fetchOptions
+        } = options;
+        if (!skipGlobalLoading) this._setLoading(true);
+
+        try {
+            const headers = this._getHeaders();
+            headers.set('Accept', 'text/event-stream');
+            if (customHeaders) {
+                if (customHeaders instanceof Headers) {
+                    for (const [key, value] of customHeaders.entries()) headers.set(key, value);
+                } else {
+                    Object.entries(customHeaders).forEach(([key, value]) => headers.set(key, value));
+                }
+            }
+            const response = await fetch(url, {
+                method: 'POST',
+                body: JSON.stringify(data),
+                ...fetchOptions,
+                headers
+            });
+            if (!response.ok) throw await ApiError.fromResponse(response);
+            if (!response.body) throw new Error('Streaming response body is unavailable');
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            let result;
+            const dispatchFrame = frame => {
+                let eventName = 'message';
+                const dataLines = [];
+                frame.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').forEach(line => {
+                    if (line.startsWith('event:')) eventName = line.slice(6).trim();
+                    else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+                });
+                if (!dataLines.length) return;
+                const payload = JSON.parse(dataLines.join('\n'));
+                if (eventName === 'progress') onEvent(payload);
+                else if (eventName === 'result') result = payload;
+                else if (eventName === 'error') {
+                    throw new ApiError(
+                        payload.error_code || ERROR_CODES.UNKNOWN_ERROR,
+                        payload.detail || payload.message || 'Stream request failed',
+                        payload.context || payload.details || {},
+                        payload.status_code || 500
+                    );
+                }
+            };
+
+            try {
+                while (true) {
+                    const { value, done } = await reader.read();
+                    buffer += decoder.decode(value, { stream: !done });
+                    let boundary;
+                    const delimiter = /\r\n\r\n|\n\n|\r\r/;
+                    while ((boundary = delimiter.exec(buffer))) {
+                        dispatchFrame(buffer.slice(0, boundary.index));
+                        buffer = buffer.slice(boundary.index + boundary[0].length);
+                    }
+                    if (done) break;
+                }
+                if (buffer.trim()) dispatchFrame(buffer);
+            } catch (error) {
+                await reader.cancel().catch(() => {});
+                throw error;
+            } finally {
+                reader.releaseLock();
+            }
+            if (result === undefined) throw new Error('Stream ended without a result event');
+            return result;
+        } catch (error) {
+            if (error instanceof ApiError || error?.name === 'AbortError') throw error;
+            throw ApiError.networkError(error instanceof Error ? error : new Error(String(error)));
+        } finally {
+            if (!skipGlobalLoading) this._setLoading(false);
+        }
+    }
+
+    /**
      * PUT request
      * @template T
      * @param {string} endpoint - API endpoint

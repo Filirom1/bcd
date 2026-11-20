@@ -601,6 +601,16 @@ h6 { font-size: var(--bcd-font-size-base); }
     color: var(--bcd-white);
 }
 
+.btn-primary:disabled,
+.btn-primary.disabled,
+.cataloging-stepper .btn-primary:disabled,
+.cataloging-search-actions .btn-primary:disabled {
+    background-color: var(--bcd-primary);
+    border-color: var(--bcd-primary);
+    color: var(--bcd-white);
+    opacity: 1;
+}
+
 .cataloging-stepper .btn-primary i {
     color: inherit;
 }

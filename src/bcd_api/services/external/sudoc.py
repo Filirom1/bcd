@@ -15,33 +15,26 @@ Key SRU indexes:
 
 Reference: /specs/001-school-library-system/contracts/sudoc-api.md
 
-Usage:
-    from src.bcd_api.services.sudoc_service import (
-        search_by_isbn, search_by_issn, search_by_title_author
-    )
-
-    data = search_by_isbn("9782011169389")
-    data = search_by_issn("1147-3371")
-    data = search_by_title_author("J'aime lire", "")
+The async ``AsyncSudocClient`` implements the shared catalog-client contract;
+ISSN and title/author searches are additional SUDOC-specific async operations.
 """
 
 import logging
 import re
-import time
 from typing import Optional
 
 import httpx
 
 from ....shared.constants import MediumType, TargetAudience
 from .._catalog_utils import score_match
+from .catalog_client import AsyncHTTPProviderClient, normalize_isbns
 
 logger = logging.getLogger(__name__)
 
 # SUDOC SRU endpoint
 _SUDOC_URL = "https://www.sudoc.abes.fr/cbs/sru/"
 
-# Rate limiting: 1 request per second
-_last_request_time = 0.0
+# Rate limiting: 1 request per second by default
 _MIN_REQUEST_INTERVAL = 1.0
 
 # ISSN pattern: 4 digits, hyphen, 3 digits + check digit (0-9 or X)
@@ -61,15 +54,6 @@ def configure(url: Optional[str] = None, rate_limit: int = 1) -> None:
     if url:
         _SUDOC_URL = url
     _MIN_REQUEST_INTERVAL = 1.0 / max(rate_limit, 1)
-
-
-def _rate_limit() -> None:
-    """Enforce minimum interval between API calls."""
-    global _last_request_time
-    elapsed = time.time() - _last_request_time
-    if elapsed < _MIN_REQUEST_INTERVAL:
-        time.sleep(_MIN_REQUEST_INTERVAL - elapsed)
-    _last_request_time = time.time()
 
 
 def _pica_title(raw: str) -> str:
@@ -248,223 +232,150 @@ def _parse_sudoc_response(xml_content: bytes) -> list[dict]:
         return []
 
 
-def _get(params: dict, timeout: int) -> Optional[bytes]:
-    """Execute a single GET request, return response bytes or None."""
-    _rate_limit()
-    try:
-        with httpx.Client() as client:
-            response = client.get(_SUDOC_URL, params=params, timeout=timeout)
-            response.raise_for_status()
-            return response.content
-    except httpx.TimeoutException:
-        logger.error("SUDOC API timeout")
-        raise
-    except httpx.HTTPStatusError as e:
-        logger.error(f"SUDOC API HTTP error: {e.response.status_code}")
-        raise
-    except httpx.HTTPError as e:
-        logger.error(f"SUDOC API error: {e}")
-        raise
+class AsyncSudocClient(AsyncHTTPProviderClient):
+    """SUDOC implementation of the shared async catalog search contract."""
 
-
-def search_by_isbn(isbn: str, timeout: int = 10) -> Optional[dict]:
-    """
-    Look up a book by ISBN in SUDOC.
-
-    Args:
-        isbn: ISBN-10 or ISBN-13 (hyphens allowed)
-        timeout: Request timeout in seconds
-
-    Returns:
-        Bibliographic dict (same format as bnf_service output) or None
-    """
-    normalized = isbn.replace("-", "").replace(" ", "").strip()
-    if not normalized:
-        logger.warning(f"Invalid ISBN: {isbn}")
-        return None
-
-    logger.info(f"Searching SUDOC for ISBN: {normalized}")
-    params = {
-        "version": "1.1",
-        "operation": "searchRetrieve",
-        "query": f"isb={normalized}",
-        "recordSchema": "pica",
-        "maximumRecords": "1",
-    }
-    content = _get(params, timeout)
-    if not content:
-        return None
-
-    records = _parse_sudoc_response(content)
-    if not records:
-        logger.info(f"ISBN {normalized} not found in SUDOC")
-        return None
-
-    result = records[0]
-    result["_source"] = "sudoc"
-    return result
-
-
-def search_by_issn(issn: str, timeout: int = 10) -> Optional[dict]:
-    """
-    Look up a periodical by ISSN in SUDOC.
-
-    Args:
-        issn: ISSN in the format NNNN-NNNX
-        timeout: Request timeout in seconds
-
-    Returns:
-        Bibliographic dict or None
-    """
-    normalized = issn.strip()
-    if not ISSN_PATTERN.match(normalized):
-        logger.warning(f"Invalid ISSN: {issn}")
-        return None
-
-    logger.info(f"Searching SUDOC for ISSN: {normalized}")
-    params = {
-        "version": "1.1",
-        "operation": "searchRetrieve",
-        "query": f"isn={normalized}",
-        "recordSchema": "pica",
-        "maximumRecords": "1",
-    }
-    content = _get(params, timeout)
-    if not content:
-        return None
-
-    records = _parse_sudoc_response(content)
-    if not records:
-        logger.info(f"ISSN {normalized} not found in SUDOC")
-        return None
-
-    result = records[0]
-    result["_source"] = "sudoc"
-    return result
-
-
-def search_by_title_author(
-    title: str, author_lastname: str = "", timeout: int = 10
-) -> Optional[dict]:
-    """
-    Search SUDOC by title words and optional author last name.
-
-    Strips issue-number suffixes before searching (useful for periodicals
-    like "J'aime lire n° 228" → "J'aime lire").
-
-    Scores results by title/author similarity and returns the best match
-    above the confidence threshold.
-
-    Args:
-        title: Book or periodical title (French, accents preserved)
-        author_lastname: Author last name (optional)
-        timeout: Request timeout in seconds
-
-    Returns:
-        Bibliographic dict or None if no confident match found
-    """
-    if not title:
-        return None
-
-    # Strip issue number before searching
-    clean_title = _ISSUE_STRIP_RE.sub("", title).strip()
-    if not clean_title:
-        return None
-
-    # Build SRU query: one mti= clause per word, plus optional aut=
-    from .._catalog_utils import normalize as _normalize
-
-    title_words = [w for w in _normalize(clean_title).split() if len(w) > 1]
-    if not title_words:
-        return None
-
-    query_parts = [f"mti={w}" for w in title_words[:4]]  # cap at 4 words
-    if author_lastname:
-        aut_words = _normalize(author_lastname).split()
-        if aut_words:
-            query_parts.append(f"aut={aut_words[0]}")
-
-    query = " and ".join(query_parts)
-
-    logger.info(f"Searching SUDOC: '{title}' / '{author_lastname}' → query={query!r}")
-    params = {
-        "version": "1.1",
-        "operation": "searchRetrieve",
-        "query": query,
-        "recordSchema": "pica",
-        "maximumRecords": "5",
-    }
-    content = _get(params, timeout)
-    if not content:
-        return None
-
-    records = _parse_sudoc_response(content)
-    if not records:
-        logger.info(f"No SUDOC results for '{title}'")
-        return None
-
-    # Score each result
-    best_score = 0.0
-    best_record = None
-    for rec in records:
-        found_title = rec.get("title", "")
-        found_authors = " ".join(rec.get("authors", []))
-        sc = score_match(clean_title, author_lastname, found_title, found_authors)
-        if sc > best_score:
-            best_score = sc
-            best_record = rec
-
-    if best_record is None or best_score < 0.45:
-        logger.info(f"No confident SUDOC match for '{title}' (best score: {best_score:.2f})")
-        return None
-
-    best_record["_confidence"] = "high" if best_score >= 0.75 else "low"
-    best_record["_score"] = round(best_score, 3)
-    best_record["_source"] = "sudoc"
-    logger.info(f"SUDOC match for '{title}': score={best_score:.2f}")
-    return best_record
-
-
-def search_by_text(title: str, timeout: int = 10, limit: int = 10) -> list[dict]:
-    """Search SUDOC by title words and return up to ten candidates."""
-    clean_title = _ISSUE_STRIP_RE.sub("", (title or "")).strip()
-    if not clean_title:
-        return []
-
-    from .._catalog_utils import normalize as _normalize
-
-    title_words = [word for word in _normalize(clean_title).split() if len(word) > 1]
-    if not title_words:
-        return []
-
-    limit = min(max(int(limit), 1), 10)
-    query = " and ".join(f"mti={word}" for word in title_words[:4])
-    params = {
-        "version": "1.1",
-        "operation": "searchRetrieve",
-        "query": query,
-        "recordSchema": "pica",
-        "maximumRecords": str(limit),
-    }
-    content = _get(params, timeout)
-    if not content:
-        return []
-
-    records = _parse_sudoc_response(content)
-    records.sort(
-        key=lambda record: score_match(
-            clean_title,
-            "",
-            record.get("title", ""),
-            " ".join(record.get("authors", [])),
-        ),
-        reverse=True,
-    )
-    for record in records[:limit]:
-        score = score_match(
-            clean_title, "", record.get("title", ""), " ".join(record.get("authors", []))
+    def __init__(
+        self,
+        *,
+        url: Optional[str] = None,
+        rate_limit: Optional[float] = None,
+        max_concurrency: int = 2,
+        timeout: float = 10,
+        max_attempts: int = 1,
+        retry_base_delay: float = 0.5,
+        retry_max_delay: float = 30,
+        transport: Optional[httpx.AsyncBaseTransport] = None,
+        sleep=None,
+    ) -> None:
+        configured_rate = 1 / _MIN_REQUEST_INTERVAL
+        super().__init__(
+            rate_limit=configured_rate if rate_limit is None else rate_limit,
+            max_concurrency=max_concurrency,
+            timeout=timeout,
+            max_attempts=max_attempts,
+            retry_base_delay=retry_base_delay,
+            retry_max_delay=retry_max_delay,
+            transport=transport,
+            sleep=sleep,
         )
-        record["_confidence"] = "high" if score >= 0.75 else "low"
-        record["_score"] = round(score, 3)
-        record["_source"] = "sudoc"
-    return records[:limit]
+        self.url = url or _SUDOC_URL
+
+    async def _search(self, query: str, limit: int, timeout: Optional[float]) -> list[dict]:
+        params = {
+            "version": "1.1",
+            "operation": "searchRetrieve",
+            "query": query,
+            "recordSchema": "pica",
+            "maximumRecords": str(limit),
+        }
+        response = await self._get(self.url, params=params, timeout=timeout)
+        return _parse_sudoc_response(response.content)
+
+    async def search_by_isbn(self, isbn: str, *, timeout: Optional[float] = None) -> Optional[dict]:
+        """Look up one book by ISBN."""
+        try:
+            normalized_values = normalize_isbns([isbn])
+        except ValueError:
+            logger.warning("Invalid ISBN: %s", isbn)
+            return None
+        if not normalized_values:
+            return None
+        normalized = normalized_values[0]
+        records = await self._search(f"isb={normalized}", 1, timeout)
+        if not records:
+            logger.info("ISBN %s not found in SUDOC", normalized)
+            return None
+        records[0]["_source"] = "sudoc"
+        return records[0]
+
+    async def search_by_issn(self, issn: str, *, timeout: Optional[float] = None) -> Optional[dict]:
+        """Look up one periodical by ISSN (SUDOC-specific capability)."""
+        normalized = (issn or "").strip().upper()
+        if not ISSN_PATTERN.fullmatch(normalized):
+            logger.warning("Invalid ISSN: %s", issn)
+            return None
+        records = await self._search(f"isn={normalized}", 1, timeout)
+        if not records:
+            logger.info("ISSN %s not found in SUDOC", normalized)
+            return None
+        records[0]["_source"] = "sudoc"
+        return records[0]
+
+    @staticmethod
+    def _title_query(title: str, author_lastname: str = "") -> tuple[str, str]:
+        clean_title = _ISSUE_STRIP_RE.sub("", (title or "")).strip()
+        if not clean_title:
+            return "", ""
+        from .._catalog_utils import normalize as _normalize
+
+        words = [word for word in _normalize(clean_title).split() if len(word) > 1]
+        if not words:
+            return clean_title, ""
+        query_parts = [f"mti={word}" for word in words[:4]]
+        if author_lastname:
+            author_words = _normalize(author_lastname).split()
+            if author_words:
+                query_parts.append(f"aut={author_words[0]}")
+        return clean_title, " and ".join(query_parts)
+
+    async def search_by_title_author(
+        self,
+        title: str,
+        author_lastname: str = "",
+        *,
+        timeout: Optional[float] = None,
+    ) -> list[dict]:
+        """Search title/author candidates and apply the established confidence score."""
+        clean_title, query = self._title_query(title, author_lastname)
+        if not query:
+            return []
+        records = await self._search(query, 5, timeout)
+        if not records:
+            return []
+        best_score = 0.0
+        best_record = None
+        for record in records:
+            found_title = record.get("title", "")
+            found_authors = " ".join(record.get("authors", []))
+            score = score_match(clean_title, author_lastname, found_title, found_authors)
+            if score > best_score:
+                best_score, best_record = score, record
+        if best_record is None or best_score < 0.45:
+            logger.info("No confident SUDOC match for '%s' (score %.2f)", title, best_score)
+            return []
+        best_record["_confidence"] = "high" if best_score >= 0.75 else "low"
+        best_record["_score"] = round(best_score, 3)
+        best_record["_source"] = "sudoc"
+        return [best_record]
+
+    async def search_by_text(
+        self,
+        query: str,
+        *,
+        limit: int = 10,
+        timeout: Optional[float] = None,
+    ) -> list[dict]:
+        """Search SUDOC title words and return ranked bounded candidates."""
+        clean_title, sru_query = self._title_query(query)
+        if not sru_query:
+            return []
+        result_limit = min(max(int(limit), 1), 10)
+        records = await self._search(sru_query, result_limit, timeout)
+        records.sort(
+            key=lambda record: score_match(
+                clean_title,
+                "",
+                record.get("title", ""),
+                " ".join(record.get("authors", [])),
+            ),
+            reverse=True,
+        )
+        for record in records:
+            score = score_match(
+                clean_title, "", record.get("title", ""), " ".join(record.get("authors", []))
+            )
+            record["_confidence"] = "high" if score >= 0.75 else "low"
+            record["_score"] = round(score, 3)
+            record["_source"] = "sudoc"
+        return records[:result_limit]

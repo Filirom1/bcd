@@ -13,6 +13,7 @@ import DeweyPicker from '../ui/DeweyPicker.js';
 import ShelfLocationPicker from '../ui/ShelfLocationPicker.js';
 import ItemEditForm from '../catalog/ItemEditForm.js';
 import CopiesList from '../catalog/CopiesList.js';
+import CoverPickerModal from './CoverPickerModal.js';
 import { computeCallNumber, suggestShelfLocation } from '../../utils/callNumber.js';
 import { parseJsonSetting } from '../../utils/domain.js';
 import { isPeriodicalRecord } from '../../utils/domain.js';
@@ -20,7 +21,7 @@ import { isPeriodicalRecord } from '../../utils/domain.js';
 export default defineComponent({
     name: 'ItemBarcodeInput',
 
-    components: { DeweyPicker, ShelfLocationPicker, ItemEditForm, CopiesList },
+    components: { DeweyPicker, ShelfLocationPicker, ItemEditForm, CopiesList, CoverPickerModal },
 
     props: {
         recordId: {
@@ -69,7 +70,7 @@ export default defineComponent({
         }
     },
 
-    emits: ['item-created', 'done', 'edit-record', 'checkout-item'],
+    emits: ['item-created', 'done', 'edit-record', 'checkout-item', 'cover-updated'],
 
     setup(props, { emit }) {
         const { t } = useI18n();
@@ -103,6 +104,9 @@ export default defineComponent({
         const loanable = ref(true);
         const showItemEditModal = ref(false);
         const editingItem = ref(null);
+        const coverPickerOpen = ref(false);
+        const savingCover = ref(false);
+        let existingItemsGeneration = 0;
 
         const isPeriodical = computed(() => isPeriodicalRecord({
             identifier_type: props.recordIdentifierType,
@@ -199,24 +203,37 @@ export default defineComponent({
          * current cataloging session.
          */
         const loadExistingItems = async () => {
+            const generation = ++existingItemsGeneration;
+            const recordId = props.recordId;
             loadingExistingItems.value = true;
             try {
                 const result = await apiClient.get(
-                    `/catalog/bibliographic/${props.recordId}/items`,
+                    `/catalog/bibliographic/${recordId}/items`,
                     {},
                     { skipGlobalLoading: true }
                 );
+                if (generation !== existingItemsGeneration || recordId !== props.recordId) return;
                 existingItems.value = Array.isArray(result)
                     ? result
                     : (Array.isArray(result?.items) ? result.items : []);
             } catch (error) {
                 // The copy form remains usable when the recap cannot be loaded.
                 console.error('Error loading existing copies:', error);
-                existingItems.value = [];
+                if (generation === existingItemsGeneration) existingItems.value = [];
             } finally {
-                loadingExistingItems.value = false;
+                if (generation === existingItemsGeneration) loadingExistingItems.value = false;
             }
         };
+
+        watch(() => props.recordId, (recordId, previousRecordId) => {
+            if (recordId === previousRecordId) return;
+            barcode.value = '';
+            callNumber.value = '';
+            createdItems.value = [];
+            existingItems.value = [];
+            loadExistingItems();
+            focusNextInput();
+        });
 
         /**
          * Create item with barcode
@@ -369,6 +386,26 @@ export default defineComponent({
             }
             image.style.display = 'none';
         };
+        const openCoverPicker = () => {
+            if (!savingCover.value) coverPickerOpen.value = true;
+        };
+        const applyCoverSelection = async selection => {
+            if (savingCover.value) return;
+            coverPickerOpen.value = false;
+            savingCover.value = true;
+            try {
+                const updatedRecord = await apiClient.patch(
+                    `/catalog/records/${props.recordId}`,
+                    { cover_selection: selection }
+                );
+                emit('cover-updated', updatedRecord);
+                success(t('cataloging.cover_saved_success'));
+            } catch (error) {
+                handleError(error, { fallbackMessage: t('cataloging.cover_save_failed') });
+            } finally {
+                savingCover.value = false;
+            }
+        };
 
         // Computed
         const itemCount = computed(() => createdItems.value.length);
@@ -405,8 +442,13 @@ export default defineComponent({
             handleItemSaved,
             deleteItem,
             loadExistingItems,
+            focusNextInput,
             recordCoverSrc,
             hideRecordCover,
+            coverPickerOpen,
+            savingCover,
+            openCoverPicker,
+            applyCoverSelection,
             checkoutItem: item => emit('checkout-item', item),
             record
         };
@@ -429,16 +471,26 @@ export default defineComponent({
                     </p>
                 </div>
                 <div class="d-flex align-items-center gap-3">
-                    <img
+                    <button
                         v-if="recordCoverSrc"
-                        :src="recordCoverSrc"
-                        :alt="recordTitle"
-                        class="rounded shadow-sm"
-                        style="width: 3.5rem; height: 4.5rem; object-fit: cover"
-                        :data-fallback="recordCoverUrl"
-                        data-testid="record-cover"
-                        @error="hideRecordCover"
+                        type="button"
+                        class="btn p-0 border-0 bg-transparent"
+                        :aria-label="$t('cataloging.choose_cover_title')"
+                        :title="$t('cataloging.choose_cover_help')"
+                        :disabled="savingCover"
+                        data-testid="record-cover-trigger"
+                        @click="openCoverPicker"
                     >
+                        <img
+                            :src="recordCoverSrc"
+                            :alt="recordTitle"
+                            class="rounded shadow-sm"
+                            style="width: 3.5rem; height: 4.5rem; object-fit: cover"
+                            :data-fallback="recordCoverUrl"
+                            data-testid="record-cover"
+                            @error="hideRecordCover"
+                        >
+                    </button>
                     <button
                         type="button"
                         class="btn btn-outline-primary btn-sm"
@@ -632,6 +684,12 @@ export default defineComponent({
                 @saved="handleItemSaved"
             />
 
+            <cover-picker-modal
+                :open="coverPickerOpen"
+                :record-id="recordId"
+                @close="coverPickerOpen = false"
+                @select="applyCoverSelection"
+            />
         </div>
     `
 });

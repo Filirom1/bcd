@@ -34,7 +34,11 @@ function mountDetail(props = {}, options = {}) {
         AutocompleteInput: true,
         Pagination: true,
         RecordDeleteDialog: true,
-        BibliographicFields: true
+        BibliographicFields: true,
+        CoverPickerModal: {
+            props: ['open', 'recordId'],
+            template: '<div data-testid="record-cover-picker" :data-open="open" :data-record-id="recordId" />'
+        }
     };
     if (!options.realItemEditForm) stubs.ItemEditForm = true;
     if (options.realPagination) delete stubs.Pagination;
@@ -743,6 +747,107 @@ describe('RecordDetail', () => {
         await flushPromises();
         await wrapper.find('.link-entity').trigger('click');
         expect(wrapper.emitted('view-borrower')).toEqual([['LOAN-B'], ['HOLD-B'], ['HIST-B']]);
+    });
+
+    it('opens the cover picker from the editable placeholder and saves the explicit choice', async () => {
+        const updated = { ...mockRecord, cover_image: 'new-cover.jpg' };
+        const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(updated);
+        const wrapper = mountDetail({ initialMode: 'edit' });
+        await flushPromises();
+
+        const trigger = wrapper.get('[data-testid="record-detail-cover-trigger"]');
+        expect(trigger.attributes('role')).toBe('button');
+        await trigger.trigger('click');
+        await wrapper.vm.$nextTick();
+        expect(wrapper.get('[data-testid="record-cover-picker"]').attributes('data-open')).toBe('true');
+        expect(wrapper.get('[data-testid="record-cover-picker"]').attributes('data-record-id')).toBe('42');
+
+        const selection = {
+            source: 'bnf',
+            identifier: '9782070612758',
+            cover_url: 'https://openapi.bnf.fr/couverture/image?ark=example',
+            retrieved_at: '2026-11-26T00:00:00.000Z'
+        };
+        wrapper.vm.applyCoverSelection(selection);
+        expect(wrapper.vm.coverPreviewUrl).toBe(selection.cover_url);
+        await wrapper.vm.handleSubmit();
+
+        expect(patch).toHaveBeenCalledWith('/catalog/records/42', expect.objectContaining({
+            cover_selection: selection
+        }));
+        expect(patch.mock.calls[0][1]).not.toHaveProperty('cover_image');
+        expect(wrapper.vm.coverPreviewUrl).toBe('/covers/new-cover.jpg');
+        expect(wrapper.vm.selectedCover).toBeNull();
+    });
+
+    it('opens the cover picker from a missing view-mode placeholder and saves the selected image', async () => {
+        const recordWithoutCover = { ...mockRecord, cover_image: null };
+        const updated = { ...recordWithoutCover, cover_image: 'loaded-cover.jpg' };
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint.endsWith('/items')) return [];
+            if (endpoint.startsWith('/holds/')) return [];
+            return recordWithoutCover;
+        });
+        const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(updated);
+        const wrapper = mountDetail({ record: recordWithoutCover });
+        await flushPromises();
+
+        const trigger = wrapper.get('[data-testid="record-detail-cover-trigger"]');
+        expect(trigger.attributes('role')).toBe('button');
+        expect(wrapper.find('[data-testid="load-cover-prompt"]').exists()).toBe(false);
+        await trigger.trigger('click');
+        expect(wrapper.get('[data-testid="record-cover-picker"]').attributes('data-open')).toBe('true');
+
+        const selection = {
+            source: 'amazon',
+            identifier: '9782070612758',
+            cover_url: 'https://images.example/cover.jpg'
+        };
+        await wrapper.vm.applyCoverSelection(selection);
+
+        expect(patch).toHaveBeenCalledWith('/catalog/records/42', { cover_selection: selection });
+        expect(wrapper.vm.record.cover_image).toBe('loaded-cover.jpg');
+        expect(wrapper.vm.isEditMode).toBe(false);
+        expect(wrapper.vm.coverPickerOpen).toBe(false);
+    });
+
+    it('requires edit mode to replace an existing cover from the detail view', async () => {
+        const recordWithCover = { ...mockRecord, cover_image: 'current-cover.jpg' };
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint.endsWith('/items')) return [];
+            if (endpoint.startsWith('/holds/')) return [];
+            return recordWithCover;
+        });
+        const wrapper = mountDetail({ record: recordWithCover });
+        await flushPromises();
+
+        const trigger = wrapper.get('[data-testid="record-detail-cover-trigger"]');
+        expect(trigger.attributes('role')).toBeUndefined();
+        expect(trigger.attributes('title')).toBe('cataloging.edit_cover_prompt');
+        expect(wrapper.find('[data-testid="edit-cover-prompt"]').exists()).toBe(false);
+        await trigger.trigger('click');
+        expect(wrapper.vm.coverPickerOpen).toBe(false);
+    });
+
+    it('emits a request to rerun notice enrichment from the edit footer', async () => {
+        const wrapper = mountDetail({ initialMode: 'edit' });
+        await flushPromises();
+
+        await wrapper.get('[data-testid="button-rerun-enrichment"]').trigger('click');
+        expect(wrapper.emitted('enrich-notice')).toEqual([[42]]);
+    });
+
+    it('applies enrichment to untouched fields without discarding edits in progress', async () => {
+        const wrapper = mountDetail({ initialMode: 'edit' });
+        await flushPromises();
+        wrapper.vm.formData.description = 'Draft description';
+
+        wrapper.vm.applyEnrichedValues({ publisher: 'Gallimard', description: 'External description' });
+
+        expect(wrapper.vm.formData.publisher).toBe('Gallimard');
+        expect(wrapper.vm.formData.description).toBe('Draft description');
+        expect(wrapper.vm.record.publisher).toBe('Gallimard');
+        expect(wrapper.vm.record.description).toBe('External description');
     });
 
     it('saves successfully from initial edit mode and really removes the modal', async () => {
