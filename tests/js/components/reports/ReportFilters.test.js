@@ -60,16 +60,27 @@ describe('ReportFilters', () => {
         expect(wrapper.vm.classes).toEqual(['CE1', 'CE2']);
     });
 
-    it('keeps an empty class list when loading classes fails or returns an invalid shape', async () => {
+    it('distinguishes an empty class list from a failed classes request and offers retry', async () => {
         const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ unexpected: true });
         const wrapper = mountFilters();
         await flushPromises();
         expect(wrapper.vm.classes).toEqual([]);
+        expect(wrapper.vm.classesError).toBe(true);
         wrapper.unmount();
 
-        get.mockRejectedValueOnce(new Error('offline'));
+        get.mockResolvedValueOnce([]);
         const failedWrapper = mountFilters();
         await flushPromises();
         expect(failedWrapper.vm.classes).toEqual([]);
+        expect(failedWrapper.vm.classesError).toBe(false);
+        get.mockRejectedValueOnce(new Error('offline'));
+        await failedWrapper.vm.loadClasses();
+        await flushPromises();
+        expect(failedWrapper.vm.classesError).toBe(true);
+        expect(failedWrapper.text()).toContain('reports.classesLoadError');
+        get.mockResolvedValueOnce([]);
+        await failedWrapper.findAll('button').find(button => button.text().includes('common.retry')).trigger('click');
+        await flushPromises();
+        expect(failedWrapper.vm.classesError).toBe(false);
     });
 });

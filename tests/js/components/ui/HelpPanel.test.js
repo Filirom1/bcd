@@ -26,6 +26,8 @@ describe('HelpPanel', () => {
             props: { section: 'checkout' },
             global: { mocks: { $t: key => key } }
         });
+        expect(fetchMock).not.toHaveBeenCalled();
+        await wrapper.find('button').trigger('click');
         await flushPromises();
         await flushPromises();
 
@@ -46,6 +48,8 @@ describe('HelpPanel', () => {
             props: { section: 'checkout' },
             global: { mocks: { $t: key => key } }
         });
+        expect(fetchMock).not.toHaveBeenCalled();
+        await wrapper.find('button').trigger('click');
         await flushPromises();
 
         expect(fetchMock).toHaveBeenCalledWith('/help/fr/emprunter.md');
@@ -67,6 +71,7 @@ describe('HelpPanel', () => {
             props: { section: 'return' },
             global: { mocks: { $t: key => key } }
         });
+        await wrapper.find('button').trigger('click');
         await flushPromises();
         await flushPromises();
 
@@ -99,6 +104,7 @@ describe('HelpPanel', () => {
                 props: { section },
                 global: { mocks: { $t: key => key } }
             });
+            await wrapper.find('button').trigger('click');
             await flushPromises();
             expect(fetchMock).toHaveBeenCalledWith(`/help/fr/${filename}`);
             wrapper.unmount();
@@ -113,6 +119,7 @@ describe('HelpPanel', () => {
             props: { section: 'checkout' },
             global: { mocks: { $t: key => key } }
         });
+        await wrapper.find('button').trigger('click');
         await flushPromises();
 
         expect(wrapper.vm.error).toBe(true);
@@ -131,6 +138,8 @@ describe('HelpPanel', () => {
             props: { section: 'return' },
             global: { mocks: { $t: key => key } }
         });
+        await wrapper1.find('button').trigger('click');
+        await wrapper2.find('button').trigger('click');
         await flushPromises();
 
         expect(wrapper1.vm.offcanvasId).not.toBe(wrapper2.vm.offcanvasId);

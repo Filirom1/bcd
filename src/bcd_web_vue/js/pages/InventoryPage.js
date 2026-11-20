@@ -10,8 +10,9 @@
  * - Admin dropdown for export/orphan cleanup
  */
 
-const { defineComponent, ref, computed } = Vue;
+const { defineComponent, ref, computed, onMounted } = Vue;
 const { useI18n } = VueI18n;
+const { useRoute, useRouter } = VueRouter;
 
 import { apiClient } from '../api/client.js';
 
@@ -19,6 +20,10 @@ import { useAppState } from '../composables/useAppState.js';
 import { useNotification } from '../composables/useNotification.js';
 import { useErrorHandler } from '../composables/useErrorHandler.js';
 import { useSelection } from '../composables/useSelection.js';
+import {
+    navigateWithSelectionTransfer, consumeSelectionTransfer, withoutSelectionTransfer,
+    SELECTION_ITEM_BATCH_LIMIT, SELECTION_RECORD_BATCH_LIMIT, splitSelectionIntoBatches,
+} from '../composables/useSelectionTransfer.js';
 import { useInventoryTable } from '../composables/useInventoryTable.js';
 import { useInventoryColumnSettings } from '../composables/useInventoryColumnSettings.js';
 import { useGlobalModal } from '../composables/useGlobalModal.js';
@@ -58,6 +63,8 @@ export default defineComponent({
 
     setup() {
         const { t } = useI18n();
+        const route = useRoute();
+        const router = useRouter();
         const { settings } = useAppState();
         const { success, error: showError } = useNotification();
         const { handleError } = useErrorHandler(t);
@@ -65,6 +72,7 @@ export default defineComponent({
 
         // Active tab state
         const activeTab = ref('scan');
+        const selectionTransferSummary = ref(null);
 
         // Working table state (localStorage persistence)
         const inventoryTable = useInventoryTable();
@@ -451,6 +459,91 @@ export default defineComponent({
             }
         };
 
+        const getSelectedRecordIds = () => [...new Set(inventoryTable.items.value
+            .filter(item => selectedIds.value.has(item.item_id))
+            .map(item => Number(item.bibliographic_record_id))
+            .filter(id => Number.isInteger(id) && id > 0))];
+
+        const handleTransferToCatalog = async () => {
+            const recordIds = getSelectedRecordIds();
+            if (!recordIds.length) {
+                showError(t('inventory.search.no_selection'));
+                return;
+            }
+            try {
+                await navigateWithSelectionTransfer(router, {
+                    target: 'catalog',
+                    source: 'inventory',
+                    record_ids: recordIds,
+                });
+            } catch (error) {
+                handleError(error, 'inventory.selection.transfer_error');
+            }
+        };
+
+        const handleTransferToReports = async () => {
+            const barcodes = [...new Set(inventoryTable.items.value
+                .filter(item => selectedIds.value.has(item.item_id))
+                .map(item => String(item.item_id || '').trim())
+                .filter(Boolean))];
+            if (!barcodes.length) {
+                showError(t('inventory.search.no_selection'));
+                return;
+            }
+            try {
+                await navigateWithSelectionTransfer(router, {
+                    target: 'reports',
+                    source: 'inventory',
+                    item_ids: barcodes,
+                });
+            } catch (error) {
+                handleError(error, 'inventory.selection.transfer_to_usage_error');
+            }
+        };
+
+        const dismissSelectionTransferSummary = () => {
+            selectionTransferSummary.value = null;
+        };
+
+        onMounted(async () => {
+            const transferToken = route.query.selection_transfer;
+            const transfer = consumeSelectionTransfer(transferToken, 'inventory');
+            if (transferToken) {
+                void router.replace({
+                    path: route.path,
+                    query: withoutSelectionTransfer(route.query),
+                });
+            }
+            if (!transfer) return;
+
+            try {
+                await inventoryTable.ready;
+                const isCopyTransfer = transfer.item_ids.length > 0;
+                const ids = isCopyTransfer ? transfer.item_ids : transfer.record_ids;
+                const limit = isCopyTransfer
+                    ? SELECTION_ITEM_BATCH_LIMIT
+                    : SELECTION_RECORD_BATCH_LIMIT;
+                const batches = splitSelectionIntoBatches(ids, limit);
+                const responses = await Promise.all(batches.map(batchIds => apiClient.post(
+                    '/inventory/items/selection',
+                    isCopyTransfer ? { item_ids: batchIds } : { record_ids: batchIds }
+                )));
+                const items = responses.flatMap(result => result.items || []);
+                inventoryTable.addItems(items);
+                selectedIds.value = new Set(items.map(item => item.item_id));
+                selectionTransferSummary.value = {
+                    source: transfer.source,
+                    requested: isCopyTransfer ? transfer.item_ids.length : transfer.record_ids.length,
+                    received: isCopyTransfer
+                        ? items.length
+                        : new Set(items.map(item => Number(item.bibliographic_record_id))).size,
+                };
+                if (!items.length) showError(t('inventory.selection.transfer_empty'));
+            } catch (error) {
+                handleError(error, 'inventory.selection.transfer_error');
+            }
+        });
+
         // Computed for select all checkbox state
         const selectAllChecked = computed(() => {
             if (inventoryTable.items.value.length === 0) {
@@ -503,7 +596,11 @@ export default defineComponent({
             // Confirm handlers
             confirmBulkEdit,
             confirmBulkDelete,
-            confirmOrphanCleanup
+            confirmOrphanCleanup,
+            handleTransferToCatalog,
+            handleTransferToReports,
+            dismissSelectionTransferSummary,
+            selectionTransferSummary
         };
     },
 
@@ -523,12 +620,31 @@ export default defineComponent({
                             page="inventory"
                             @import="handleImport"
                             @export="handleExport"
+                            @transfer-to-catalog="handleTransferToCatalog"
+                            @transfer-to-reports="handleTransferToReports"
                             @cleanup-orphans="handleCleanupOrphans"
                         />
                         <help-panel section="inventory" />
                     </div>
                 </template>
             </page-header>
+
+            <div v-if="selectionTransferSummary" class="alert alert-info d-flex justify-content-between align-items-start gap-2" role="status" data-testid="inventory-selection-transfer">
+                <div>
+                    <strong>{{ t('inventory.selection.transfer_summary', {
+                        count: selectionTransferSummary.received,
+                        source: t('inventory.selection.sources.' + selectionTransferSummary.source)
+                    }) }}</strong>
+                    <span v-if="selectionTransferSummary.received < selectionTransferSummary.requested" class="ms-1">
+                        {{ t('inventory.selection.transfer_partial', {
+                            received: selectionTransferSummary.received,
+                            requested: selectionTransferSummary.requested
+                        }) }}
+                    </span>
+                </div>
+                <button type="button" class="btn-close" :aria-label="t('inventory.selection.dismiss_summary')"
+                    @click="dismissSelectionTransferSummary"></button>
+            </div>
 
             <div class="inventory-page">
                 <div class="inventory-workspace">
@@ -598,7 +714,7 @@ export default defineComponent({
                                 </div>
                         </panel-card>
 
-                        <!-- Bulk Edit card -->
+                        <!-- Exemplar editing -->
                         <panel-card :body="false">
                             <template #header>
                                 <h6 class="mb-0 text-uppercase small">
@@ -612,6 +728,7 @@ export default defineComponent({
                                 @delete="handleBulkDelete"
                             />
                         </panel-card>
+
                     </div>
 
                     <!-- Right panel: Working table -->

@@ -27,9 +27,10 @@ export default defineComponent({
     setup() {
         const { t, d } = useI18n();
         const {
-            loading, classFilter, paginatedData, currentPage, pageSize, totalItems, totalPages,
-            loadReport, printReport, goToPage, setPageSize
-        } = useReport('active-loans');
+            loading, error, classFilter, paginatedData, currentPage, pageSize, totalItems, totalPages,
+            printAllLoading, printAllError, loadReport, retryReport, printAllReport,
+            cancelPrintAll, goToPage, setPageSize
+        } = useReport('active-loans', { syncUrl: true });
         const { openBorrower } = useGlobalModal();
 
         // Define table columns
@@ -58,14 +59,33 @@ export default defineComponent({
             if (daysUntilDue <= 3) return 'bg-warning text-dark';
             return 'bg-success';
         };
+        const printAll = () => printAllReport({
+            title: t('reports.activeLoans.title'),
+            headers: columns.value.map(column => column.label),
+            metadata: [
+                [t('reports.class'), classFilter.value || t('reports.allClasses')],
+            ],
+            warningText: t('reports.printLargeWarning', { count: totalItems.value }),
+            groupLabel: item => item.class_name || t('reports.activeLoans.noClass'),
+            rowValues: item => [
+                item.borrower_name,
+                `${item.title}${item.item_id ? ` (${item.item_id})` : ''}`,
+                item.checkout_date,
+                item.due_date,
+                item.is_overdue
+                    ? `${item.days_until_due} ${t('reports.activeLoans.daysLate')}`
+                    : `${item.days_until_due} ${t('reports.activeLoans.daysRemaining')}`,
+            ],
+        });
 
-        loadReport();
+        loadReport(false);
 
         return {
             t,
             d,
             columns,
             loading,
+            error,
             classFilter,
             groupedData,
             currentPage,
@@ -75,7 +95,11 @@ export default defineComponent({
             goToPage,
             setPageSize,
             loadReport,
-            printReport,
+            retryReport,
+            printAll,
+            printAllLoading,
+            printAllError,
+            cancelPrintAll,
             getDaysUntilDueBadge,
             openBorrower
         };
@@ -85,32 +109,43 @@ export default defineComponent({
         <div>
             <report-header
                 :title="t('reports.activeLoans.title')"
-                @print="printReport"
+                :question="t('reports.home.questions.activeLoans')"
+                :print-all-count="loading || error ? null : totalItems"
+                :print-all-loading="printAllLoading"
+                @print-all="printAll"
+                @cancel-print-all="cancelPrintAll"
             />
+            <div v-if="printAllError" class="alert alert-danger" role="alert">{{ t('reports.printError') }}
+                <button class="btn btn-link btn-sm p-0 ms-1" type="button" @click="printAll">{{ t('common.retry') }}</button>
+            </div>
 
             <report-filters
                 show-class
                 v-model:class-filter="classFilter"
-                @filter-change="loadReport"
+                @filter-change="() => loadReport(true)"
             />
 
+            <div v-if="error" class="alert alert-danger" role="alert">
+                {{ t('reports.loadError') }}
+                <button class="btn btn-link btn-sm p-0 ms-1" type="button" :disabled="loading" @click="retryReport">{{ t('common.retry') }}</button>
+            </div>
             <div v-if="loading" class="text-center py-5">
                 <div class="spinner-border text-primary" role="status">
                     <span class="visually-hidden">{{ t('common.loading') }}</span>
                 </div>
             </div>
 
-            <div v-else-if="Object.keys(groupedData).length === 0" class="alert alert-info">
+            <div v-else-if="!error && Object.keys(groupedData).length === 0" class="alert alert-info">
                 <i class="bi bi-info-circle me-2"></i>
                 {{ t('reports.activeLoans.noItems') }}
             </div>
 
             <div v-else>
-                <div v-for="(items, className) in groupedData" :key="className" class="card data-table-card mb-3 print-page-break">
+                <div v-for="(items, className) in groupedData" :key="className" class="card data-table-card mb-3">
                     <div class="card-header bg-light">
                         <h5 class="mb-0">
                             {{ className }}
-                            <span class="badge bg-primary ms-2">{{ items.length }}</span>
+                            <span class="badge bg-primary ms-2">{{ items.length }} {{ t('reports.summary.classPageRows') }}</span>
                         </h5>
                     </div>
                     <div class="card-body p-0">

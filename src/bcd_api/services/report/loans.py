@@ -63,7 +63,9 @@ def get_overdue_items(
     if class_name:
         query = query.filter(Class.name == class_name)
 
-    query = query.order_by(CirculationTransaction.due_date)
+    query = query.order_by(
+        Class.name, Borrower.full_name, CirculationTransaction.due_date, CirculationTransaction.id
+    )
 
     total_count = query.count()
 
@@ -136,14 +138,7 @@ def get_overdue_summary_by_class(
     return [{"class_name": class_name, "overdue_count": count} for class_name, count in results]
 
 
-def get_holds_report(
-    db: Session,
-    status: Optional[str] = None,
-    class_name: Optional[str] = None,
-) -> List[Dict[str, Any]]:
-    """
-    Get holds/reservations report with filtering by status and class.
-    """
+def _holds_query(db: Session, status: Optional[str], class_name: Optional[str]):
     query = (
         db.query(Hold, Borrower, BibliographicRecord, Class)
         .join(Borrower, Hold.borrower_id == Borrower.id)
@@ -158,9 +153,10 @@ def get_holds_report(
 
     if class_name:
         query = query.filter(Class.name == class_name)
+    return query
 
-    results = query.order_by(Hold.status, Hold.queue_position).all()
 
+def _serialize_holds(results):
     today = date.today()
     holds_list = []
     for hold, borrower, biblio, class_obj in results:
@@ -169,8 +165,6 @@ def get_holds_report(
             "borrower_id": borrower.borrower_id,
             "borrower_name": borrower.full_name,
             "class_name": class_obj.name if class_obj else None,
-            # Include the record id so clients can navigate to the catalog
-            # record (the report title is rendered as an entity link).
             "bibliographic_record_id": biblio.id,
             "title": biblio.title,
             "subtitle": biblio.subtitle,
@@ -186,21 +180,28 @@ def get_holds_report(
             hold_dict["available_date"] = hold.available_date
             hold_dict["expiration_date"] = hold.expiration_date
             if hold.expiration_date:
-                days_until_expiration = (hold.expiration_date - today).days
-                hold_dict["days_until_expiration"] = days_until_expiration
+                hold_dict["days_until_expiration"] = (hold.expiration_date - today).days
 
         holds_list.append(hold_dict)
-
     return holds_list
 
 
-def get_active_loans(
+def get_holds_report_page(
     db: Session,
+    *,
+    limit: int,
+    offset: int,
+    status: Optional[str] = None,
     class_name: Optional[str] = None,
-) -> List[Dict[str, Any]]:
-    """
-    Get all active loans (items currently checked out).
-    """
+) -> Tuple[List[Dict[str, Any]], int]:
+    """Return one operational holds page and its complete filtered total."""
+    query = _holds_query(db, status, class_name)
+    total_count = query.count()
+    results = query.order_by(Hold.status, Hold.queue_position, Hold.id).offset(offset).limit(limit)
+    return _serialize_holds(results.all()), total_count
+
+
+def _active_loans_query(db: Session, class_name: Optional[str]):
     query = (
         db.query(CirculationTransaction, Borrower, Item, BibliographicRecord, Class)
         .join(Borrower, CirculationTransaction.borrower_id == Borrower.id)
@@ -212,18 +213,16 @@ def get_active_loans(
         .outerjoin(Class, Borrower.class_id == Class.id)
         .filter(CirculationTransaction.return_date.is_(None))
     )
-
     if class_name:
         query = query.filter(Class.name == class_name)
+    return query
 
-    results = query.order_by(CirculationTransaction.due_date).all()
 
+def _serialize_active_loans(results):
     today = date.today()
     loans_list = []
     for circ, borrower, item, biblio, class_obj in results:
         days_until_due = (circ.due_date - today).days
-        is_overdue = circ.due_date < today
-
         loans_list.append(
             {
                 "circulation_id": circ.id,
@@ -242,9 +241,25 @@ def get_active_loans(
                 "checkout_date": circ.checkout_date,
                 "due_date": circ.due_date,
                 "days_until_due": days_until_due,
-                "is_overdue": is_overdue,
+                "is_overdue": circ.due_date < today,
                 "renewal_count": circ.renewal_count,
             }
         )
-
     return loans_list
+
+
+def get_active_loans_page(
+    db: Session,
+    *,
+    limit: int,
+    offset: int,
+    class_name: Optional[str] = None,
+) -> Tuple[List[Dict[str, Any]], int]:
+    """Return one operational active-loan page and its complete filtered total."""
+    query = _active_loans_query(db, class_name)
+    total_count = query.count()
+    results = query.order_by(
+        Class.name, Borrower.full_name, CirculationTransaction.due_date, CirculationTransaction.id
+    )
+    results = results.offset(offset).limit(limit)
+    return _serialize_active_loans(results.all()), total_count

@@ -45,6 +45,51 @@ describe('OverdueNotices', () => {
         expect(window.print).toHaveBeenCalledTimes(2);
     });
 
+    it('keeps a borrower letter together when the class spans multiple API pages', async () => {
+        const total = 505;
+        const get = vi.spyOn(apiClient, 'get').mockImplementation(async (_endpoint, params) => ({
+            items: Array.from(
+                { length: Math.min(500, total - params.offset) },
+                (_, index) => {
+                    const sequence = params.offset + index;
+                    return {
+                        borrower_id: 'B-1',
+                        borrower_name: 'Amira',
+                        class_name: 'CM2',
+                        item_id: `I-${sequence}`,
+                        title: `Book ${sequence}`,
+                        checkout_date: '2030-01-01',
+                        due_date: '2030-01-10',
+                        days_overdue: 4,
+                    };
+                },
+            ),
+            total_overdue: total,
+            limit: params.limit,
+            offset: params.offset,
+        }));
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        const wrapper = mount(OverdueNotices);
+        await flushPromises();
+
+        expect(get).toHaveBeenNthCalledWith(
+            1,
+            '/reports/overdue',
+            { limit: 500, offset: 0 },
+            expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        );
+        expect(get).toHaveBeenNthCalledWith(
+            2,
+            '/reports/overdue',
+            { limit: 500, offset: 500 },
+            expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        );
+        expect(wrapper.vm.groupedData.CM2).toHaveLength(1);
+        expect(wrapper.vm.groupedData.CM2[0].books).toHaveLength(total);
+        expect(wrapper.vm.totalItems).toBe(total);
+        expect(window.print).toHaveBeenCalledTimes(1);
+    });
+
     it('displays API failures without attempting to print', async () => {
         vi.spyOn(apiClient, 'get').mockRejectedValue(new Error('offline'));
         const wrapper = mount(OverdueNotices);

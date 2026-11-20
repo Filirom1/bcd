@@ -83,8 +83,7 @@ def test_production_build_page_loads_and_is_functional(context, server_url: str)
     assert is_vue, "Vue is not globally available"
     assert is_router, "VueRouter is not globally available"
     assert is_i18n, "VueI18n is not globally available"
-    # Chart.js and JsBarcode are intentionally lazy. Marked is loaded by the
-    # mounted HelpPanel, whose existing E2E coverage verifies its rendering.
+    # Feature libraries are intentionally deferred until their UI is opened.
     assert page.evaluate("() => typeof Chart === 'undefined'")
     assert page.evaluate("() => typeof JsBarcode === 'undefined'")
 
@@ -92,7 +91,7 @@ def test_production_build_page_loads_and_is_functional(context, server_url: str)
     # checkout payload. Existing E2E tests cover the UI behavior; this test
     # additionally checks the network boundary of the production build.
     initial_urls = set(static_requests)
-    assert any("marked" in url for url in initial_urls)
+    assert not any("marked" in url for url in initial_urls)
     assert not any("JsBarcode" in url for url in initial_urls)
     assert not any("ReportsPage" in url for url in initial_urls)
 

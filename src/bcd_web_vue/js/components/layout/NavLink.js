@@ -33,6 +33,14 @@ export default defineComponent({
         showShortcut: {
             type: Boolean,
             default: false
+        },
+        parentNavigable: {
+            type: Boolean,
+            default: false
+        },
+        toggleLabel: {
+            type: String,
+            default: ''
         }
     },
 
@@ -95,7 +103,7 @@ export default defineComponent({
 
             <!-- Parent with Submenu -->
             <a
-                v-else
+                v-else-if="!parentNavigable"
                 href="#"
                 @click="toggleSubmenu"
                 class="nav-link"
@@ -106,6 +114,34 @@ export default defineComponent({
                 <kbd v-if="shortcut && showShortcut" class="nav-shortcut me-1">{{ shortcut }}</kbd>
                 <i class="bi ms-auto" :class="isExpanded ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
             </a>
+
+            <div v-else class="d-flex align-items-center">
+                <router-link
+                    :to="to"
+                    custom
+                    v-slot="{ navigate, href, isActive: linkIsActive }"
+                >
+                    <a
+                        :href="href"
+                        @click="navigate"
+                        class="nav-link flex-grow-1"
+                        :class="{ 'active': linkIsActive || isActive }"
+                    >
+                        <i v-if="icon" :class="['bi', icon]"></i>
+                        <span>{{ label }}</span>
+                        <kbd v-if="shortcut && showShortcut" class="nav-shortcut ms-auto">{{ shortcut }}</kbd>
+                    </a>
+                </router-link>
+                <button
+                    type="button"
+                    class="btn btn-link nav-link nav-submenu-toggle"
+                    :aria-label="toggleLabel"
+                    :aria-expanded="isExpanded"
+                    @click="toggleSubmenu"
+                >
+                    <i class="bi" :class="isExpanded ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
+                </button>
+            </div>
 
             <!-- Submenu Items -->
             <div v-if="submenu.length > 0 && isExpanded" class="submenu">

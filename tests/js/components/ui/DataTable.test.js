@@ -62,6 +62,16 @@ describe('DataTable', () => {
         expect(card.find('table').exists()).toBe(true);
     });
 
+    it.each([{ bare: true }, { card: true }, {}])('renders column help on headers in every table mode %#', mode => {
+        const wrapper = mountTable({
+            ...mode,
+            columns: [{ key: 'name', label: 'Name', tooltip: 'What this column means' }],
+            rows: [{ id: 1, name: 'Book' }],
+        });
+
+        expect(wrapper.get('th').attributes('title')).toBe('What this column means');
+    });
+
     it('emits sort events for sortable columns and exposes row indices to slots', async () => {
         const wrapper = mountTable({
             rows: [{ id: 1, name: 'First' }, { id: 2, name: 'Second' }],

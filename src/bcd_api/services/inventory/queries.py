@@ -4,13 +4,12 @@ import logging
 from datetime import date, datetime, timezone
 from typing import Optional
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ...models.bibliographic_record import BibliographicRecord
-from ...models.circulation import CirculationTransaction
 from ...models.item import Item
 from ...models.system_settings import SystemSettings
+from ..circulation.history import archive_cutoff_date
 from ._search import build_item_search_query
 from ._serialization import parse_authors
 
@@ -67,14 +66,13 @@ def search_items(
     # Get total count before limit
     total_count = query.count()
 
-    # Apply limit (read from settings) unless no_limit is True
+    # Apply the configured result cap unless the caller explicitly requests all items.
     capped = False
     if not no_limit:
         settings = db.query(SystemSettings).first()
-        result_limit = settings.inventory_search_result_limit if settings else 200
-        if total_count > result_limit:
-            capped = True
-        query = query.limit(result_limit)
+        limit = settings.inventory_search_result_limit if settings else 200
+        capped = total_count > limit
+        query = query.limit(limit)
 
     # Execute query
     results = query.all()
@@ -91,7 +89,8 @@ def search_items(
         medium_type = result[6]  # medium_type from BibliographicRecord
         publication_year = result[7]  # publication_year from BibliographicRecord
         circulation_count = result[8]  # all-time loan count (always present)
-        metadata_index = 10 if period_loan_count_column is not None else 9
+        last_borrowed_at = result[9]
+        metadata_index = 11 if period_loan_count_column is not None else 10
         subtitle, collection, series_number = result[metadata_index : metadata_index + 3]
 
         # Parse authors list
@@ -112,7 +111,7 @@ def search_items(
             "loanable": item.loanable,
             "shelf_location": item.shelf_location,
             "acquisition_date": item.acquisition_date,
-            "last_borrowed_at": item.last_borrowed_at,
+            "last_borrowed_at": last_borrowed_at,
             "last_inventoried_at": item.last_inventoried_at,
             # Record fields (for display in working table)
             "title": title,
@@ -132,13 +131,12 @@ def search_items(
         }
 
         # Add period_loan_count if rotation filter was active
-        if period_loan_count_column is not None and len(result) > 9:
-            item_dict["period_loan_count"] = result[9]  # period_loan_count from subquery
+        if period_loan_count_column is not None and len(result) > 10:
+            item_dict["period_loan_count"] = result[10]
 
         items.append(item_dict)
 
-    # Compute archive cutoff date
-    archive_cutoff = db.query(func.min(CirculationTransaction.checkout_date)).scalar()
+    archive_cutoff = archive_cutoff_date(db)
 
     logger.info(f"Search found {total_count} items, returning {len(items)} (capped={capped})")
 

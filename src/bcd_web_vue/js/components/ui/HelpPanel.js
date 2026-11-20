@@ -47,6 +47,7 @@ export default defineComponent({
         const rawMd = ref(null);
         const loading = ref(false);
         const error = ref(false);
+        const helpRequested = ref(false);
 
         const fetchHelp = async () => {
             loading.value = true;
@@ -85,6 +86,11 @@ export default defineComponent({
                 loading.value = false;
             }
         };
+        const openHelp = () => {
+            if (helpRequested.value) return;
+            helpRequested.value = true;
+            void fetchHelp();
+        };
 
         const renderedMarkdown = ref('');
 
@@ -99,14 +105,17 @@ export default defineComponent({
             renderedMarkdown.value = marked.parse(mdWithAbsolutePaths);
         }, { immediate: true });
 
-        watch([() => props.section, locale], fetchHelp, { immediate: true });
+        watch([() => props.section, locale], () => {
+            if (helpRequested.value) void fetchHelp();
+        });
 
         return {
             t,
             loading,
             error,
             renderedMarkdown,
-            offcanvasId
+            offcanvasId,
+            openHelp
         };
     },
 
@@ -120,6 +129,7 @@ export default defineComponent({
                 :data-bs-target="'#' + offcanvasId"
                 :aria-controls="offcanvasId"
                 :title="t('help.button')"
+                @click="openHelp"
             >
                 <i class="bi bi-question-circle me-1"></i>{{ t('help.button') }}
             </button>

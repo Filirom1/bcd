@@ -22,6 +22,10 @@ export default defineComponent({
             type: Number,
             default: 10
         },
+        pageSizes: {
+            type: Array,
+            default: () => [10, 25, 50, 100, 500]
+        },
         totalItems: {
             type: Number,
             required: true
@@ -110,7 +114,7 @@ export default defineComponent({
 
             <div>
                 <select class="form-select form-select-sm" :value="pageSize" @change="changePageSize">
-                    <option v-for="n in [10, 25, 50, 100, 500]" :key="n" :value="n">{{ n }} {{ t('pagination.per_page') }}</option>
+                    <option v-for="n in pageSizes" :key="n" :value="n">{{ n }} {{ t('pagination.per_page') }}</option>
                 </select>
             </div>
         </div>

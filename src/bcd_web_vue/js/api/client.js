@@ -127,9 +127,11 @@ export class ApiClient {
 
         // Add query parameters
         Object.entries(params).forEach(([key, value]) => {
-            if (value !== null && value !== undefined) {
-                url.searchParams.append(key, value);
-            }
+            if (value === null || value === undefined) return;
+            const values = Array.isArray(value) ? value : [value];
+            values.forEach(entry => {
+                if (entry !== null && entry !== undefined) url.searchParams.append(key, entry);
+            });
         });
 
         return url.toString();

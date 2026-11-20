@@ -4,7 +4,7 @@
  * Auto-triggers window.print() after data loads.
  */
 
-const { defineComponent, ref, onMounted, nextTick } = Vue;
+const { defineComponent, ref, onMounted, onBeforeUnmount, nextTick } = Vue;
 const { useI18n } = VueI18n;
 import { apiClient } from '../../api/client.js';
 import { getLocalizedErrorMessage } from '../../models/error.js';
@@ -18,28 +18,61 @@ export default defineComponent({
         const groupedData = ref({});
         const loading = ref(true);
         const error = ref(null);
+        const cancelled = ref(false);
+        const totalItems = ref(0);
+        const controller = new AbortController();
 
         onMounted(async () => {
             try {
-                const response = await apiClient.get('/reports/overdue', { limit: 500 });
-                const normalized = normalizeCollection(response);
-                const items = normalized.items;
-                // Group by class → then by borrower, so each slip covers one student's books
                 const byClass = {};
-                items.forEach(item => {
-                    const cls = item.class_name || item.borrower_class || t('reports.overdue.noClass');
-                    if (!byClass[cls]) byClass[cls] = {};
-                    const bId = item.borrower_id;
-                    if (!byClass[cls][bId]) {
-                        byClass[cls][bId] = {
-                            name: item.borrower_name,
-                            class: cls,
-                            books: []
-                        };
+                let offset = 0;
+                let expectedTotal = null;
+                while (expectedTotal === null || offset < expectedTotal) {
+                    const response = await apiClient.get(
+                        '/reports/overdue',
+                        { limit: 500, offset },
+                        { signal: controller.signal },
+                    );
+                    const normalized = normalizeCollection(response, {
+                        fallbackItemsKey: 'items',
+                        fallbackTotalKey: 'total_overdue',
+                        defaultPageSize: 500,
+                    });
+                    if (expectedTotal === null) {
+                        expectedTotal = normalized.pagination.total_items;
+                        totalItems.value = expectedTotal;
+                        if (expectedTotal > 500 && !window.confirm(
+                            t('reports.printLargeWarning', { count: expectedTotal })
+                        )) {
+                            cancelled.value = true;
+                            loading.value = false;
+                            window.close();
+                            return;
+                        }
+                    } else if (normalized.pagination.total_items !== expectedTotal) {
+                        throw new Error(t('reports.printSelectionChanged'));
                     }
-                    byClass[cls][bId].books.push(item);
-                });
-                // Convert inner objects to arrays for v-for
+                    if (normalized.items.length === 0 && offset < expectedTotal) {
+                        throw new Error(t('reports.printSelectionChanged'));
+                    }
+                    normalized.items.forEach(item => {
+                        const cls = item.class_name || item.borrower_class || t('reports.overdue.noClass');
+                        if (!byClass[cls]) byClass[cls] = {};
+                        const bId = item.borrower_id;
+                        if (!byClass[cls][bId]) {
+                            byClass[cls][bId] = {
+                                name: item.borrower_name,
+                                class: cls,
+                                books: [],
+                            };
+                        }
+                        byClass[cls][bId].books.push(item);
+                    });
+                    offset += normalized.items.length;
+                    if (offset >= expectedTotal) break;
+                }
+
+                if (controller.signal.aborted) return;
                 const groups = {};
                 Object.keys(byClass).forEach(cls => {
                     groups[cls] = Object.values(byClass[cls]);
@@ -49,14 +82,17 @@ export default defineComponent({
                 await nextTick();
                 window.print();
             } catch (err) {
-                error.value = getLocalizedErrorMessage(err, t, 'errors.generic');
-                loading.value = false;
+                if (err?.name !== 'AbortError') {
+                    error.value = getLocalizedErrorMessage(err, t, 'errors.generic');
+                    loading.value = false;
+                }
             }
         });
 
         const doPrint = () => window.print();
+        onBeforeUnmount(() => controller.abort());
 
-        return { t, d, groupedData, loading, error, doPrint };
+        return { t, d, groupedData, loading, error, cancelled, totalItems, doPrint };
     },
 
     template: `
@@ -70,9 +106,14 @@ export default defineComponent({
                 {{ error }}
             </div>
 
+            <div v-else-if="cancelled" class="alert alert-info m-3">
+                {{ t('reports.printCancelled') }}
+            </div>
+
             <div v-else>
                 <div class="notice-toolbar no-print">
                     <h2>{{ t('reports.overdue.noticesPageTitle') }}</h2>
+                    <span class="small text-muted">{{ t('reports.summary.results', { count: totalItems }) }}</span>
                     <button @click="doPrint" class="btn btn-primary">
                         <i class="bi bi-printer me-2"></i>
                         {{ t('reports.print') }}

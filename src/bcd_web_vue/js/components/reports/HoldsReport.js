@@ -27,9 +27,10 @@ export default defineComponent({
     setup() {
         const { t, d } = useI18n();
         const {
-            data, loading, classFilter, paginatedData, currentPage, pageSize, totalItems, totalPages,
-            loadReport, printReport, goToPage, setPageSize
-        } = useReport('holds');
+            data, loading, error, classFilter, paginatedData, currentPage, pageSize, totalItems, totalPages,
+            printAllLoading, printAllError, loadReport, retryReport, printAllReport,
+            cancelPrintAll, goToPage, setPageSize
+        } = useReport('holds', { syncUrl: true });
         const { openBorrower } = useGlobalModal();
 
         // Define table columns
@@ -65,8 +66,24 @@ export default defineComponent({
             };
             return labelMap[status] || status;
         };
+        const printAll = () => printAllReport({
+            title: t('reports.holds.title'),
+            headers: columns.value.map(column => column.label),
+            metadata: [
+                [t('reports.class'), classFilter.value || t('reports.allClasses')],
+            ],
+            warningText: t('reports.printLargeWarning', { count: totalItems.value }),
+            rowValues: item => [
+                item.borrower_name,
+                item.class_name || t('reports.overdue.noClass'),
+                item.title,
+                getStatusLabel(item.status),
+                item.queue_position,
+                item.expiration_date || '',
+            ],
+        });
 
-        loadReport();
+        loadReport(false);
 
         return {
             t,
@@ -74,6 +91,7 @@ export default defineComponent({
             columns,
             data,
             loading,
+            error,
             classFilter,
             paginatedData,
             currentPage,
@@ -83,7 +101,11 @@ export default defineComponent({
             goToPage,
             setPageSize,
             loadReport,
-            printReport,
+            retryReport,
+            printAll,
+            printAllLoading,
+            printAllError,
+            cancelPrintAll,
             getStatusBadgeClass,
             getStatusLabel,
             openBorrower
@@ -94,22 +116,33 @@ export default defineComponent({
         <div>
             <report-header
                 :title="t('reports.holds.title')"
-                @print="printReport"
+                :question="t('reports.home.questions.holds')"
+                :print-all-count="loading || error ? null : totalItems"
+                :print-all-loading="printAllLoading"
+                @print-all="printAll"
+                @cancel-print-all="cancelPrintAll"
             />
+            <div v-if="printAllError" class="alert alert-danger" role="alert">{{ t('reports.printError') }}
+                <button class="btn btn-link btn-sm p-0 ms-1" type="button" @click="printAll">{{ t('common.retry') }}</button>
+            </div>
 
             <report-filters
                 show-class
                 v-model:class-filter="classFilter"
-                @filter-change="loadReport"
+                @filter-change="() => loadReport(true)"
             />
 
+            <div v-if="error" class="alert alert-danger" role="alert">
+                {{ t('reports.loadError') }}
+                <button class="btn btn-link btn-sm p-0 ms-1" type="button" :disabled="loading" @click="retryReport">{{ t('common.retry') }}</button>
+            </div>
             <div v-if="loading" class="text-center py-5">
                 <div class="spinner-border text-primary" role="status">
                     <span class="visually-hidden">{{ t('common.loading') }}</span>
                 </div>
             </div>
 
-            <div v-else-if="totalItems === 0" class="alert alert-info">
+            <div v-else-if="!error && totalItems === 0" class="alert alert-info">
                 <i class="bi bi-info-circle me-2"></i>
                 {{ t('reports.holds.noItems') }}
             </div>

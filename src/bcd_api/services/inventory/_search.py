@@ -8,8 +8,8 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from ...models.bibliographic_record import BibliographicRecord
-from ...models.circulation import CirculationTransaction
 from ...models.item import Item
+from ..circulation.history import loan_counts_by_item
 
 logger = logging.getLogger(__name__)
 
@@ -68,37 +68,28 @@ def build_item_search_query(
         BibliographicRecord.publication_year,
     ).join(BibliographicRecord)
 
-    # Always add subquery for all-time circulation count per item
-    circ_subquery = (
-        db.query(CirculationTransaction.item_id, func.count().label("circ_count"))
-        .group_by(CirculationTransaction.item_id)
-        .subquery()
-    )
+    # Keep inventory circulation facts sourced from current and archived checkouts.
+    circ_subquery = loan_counts_by_item(db)
     query = query.outerjoin(circ_subquery, circ_subquery.c.item_id == Item.id)
     query = query.add_columns(
-        func.coalesce(circ_subquery.c.circ_count, 0).label("circulation_count")
+        func.coalesce(circ_subquery.c.loan_count, 0).label("circulation_count"),
+        circ_subquery.c.last_checkout,
     )
 
     # If rotation filter is active, add LEFT JOIN subquery for loan counts
     period_loan_count_column = None
-    if max_borrows is not None and since_date is not None:
-        # Subquery: count loans in period per item
-        loan_subquery = (
-            db.query(CirculationTransaction.item_id, func.count().label("period_count"))
-            .filter(CirculationTransaction.checkout_date >= since_date)
-            .group_by(CirculationTransaction.item_id)
-            .subquery()
+    if since_date is not None and max_borrows is not None:
+        loan_subquery = loan_counts_by_item(db, start_date=since_date).alias(
+            "report_period_loan_counts"
         )
 
         # Add LEFT JOIN to main query
         query = query.outerjoin(loan_subquery, loan_subquery.c.item_id == Item.id)
-        period_loan_count_column = func.coalesce(loan_subquery.c.period_count, 0).label(
+        period_loan_count_column = func.coalesce(loan_subquery.c.loan_count, 0).label(
             "period_loan_count"
         )
         query = query.add_columns(period_loan_count_column)
-
-        # Apply rotation filter
-        query = query.filter(func.coalesce(loan_subquery.c.period_count, 0) <= max_borrows)
+        query = query.filter(func.coalesce(loan_subquery.c.loan_count, 0) <= max_borrows)
 
     # Apply text search filter (q)
     if q:
@@ -172,13 +163,15 @@ def build_item_search_query(
     if publication_year_max is not None:
         query = query.filter(BibliographicRecord.publication_year <= publication_year_max)
 
-    # Filter items never borrowed (last_borrowed_at IS NULL)
+    # The cached item timestamp may be missing for imported and archived loans.
     if never_borrowed:
-        query = query.filter(Item.last_borrowed_at.is_(None))
+        query = query.filter(circ_subquery.c.item_id.is_(None))
 
     query = query.add_columns(
         BibliographicRecord.subtitle,
         BibliographicRecord.collection,
         BibliographicRecord.series_number,
     )
+    query = query.order_by(Item.id.asc())
+
     return query, period_loan_count_column

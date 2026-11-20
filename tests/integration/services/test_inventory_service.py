@@ -5,13 +5,16 @@ All tests use AAA pattern: Arrange-Act-Assert.
 """
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from src.bcd_api.core.exceptions import ItemNotFoundException
 from src.bcd_api.models.bibliographic_record import BibliographicRecord
+from src.bcd_api.models.borrower import Borrower
+from src.bcd_api.models.circulation import CirculationTransaction
 from src.bcd_api.models.item import Item
 from src.bcd_api.models.system_settings import SystemSettings
 from src.bcd_api.services import inventory_service
@@ -302,6 +305,106 @@ def test_search_with_rotation_filter(db_session: Session):
             assert item["period_loan_count"] == 0
         elif item["item_id"] == "0002":
             assert item["period_loan_count"] == 1
+
+
+def test_search_uses_current_and_archived_loans_instead_of_cached_timestamp(db_session: Session):
+    record = BibliographicRecord(
+        title="History source",
+        authors="[]",
+        medium_type="Livre",
+        target_audience="child",
+    )
+    borrower = Borrower(
+        borrower_id="history-search",
+        first_name="Test",
+        last_name="Reader",
+        full_name="Test Reader",
+        role="student",
+        active=True,
+    )
+    db_session.add_all([record, borrower])
+    db_session.flush()
+    current_copy = Item(
+        item_id="CURRENT-LOAN",
+        bibliographic_record_id=record.id,
+        status="available",
+        condition="good",
+        loanable=True,
+        last_borrowed_at=None,
+    )
+    archived_copy = Item(
+        item_id="ARCHIVED-LOAN",
+        bibliographic_record_id=record.id,
+        status="available",
+        condition="good",
+        loanable=True,
+        last_borrowed_at=None,
+    )
+    never_copy = Item(
+        item_id="NEVER-LOAN",
+        bibliographic_record_id=record.id,
+        status="available",
+        condition="good",
+        loanable=True,
+        last_borrowed_at=None,
+    )
+    db_session.add_all([current_copy, archived_copy, never_copy])
+    db_session.flush()
+
+    start = date.today() - timedelta(days=20)
+    checkout = datetime.combine(start + timedelta(days=2), datetime.min.time())
+    archived_checkout = checkout + timedelta(days=10)
+    db_session.add(
+        CirculationTransaction(
+            borrower_id=borrower.id,
+            item_id=current_copy.id,
+            bibliographic_record_id=record.id,
+            checkout_date=checkout,
+            due_date=checkout + timedelta(days=14),
+        )
+    )
+    db_session.execute(
+        text(
+            "CREATE TABLE circulation_transaction_archive "
+            "(id INTEGER, item_id INTEGER, checkout_date DATETIME, return_date DATETIME)"
+        )
+    )
+    db_session.execute(
+        text(
+            "INSERT INTO circulation_transaction_archive "
+            "(id, item_id, checkout_date, return_date) "
+            "VALUES (9001, :item_id, :checkout_date, :return_date)"
+        ),
+        {
+            "item_id": archived_copy.id,
+            "checkout_date": archived_checkout,
+            "return_date": archived_checkout + timedelta(days=7),
+        },
+    )
+    db_session.execute(
+        text(
+            "INSERT INTO circulation_transaction_archive "
+            "(id, item_id, checkout_date, return_date) "
+            "VALUES (9002, NULL, :checkout_date, :return_date)"
+        ),
+        {
+            "checkout_date": archived_checkout + timedelta(days=1),
+            "return_date": archived_checkout + timedelta(days=8),
+        },
+    )
+    db_session.commit()
+
+    never_borrowed = inventory_service.search_items(db_session, never_borrowed=True)
+    zero_in_period = inventory_service.search_items(db_session, max_borrows=0, since_date=start)
+    all_items = inventory_service.search_items(db_session)
+    assert [item["item_id"] for item in never_borrowed["items"]] == ["NEVER-LOAN"]
+    assert [item["item_id"] for item in zero_in_period["items"]] == ["NEVER-LOAN"]
+    items_by_id = {item["item_id"]: item for item in all_items["items"]}
+    assert items_by_id["CURRENT-LOAN"]["circulation_count"] == 1
+    assert items_by_id["CURRENT-LOAN"]["last_borrowed_at"] == checkout
+    assert items_by_id["ARCHIVED-LOAN"]["circulation_count"] == 1
+    assert items_by_id["ARCHIVED-LOAN"]["last_borrowed_at"] == archived_checkout
+    assert all_items["archive_cutoff_date"] == archived_checkout
 
 
 def test_search_results_capped_at_200(db_session: Session):

@@ -43,6 +43,10 @@ describe('application router', () => {
             '/settings/:section?'
         ]));
 
+        expect(router.resolve('/reports/overdue/notices').name).toBe('overdue-notices');
+        expect(router.resolve('/reports/analyse/evolution').matched).toHaveLength(0);
+        expect(router.resolve('/reports/unknown').params.type).toBe('unknown');
+
         await router.push('/');
         expect(router.currentRoute.value.path).toBe('/checkout');
     });

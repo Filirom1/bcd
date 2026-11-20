@@ -3,7 +3,6 @@ import { mount } from '@vue/test-utils';
 
 import BreakdownPanel from '../../../../src/bcd_web_vue/js/components/reports/BreakdownPanel.js';
 import PubYearPanel from '../../../../src/bcd_web_vue/js/components/reports/PubYearPanel.js';
-import TauxRotationPanel from '../../../../src/bcd_web_vue/js/components/reports/TauxRotationPanel.js';
 
 const currentYear = new Date().getFullYear();
 
@@ -16,13 +15,14 @@ describe('BreakdownPanel', () => {
                 rows: [{ value: 'Book', count: 4 }, { value: 'Magazine', count: 2 }],
                 activeValue: 'Book',
                 labelFn: value => `label:${value}`,
-                colorFn: (row, index) => `${row.value}:${index}`
+                colors: ['red', 'green'],
+                labelFn: value => `label:${value}`
             }
         });
 
         expect(wrapper.vm.max).toBe(4);
         expect(wrapper.vm.label('Book')).toBe('label:Book');
-        expect(wrapper.vm.color({ value: 'Magazine', count: 2 }, 1)).toBe('Magazine:1');
+        expect(wrapper.vm.color(1)).toBe('green');
         const firstRow = wrapper.findAll('.rounded').at(0);
         expect(firstRow.findAll('div').at(1).attributes('style')).toContain('width: 100%');
         expect(wrapper.text()).toContain('label:Book');
@@ -43,13 +43,12 @@ describe('PubYearPanel', () => {
     it('builds a continuous histogram, colors age bands and applies a range', async () => {
         const wrapper = mount(PubYearPanel, {
             props: {
-                items: [
-                    { publication_year: currentYear - 12 },
-                    { publication_year: currentYear - 12 },
-                    { publication_year: currentYear - 7 },
-                    { publication_year: currentYear - 2 },
-                    { publication_year: null }
-                ]
+                histogramData: [
+                    { bin: currentYear - 12, count: 2 },
+                    { bin: currentYear - 7, count: 1 },
+                    { bin: currentYear - 2, count: 1 },
+                ],
+                missingCount: 1
             }
         });
 
@@ -74,8 +73,42 @@ describe('PubYearPanel', () => {
         expect(wrapper.vm.isInRange(currentYear - 7)).toBe(true);
     });
 
+    it('bounds sparse historic publication years to bars that fit the panel', () => {
+        const wrapper = mount(PubYearPanel, {
+            props: {
+                histogramData: [{ bin: 1579, count: 2 }, { bin: 2026, count: 3 }],
+            },
+        });
+
+        expect(wrapper.vm.histogram.length).toBeLessThanOrEqual(60);
+        expect(wrapper.vm.dataRange).toEqual({ min: 1579, max: 2026 });
+        expect(wrapper.vm.histogram.reduce((total, bin) => total + bin.count, 0)).toBe(5);
+        expect(wrapper.findAll('.pub-year-histogram-bar')).toHaveLength(wrapper.vm.histogram.length);
+        expect(wrapper.find('.pub-year-histogram').attributes('class')).toContain('pub-year-histogram');
+    });
+
+    it('keeps the slider handles in place when applied filters narrow the histogram', async () => {
+        const wrapper = mount(PubYearPanel, {
+            props: {
+                histogramData: [{ bin: 1990, count: 2 }, { bin: 2020, count: 3 }],
+            },
+        });
+        const [minInput, maxInput] = wrapper.findAll('.dual-range-input');
+
+        await wrapper.setProps({ modelMin: 2000, modelMax: 2010 });
+        await wrapper.setProps({
+            histogramData: [{ bin: 2000, count: 2 }, { bin: 2010, count: 3 }],
+        });
+
+        expect(minInput.element.min).toBe('1990');
+        expect(maxInput.element.max).toBe('2020');
+        expect(minInput.element.value).toBe('2000');
+        expect(maxInput.element.value).toBe('2010');
+        wrapper.unmount();
+    });
+
     it('returns an empty histogram and clamps crossed handles', () => {
-        const wrapper = mount(PubYearPanel, { props: { items: [] } });
+        const wrapper = mount(PubYearPanel, { props: { histogramData: [] } });
         expect(wrapper.vm.histogram).toEqual([]);
         expect(wrapper.vm.dataRange).toEqual({ min: currentYear - 10, max: currentYear });
 
@@ -87,64 +120,5 @@ describe('PubYearPanel', () => {
         wrapper.vm.sliderMax = 2020;
         wrapper.vm.clampMax();
         expect(wrapper.vm.sliderMax).toBe(2021);
-    });
-});
-
-describe('TauxRotationPanel', () => {
-    it('bins decimal rotations, uses threshold colors and emits selected bounds', () => {
-        const wrapper = mount(TauxRotationPanel, {
-            props: {
-                items: [
-                    { taux_rotation: 1.8 },
-                    { taux_rotation: 4 },
-                    { taux_rotation: 8.9 },
-                    { taux_rotation: null }
-                ],
-                title: 'Rotation'
-            }
-        });
-
-        expect(wrapper.vm.panelTitle).toBe('Rotation');
-        expect(wrapper.vm.histogram[0]).toEqual({ bin: 0, count: 1 });
-        expect(wrapper.vm.histogram[1]).toEqual({ bin: 1, count: 1 });
-        expect(wrapper.vm.histogram[4]).toEqual({ bin: 4, count: 1 });
-        expect(wrapper.vm.histogram[8]).toEqual({ bin: 8, count: 1 });
-        expect(wrapper.vm.dataRange).toEqual({ min: 0, max: 8 });
-        expect(wrapper.vm.barColor(3)).toBe('var(--bcd-primary)');
-        expect(wrapper.vm.barColor(4)).toBe('var(--bcd-warning)');
-        expect(wrapper.vm.barColor(8)).toBe('var(--bcd-danger)');
-
-        wrapper.vm.sliderMin = 2;
-        wrapper.vm.sliderMax = 6;
-        wrapper.vm.applyRange();
-        expect(wrapper.emitted('update:modelMin')).toEqual([[2]]);
-        expect(wrapper.emitted('update:modelMax')).toEqual([[6]]);
-        expect(wrapper.vm.isInRange(1)).toBe(true);
-    });
-
-    it('supports a rotation minimum or maximum without inventing the other bound', () => {
-        const wrapper = mount(TauxRotationPanel, {
-            props: { items: [{ taux_rotation: 1 }, { taux_rotation: 4 }, { taux_rotation: 8 }] }
-        });
-        wrapper.vm.sliderMin = 2;
-        wrapper.vm.sliderMax = wrapper.vm.dataRange.max;
-        wrapper.vm.applyRange();
-        expect(wrapper.emitted('update:modelMin').at(-1)).toEqual([2]);
-        expect(wrapper.emitted('update:modelMax').at(-1)).toEqual([null]);
-
-        wrapper.vm.sliderMin = wrapper.vm.dataRange.min;
-        wrapper.vm.sliderMax = 6;
-        wrapper.vm.applyRange();
-        expect(wrapper.emitted('update:modelMin').at(-1)).toEqual([null]);
-        expect(wrapper.emitted('update:modelMax').at(-1)).toEqual([6]);
-    });
-
-    it('uses the default range for empty data and clears a default selection', () => {
-        const wrapper = mount(TauxRotationPanel, { props: { items: [] } });
-        expect(wrapper.vm.histogram).toEqual([]);
-        expect(wrapper.vm.dataRange).toEqual({ min: 0, max: 8 });
-        wrapper.vm.applyRange();
-        expect(wrapper.emitted('update:modelMin')).toEqual([[null]]);
-        expect(wrapper.emitted('update:modelMax')).toEqual([[null]]);
     });
 });

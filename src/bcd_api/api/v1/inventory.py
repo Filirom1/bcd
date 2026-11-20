@@ -137,7 +137,7 @@ def search_items_endpoint(
     max_borrows: Optional[int] = Query(None, description="Max loans in period (rotation filter)"),
     since_date: Optional[date] = Query(None, description="Start date for rotation filter"),
     never_borrowed: Optional[bool] = Query(
-        None, description="Only items with last_borrowed_at IS NULL"
+        None, description="Only items with no current or archived checkout"
     ),
     no_limit: bool = Query(False, description="Skip result limit, return all matching items"),
     loanable: Optional[bool] = Query(None, description="Whether the item can be loaned"),

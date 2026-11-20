@@ -152,11 +152,40 @@ describe('Navigation components', () => {
         expect(simple.find('kbd').text()).toBe('C');
     });
 
+    it('keeps the reports parent navigable with an independent submenu toggle', async () => {
+        const wrapper = mount(NavLink, {
+            props: {
+                to: '/reports',
+                label: 'Reports',
+                submenu: [{ to: '/reports/usage', label: 'Usage' }],
+                parentNavigable: true,
+                toggleLabel: 'Show or hide submenu'
+            },
+            global: { stubs: { RouterLink: routerLink } }
+        });
+        const parentLink = wrapper.find('a.nav-link');
+        expect(parentLink.attributes('href')).toBe('/reports');
+        expect(parentLink.text()).toContain('Reports');
+        const toggle = wrapper.get('button[aria-label="Show or hide submenu"]');
+        expect(toggle.attributes('aria-expanded')).toBe('true');
+        await toggle.trigger('click');
+        expect(wrapper.vm.isExpanded).toBe(false);
+        expect(parentLink.exists()).toBe(true);
+    });
+
     it('builds the complete navigation and sidebar health footer', async () => {
         const navItems = mount(NavigationMenu, { global: { stubs: { NavLink: true } } }).vm.navItems;
         expect(navItems).toHaveLength(11);
         expect(navItems.find(item => item.to === '/activity')).toBeTruthy();
         expect(navItems.find(item => item.to === '/cataloging')).toBeTruthy();
+        const reports = navItems.find(item => item.to === '/reports');
+        expect(reports.parentNavigable).toBe(true);
+        expect(reports.submenu.map(item => item.to)).toEqual([
+            '/reports/overdue',
+            '/reports/active-loans',
+            '/reports/holds',
+            '/reports/usage',
+        ]);
         expect(navItems.find(item => item.to === '/settings').submenu).toHaveLength(7);
         vi.spyOn(apiClient, 'get').mockResolvedValue({ version: '2.0.0' });
         useAppState().saveSettings({ library_code: 'BCD' });

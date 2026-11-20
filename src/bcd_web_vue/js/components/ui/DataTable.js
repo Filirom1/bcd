@@ -126,56 +126,22 @@ export default defineComponent({
             </div>
 
             <!-- Empty State -->
-            <div v-else-if="!hasRows" class="alert alert-info">
+            <div v-else-if="!hasRows && !$slots.footer" class="alert alert-info">
                 <i class="bi bi-info-circle me-2"></i>
                 {{ emptyMessage || t('common.no_data') }}
             </div>
 
-            <!-- Bare Table (no card wrapper) -->
-            <div v-else-if="bare" :class="['data-table-frame', { 'data-table-frame--bordered': framed }]">
-                <table :class="['table table-hover table-striped mb-0', tableClass]">
-                <thead>
-                    <tr>
-                        <th
-                            v-for="column in columns"
-                            :key="column.key"
-                            :class="[column.headerClass, { 'data-table-sortable': column.sortable }]"
-                            :style="column.width ? { width: column.width } : {}"
-                            :aria-sort="column.sortable && sortColumn === column.key ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null"
-                            @click="handleSort(column)"
-                        >
-                            <slot :name="'header-' + column.key">{{ column.label }}</slot>
-                            <i
-                                v-if="column.sortable && sortColumn === column.key"
-                                class="bi ms-1"
-                                :class="sortDirection === 'asc' ? 'bi-arrow-up' : 'bi-arrow-down'"
-                                aria-hidden="true"
-                            ></i>
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="(row, index) in rows"
-                        :key="getRowKey(row, index)"
-                        @click="handleRowClick(row)"
-                        :class="getRowClass(row, index)"
-                        :style="clickable ? { cursor: 'pointer' } : {}"
-                    >
-                        <slot name="row" :row="row" :columns="columns" :index="index">
-                            <td v-for="column in columns" :key="column.key">
-                                {{ row[column.key] }}
-                            </td>
-                        </slot>
-                    </tr>
-                </tbody>
-                </table>
-            </div>
-
-            <!-- Table with Card Wrapper -->
-            <div v-else-if="card" :class="['card', { 'data-table-frame--bordered': framed }]">
-                <div class="card-body p-0">
-                    <div class="table-responsive">
+            <!-- Shared table structure; card/bare modes only change their wrappers. -->
+            <div
+                v-else
+                :class="card
+                    ? ['card', { 'data-table-frame--bordered': framed }]
+                    : bare
+                        ? ['data-table-frame', { 'data-table-frame--bordered': framed }]
+                        : ['table-responsive', 'data-table-frame', { 'data-table-frame--bordered': framed }]"
+            >
+                <div :class="card ? 'card-body p-0' : null">
+                    <div :class="card || !bare ? 'table-responsive' : null">
                         <table :class="['table table-hover table-striped mb-0', tableClass]">
                             <thead>
                                 <tr>
@@ -184,6 +150,7 @@ export default defineComponent({
                                         :key="column.key"
                                         :class="[column.headerClass, { 'data-table-sortable': column.sortable }]"
                                         :style="column.width ? { width: column.width } : {}"
+                                        :title="column.tooltip || null"
                                         :aria-sort="column.sortable && sortColumn === column.key ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null"
                                         @click="handleSort(column)"
                                     >
@@ -198,6 +165,9 @@ export default defineComponent({
                                 </tr>
                             </thead>
                             <tbody>
+                                <tr v-if="!hasRows && $slots.footer">
+                                    <td :colspan="columns.length" class="text-center text-muted py-4">{{ emptyMessage || t('common.no_data') }}</td>
+                                </tr>
                                 <tr
                                     v-for="(row, index) in rows"
                                     :key="getRowKey(row, index)"
@@ -212,50 +182,10 @@ export default defineComponent({
                                     </slot>
                                 </tr>
                             </tbody>
+                            <slot name="footer" :columns="columns" :rows="rows"></slot>
                         </table>
                     </div>
                 </div>
-            </div>
-
-            <!-- Table without Card -->
-            <div v-else :class="['table-responsive', 'data-table-frame', { 'data-table-frame--bordered': framed }]">
-                <table :class="['table table-hover table-striped mb-0', tableClass]">
-                    <thead>
-                        <tr>
-                            <th
-                                v-for="column in columns"
-                                :key="column.key"
-                                :class="[column.headerClass, { 'data-table-sortable': column.sortable }]"
-                                :style="column.width ? { width: column.width } : {}"
-                                :aria-sort="column.sortable && sortColumn === column.key ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null"
-                                @click="handleSort(column)"
-                            >
-                                <slot :name="'header-' + column.key">{{ column.label }}</slot>
-                                <i
-                                    v-if="column.sortable && sortColumn === column.key"
-                                    class="bi ms-1"
-                                    :class="sortDirection === 'asc' ? 'bi-arrow-up' : 'bi-arrow-down'"
-                                    aria-hidden="true"
-                                ></i>
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr
-                            v-for="(row, index) in rows"
-                            :key="getRowKey(row, index)"
-                            @click="handleRowClick(row)"
-                            :class="getRowClass(row, index)"
-                            :style="clickable ? { cursor: 'pointer' } : {}"
-                        >
-                            <slot name="row" :row="row" :columns="columns" :index="index">
-                                <td v-for="column in columns" :key="column.key">
-                                    {{ row[column.key] }}
-                                </td>
-                            </slot>
-                        </tr>
-                    </tbody>
-                </table>
             </div>
         </div>
     `

@@ -45,6 +45,18 @@ def _get_database_url() -> str:
     return "sqlite:///./data/bcd.db"
 
 
+def _get_analytics_database_url() -> str:
+    """Get the default URL for the separately stored analytics database."""
+    import os
+
+    env_url = os.environ.get("ANALYTICS_DATABASE_URL")
+    if env_url:
+        return env_url
+    if is_portable():
+        return f"sqlite:///{get_data_dir() / 'bcd_analytics.db'}"
+    return "sqlite:///./data/bcd_analytics.db"
+
+
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
@@ -68,6 +80,7 @@ class Settings(BaseSettings):
 
     # Database
     database_url: str = _get_database_url()
+    analytics_database_url: str = _get_analytics_database_url()
 
     # API Server
     api_host: str = "127.0.0.1"

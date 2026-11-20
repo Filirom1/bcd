@@ -16,6 +16,7 @@ from src.bcd_api.core.middleware import register_middlewares
 from src.bcd_api.core.spa import serve_spa
 from src.bcd_api.core.startup import run_startup_tasks
 from src.bcd_api.core.web_assets import get_web_assets
+from src.bcd_api.services.report.usage_snapshot import close_usage_analytics_engines
 
 # Initialize logging — returns the dict passed to uvicorn so its loggers
 # (uvicorn.access, uvicorn.error) also write to bcd_api.log.
@@ -71,7 +72,10 @@ async def lifespan(app: FastAPI):
     yield
 
     # Shutdown
-    await mdns.stop_mdns()
+    try:
+        await mdns.stop_mdns()
+    finally:
+        close_usage_analytics_engines()
 
 
 # Create FastAPI app

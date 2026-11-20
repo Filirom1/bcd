@@ -7,7 +7,12 @@
     box-sizing: border-box;
 }
 
+html {
+    overflow-x: clip;
+}
+
 body {
+    overflow-x: hidden;
     font-family: var(--font-body);
     font-size: var(--bcd-font-size-base);
     line-height: var(--bcd-line-height-base);
@@ -65,6 +70,40 @@ h6 { font-size: var(--bcd-font-size-base); }
     color: var(--bcd-primary);
     font-size: var(--bcd-font-size-page-title);
     font-weight: 600;
+}
+
+/* Keep the unified report heading and its main actions on one line on desktop. */
+.usage-report .page-header {
+    align-items: center;
+    flex-direction: row;
+}
+
+.usage-report .page-header-content {
+    flex: 1 1 auto;
+}
+
+.usage-report .page-header-actions {
+    width: auto;
+    flex: 0 1 auto;
+}
+
+.usage-report .page-header-actions > div {
+    justify-content: flex-end !important;
+}
+
+@media (max-width: 1100px) {
+    .usage-report .page-header {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .usage-report .page-header-actions {
+        width: 100%;
+    }
+
+    .usage-report .page-header-actions > div {
+        justify-content: flex-start !important;
+    }
 }
 
 .activity-timeline-page {
@@ -352,6 +391,7 @@ h6 { font-size: var(--bcd-font-size-base); }
     display: flex;
     height: 100vh;
     width: 100vw;
+    overflow-x: clip;
 }
 
 /* ============================================================
@@ -455,6 +495,14 @@ h6 { font-size: var(--bcd-font-size-base); }
 .submenu-link {
     padding-left: 2.5rem !important;
     font-size: var(--bcd-font-size-sm);
+}
+
+.nav-submenu-toggle {
+    flex: 0 0 auto;
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+    border: 0;
+    text-decoration: none;
 }
 
 .submenu .nav-link.active {
@@ -910,6 +958,14 @@ h6 { font-size: var(--bcd-font-size-base); }
    TABLES
    ============================================================ */
 
+/* Transparent click targets keep report dropdowns open while allowing dismissal outside. */
+.usage-facet-panel-backdrop,
+.usage-column-dropdown-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+}
+
 /* Shared table perimeter; DataTable controls whether a parent already frames it. */
 .data-table-frame {
     overflow-x: auto;
@@ -1101,11 +1157,14 @@ h6 { font-size: var(--bcd-font-size-base); }
 @media (max-width: 992px) {
     .app-container {
         flex-direction: column;
+        height: auto;
+        min-height: 100vh;
     }
 
     #sidebar,
     .sidebar {
         width: 100%;
+        max-height: 42vh;
         border-right: none;
         border-bottom: 1px solid var(--bcd-border);
     }
@@ -1113,8 +1172,11 @@ h6 { font-size: var(--bcd-font-size-base); }
     #main-content,
     .main-content {
         --main-content-inset: 1rem;
+        flex: 1 0 auto;
+        min-height: 58vh;
         width: 100%;
         padding: var(--main-content-inset);
+        overflow: visible;
     }
 }
 
@@ -1470,17 +1532,6 @@ html {
         page-break-inside: avoid;
         box-shadow: none;
         border: 1px solid #000;
-    }
-
-    /* One class per page for overdue report */
-    .print-page-break {
-        page-break-after: always;
-        page-break-inside: avoid;
-    }
-
-    /* Don't add page break after last class */
-    .print-page-break:last-child {
-        page-break-after: auto;
     }
 
     .card-header {
@@ -2455,7 +2506,145 @@ html {
     border-color: var(--bcd-primary) !important;
 }
 
+/* The Usage filters use grid gaps instead of Bootstrap row gutters so their
+   controls stay inside the card-body padding on every edge. */
+.usage-primary-filters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: end;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.usage-primary-filters > div,
+.usage-date-filters > div {
+    min-width: 0;
+}
+
+.usage-date-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.usage-date-filters__heading {
+    grid-column: 1 / -1;
+}
+
+.usage-selection-reference {
+    max-width: 22rem;
+}
+
+@media (max-width: 1199.98px) {
+    .usage-primary-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 575.98px) {
+    .usage-primary-filters,
+    .usage-date-filters {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .usage-date-filters__heading {
+        grid-column: auto;
+    }
+}
+
+/* Keep the usage report's group column compact so the metrics remain visible.
+   Long group names may wrap instead of consuming the table width. */
+.usage-report-table {
+    table-layout: fixed;
+}
+
+.usage-report-table .usage-sorted-column {
+    background-color: color-mix(in srgb, var(--bcd-selection) 58%, var(--bcd-surface)) !important;
+}
+
+.usage-report-table thead .usage-sorted-column {
+    color: var(--bcd-primary);
+    background-color: var(--bcd-primary-subtle) !important;
+    box-shadow: inset 0 -2px 0 var(--bcd-primary);
+}
+
+.usage-report-table th:first-child,
+.usage-report-table td:first-child {
+    width: 20%;
+    max-width: 20%;
+    overflow-wrap: anywhere;
+}
+
+.usage-report-table .record-title-link {
+    max-width: 100%;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+}
+
+.usage-comparison-cell {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: end;
+    column-gap: .45rem;
+    row-gap: .1rem;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.usage-comparison-cell__period {
+    color: var(--bcd-text-muted);
+    font-size: var(--bcd-font-size-xs);
+    text-align: left;
+}
+
+.usage-comparison-cell__value:last-child {
+    font-weight: 600;
+}
+
 /* Dual range slider for year filters */
+.usage-graphical-facets .row > *,
+.pub-year-panel,
+.pub-year-panel .card-body {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.pub-year-panel .range-slider-container {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.pub-year-panel .dual-range-input {
+    top: 0;
+    left: 0;
+}
+
+.pub-year-histogram {
+    display: flex;
+    align-items: flex-end;
+    gap: 1px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 80px;
+    overflow: hidden;
+}
+
+.pub-year-histogram-bar {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-width: 0;
+    height: 80px;
+}
+
 .range-slider-container {
     position: relative;
     height: 20px;

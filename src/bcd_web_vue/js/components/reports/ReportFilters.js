@@ -27,6 +27,8 @@ export default defineComponent({
     setup(props, { emit }) {
         const { t } = useI18n();
         const classes = ref([]);
+        const classesLoading = ref(false);
+        const classesError = ref(false);
 
         const periodOptions = [
             { value: 'week', label: 'reports.period.week' },
@@ -42,19 +44,22 @@ export default defineComponent({
         });
 
         const loadClasses = async () => {
+            classesLoading.value = true;
+            classesError.value = false;
             try {
                 const response = await apiClient.get('/classes');
-                // API returns array of class objects, extract just the names
                 if (Array.isArray(response)) {
                     classes.value = response.map(cls => cls.name);
-                } else if (response.classes) {
+                } else if (Array.isArray(response?.classes)) {
                     classes.value = response.classes;
                 } else {
-                    classes.value = [];
+                    throw new TypeError('Invalid classes response');
                 }
             } catch (error) {
                 console.error('Error loading classes:', error);
-                classes.value = [];
+                classesError.value = true;
+            } finally {
+                classesLoading.value = false;
             }
         };
 
@@ -81,8 +86,11 @@ export default defineComponent({
         return {
             t,
             classes,
+            classesLoading,
+            classesError,
             periodOptions,
             limitOptions,
+            loadClasses,
             updatePeriod,
             updateLimit,
             updateClass,
@@ -116,6 +124,10 @@ export default defineComponent({
                     <option value="">{{ t('reports.allClasses') }}</option>
                     <option v-for="cls in classes" :key="cls" :value="cls">{{ cls }}</option>
                 </select>
+                <div v-if="classesError" class="small text-danger mt-1" role="alert">
+                    {{ t('reports.classesLoadError') }}
+                    <button class="btn btn-link btn-sm p-0 ms-1" type="button" :disabled="classesLoading" @click="loadClasses">{{ t('common.retry') }}</button>
+                </div>
             </div>
 
             <!-- Medium Type Filter -->

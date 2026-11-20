@@ -52,6 +52,10 @@ export default defineComponent({
         autoSelectFirst: {
             type: Boolean,
             default: true
+        },
+        searchOnFocus: {
+            type: Boolean,
+            default: false
         }
     },
 
@@ -141,6 +145,12 @@ export default defineComponent({
                     loading.value = false;
                 }
             }
+        };
+
+        const handleFocus = () => {
+            if (!props.searchOnFocus || showDropdown.value || loading.value) return;
+            debouncedSearch.cancel();
+            fetchAutocomplete();
         };
 
         // Handle input change
@@ -249,7 +259,7 @@ export default defineComponent({
         };
 
         // Click outside to close dropdown
-        const handleClickOutside = (event) => {
+        const handlePointerDownOutside = (event) => {
             if (inputRef.value && !inputRef.value.contains(event.target) &&
                 (!dropdownRef.value || !dropdownRef.value.contains(event.target))) {
                 closeDropdown();
@@ -271,11 +281,11 @@ export default defineComponent({
 
         // Lifecycle
         onMounted(() => {
-            document.addEventListener('click', handleClickOutside);
+            document.addEventListener('pointerdown', handlePointerDownOutside);
         });
 
         onUnmounted(() => {
-            document.removeEventListener('click', handleClickOutside);
+            document.removeEventListener('pointerdown', handlePointerDownOutside);
             closeDropdown();
         });
 
@@ -292,6 +302,7 @@ export default defineComponent({
             hasResults,
             showNoResults,
             handleInput,
+            handleFocus,
             handleKeydown,
             selectResult,
             handleSubmit,
@@ -310,6 +321,8 @@ export default defineComponent({
                 class="form-control"
                 :value="inputValue"
                 @input="handleInput"
+                @focus="handleFocus"
+                @click="handleFocus"
                 @keydown="handleKeydown"
                 :placeholder="placeholder"
                 :disabled="disabled"

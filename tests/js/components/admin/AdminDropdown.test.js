@@ -1,18 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
+
+import { altHeld } from '../../../../src/bcd_web_vue/js/composables/useKeyboardShortcuts.js';
 
 import { setTestTranslator } from '../../helpers/i18n.js';
 import AdminDropdown from '../../../../src/bcd_web_vue/js/components/admin/AdminDropdown.js';
 
-function mountDropdown(selectedCount, page = 'borrowers', translate = key => key) {
+function mountDropdown(selectedCount, page = 'borrowers', translate = key => key, selectionScope = null) {
     setTestTranslator(translate);
     return mount(AdminDropdown, {
         props: {
             page,
-            selectedCount
+            selectedCount,
+            selectionScope
         }
     });
 }
+
+afterEach(() => { altHeld.value = false; });
 
 describe('AdminDropdown', () => {
     it('disables edit and bulk edit when no records are selected', async () => {
@@ -58,6 +63,71 @@ describe('AdminDropdown', () => {
 
         expect(wrapper.emitted('edit-selected')).toBeUndefined();
         expect(wrapper.emitted('bulk-edit')).toHaveLength(1);
+    });
+
+    it('enables notice enrichment for selected catalog records only', async () => {
+        const emptyWrapper = mountDropdown(0, 'catalog');
+        const disabledEnrichment = emptyWrapper.get('[data-testid="admin-menu-enrich-notices"]');
+        expect(disabledEnrichment.classes()).toContain('disabled');
+        await disabledEnrichment.trigger('click');
+        expect(emptyWrapper.emitted('enrich-notices')).toBeUndefined();
+
+        const selectedWrapper = mountDropdown(1, 'catalog');
+        const enabledEnrichment = selectedWrapper.get('[data-testid="admin-menu-enrich-notices"]');
+        expect(enabledEnrichment.classes()).not.toContain('disabled');
+        await enabledEnrichment.trigger('click');
+        expect(selectedWrapper.emitted('enrich-notices')).toHaveLength(1);
+
+        expect(mountDropdown(1, 'inventory').find('[data-testid="admin-menu-enrich-notices"]').exists()).toBe(false);
+    });
+
+    it('shows the enrichment shortcut hint while Alt is held', () => {
+        altHeld.value = true;
+        const wrapper = mountDropdown(1, 'catalog');
+
+        expect(wrapper.get('[data-testid="admin-dropdown-button"]').text()).toContain('H');
+        expect(wrapper.get('[data-testid="admin-menu-enrich-notices"]').text()).toContain('H');
+    });
+
+    it('emits selection transfer actions from Catalog and Inventory', async () => {
+        const emptyCatalog = mountDropdown(0, 'catalog');
+        await emptyCatalog.get('[data-testid="admin-menu-transfer-to-inventory"]').trigger('click');
+        expect(emptyCatalog.emitted('transfer-to-inventory')).toBeUndefined();
+
+        const emptyInventory = mountDropdown(0, 'inventory');
+        await emptyInventory.get('[data-testid="admin-menu-transfer-to-catalog"]').trigger('click');
+        await emptyInventory.get('[data-testid="admin-menu-transfer-to-reports"]').trigger('click');
+        expect(emptyInventory.emitted('transfer-to-catalog')).toBeUndefined();
+        expect(emptyInventory.emitted('transfer-to-reports')).toBeUndefined();
+
+        const catalog = mountDropdown(1, 'catalog');
+        await catalog.get('[data-testid="admin-menu-transfer-to-inventory"]').trigger('click');
+        expect(catalog.emitted('transfer-to-inventory')).toHaveLength(1);
+
+        const inventory = mountDropdown(1, 'inventory');
+        await inventory.get('[data-testid="admin-menu-transfer-to-catalog"]').trigger('click');
+        await inventory.get('[data-testid="admin-menu-transfer-to-reports"]').trigger('click');
+        expect(inventory.emitted('transfer-to-catalog')).toHaveLength(1);
+        expect(inventory.emitted('transfer-to-reports')).toHaveLength(1);
+    });
+
+    it('shows only scoped transfer actions for Reports selections', async () => {
+        const wrapper = mountDropdown(2, 'reports', key => key, 'item');
+
+        expect(wrapper.find('[data-testid="admin-menu-import"]').exists()).toBe(false);
+        expect(wrapper.find('[data-testid="admin-menu-edit-selected"]').exists()).toBe(false);
+        expect(wrapper.get('[data-testid="admin-dropdown-button"]').text()).toContain('2');
+        expect(wrapper.get('[data-testid="admin-menu-transfer-to-catalog"]').text())
+            .toContain('reports.usage.transferItemsToCatalog');
+        expect(wrapper.get('[data-testid="admin-menu-transfer-to-inventory"]').text())
+            .toContain('reports.usage.transferToInventoryItems');
+
+        await wrapper.get('[data-testid="admin-menu-transfer-to-catalog"]').trigger('click');
+        await wrapper.get('[data-testid="admin-menu-transfer-to-inventory"]').trigger('click');
+        await wrapper.get('[data-testid="admin-menu-clear-selection"]').trigger('click');
+        expect(wrapper.emitted('transfer-to-catalog')).toHaveLength(1);
+        expect(wrapper.emitted('transfer-to-inventory')).toHaveLength(1);
+        expect(wrapper.emitted('clear-selection')).toHaveLength(1);
     });
 
     it('enables and emits merge records for multiple catalog selections', async () => {

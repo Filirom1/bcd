@@ -4,6 +4,7 @@ Report commands
 Commands for generating library reports and statistics.
 """
 
+from datetime import date, timedelta
 from typing import Optional
 
 import click
@@ -12,6 +13,16 @@ from rich.table import Table
 
 from ..client import get_client
 from ..utils.display import console, print_error
+
+
+def _print_usage_error(response) -> None:
+    if response.status_code == 409:
+        print_error(
+            "Usage analytics are not available yet. Refresh them with "
+            "POST /api/v1/reports/usage/refresh, then retry this report."
+        )
+    else:
+        print_error(f"Error retrieving report: {response.text}")
 
 
 @click.group(name="report")
@@ -139,8 +150,8 @@ def overdue_report(class_name: Optional[str], academic_year: Optional[str], api_
 @click.option(
     "--limit",
     default=50,
-    type=int,
-    help="Maximum number of results to display",
+    type=click.IntRange(1, 100),
+    help="Maximum number of title groups to display (1-100)",
 )
 @click.option(
     "--api-url",
@@ -150,31 +161,53 @@ def overdue_report(class_name: Optional[str], academic_year: Optional[str], api_
 )
 def never_borrowed_report(academic_year: Optional[str], limit: int, api_url: str):
     """
-    Generate never-borrowed items report.
+    Generate a never-borrowed titles report from the unified usage API.
 
-    Shows items that have never been checked out.
+    Shows title groups with no recorded historical checkouts.
     """
     try:
         client = get_client(base_url=api_url)
 
-        # Build query params
-        params = {"limit": limit}
+        # The unified usage API groups matching copies by title.
+        params = {
+            "group_by": "title",
+            "report_period": "all",
+            "loan_count_all_max": 0,
+            "sort_by": "label",
+            "direction": "asc",
+            "limit": limit,
+        }
         if academic_year:
-            params["academic_year"] = academic_year
+            try:
+                start_year, end_year = (int(part) for part in academic_year.split("-", 1))
+                if end_year != start_year + 1:
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise click.BadParameter("Use a consecutive school year such as 2025-2026")
+            settings_response = client.get("/api/v1/admin/settings")
+            if settings_response.status_code != 200:
+                print_error(f"Error retrieving system settings: {settings_response.text}")
+                raise click.Abort()
+            start_month = settings_response.json().get("academic_year_start_month")
+            if type(start_month) is not int or not 1 <= start_month <= 12:
+                raise click.ClickException("API returned an invalid academic-year start month")
+            params["acquired_from"] = date(start_year, start_month, 1).isoformat()
+            school_year_end = date(end_year, start_month, 1) - timedelta(days=1)
+            params["acquired_to"] = school_year_end.isoformat()
 
-        response = client.get("/api/v1/reports/never-borrowed", params=params)
+        response = client.get("/api/v1/reports/usage", params=params)
 
         if response.status_code == 200:
             data = response.json()
-            items = data.get("items", [])
-            total = data.get("total_count", 0)
+            items = data.get("groups", [])
+            total = data.get("pagination", {}).get("total", len(items))
 
             # Header
             console.print()
             console.print(
                 Panel(
-                    f"[bold yellow]📊 Documents jamais empruntés / Never Borrowed Report[/bold yellow]\n"
-                    f"Total: {total} document(s)",
+                    f"[bold yellow]📊 Titres jamais empruntés / Never Borrowed Titles[/bold yellow]\n"
+                    f"Total: {total} titre(s)",
                     style="yellow",
                 )
             )
@@ -182,37 +215,33 @@ def never_borrowed_report(academic_year: Optional[str], limit: int, api_url: str
 
             if not items:
                 console.print(
-                    "[green]✅ Tous les documents ont été empruntés / All items have been borrowed[/green]"
+                    "[green]✅ Aucun titre sans prêt historique / No titles without recorded loans[/green]"
                 )
                 return
 
             # Table
             table = Table(show_header=True, header_style="bold")
-            table.add_column("ID", style="dim")
-            table.add_column("Titre / Title", style="cyan", max_width=35)
-            table.add_column("Auteur / Author", max_width=20)
-            table.add_column("Année\nYear", justify="center")
-            table.add_column("Cote\nCall #")
+            table.add_column("Titre / Title", style="cyan", max_width=45)
+            table.add_column("Exemplaires\nCopies", justify="center")
+            table.add_column("Prêts historiques\nRecorded loans", justify="center")
 
             for item in items:
                 table.add_row(
-                    item.get("item_id", "N/A"),
-                    item.get("title", "N/A")[:35],
-                    (item.get("authors") or "N/A")[:20],
-                    str(item.get("publication_year") or "-"),
-                    item.get("call_number") or "-",
+                    (item.get("label") or "N/A")[:45],
+                    str(item.get("copy_count", 0)),
+                    str(item.get("loan_count", 0)),
                 )
 
             console.print(table)
 
             console.print()
             console.print(
-                f"[dim]💡 Affichage de {min(limit, total)} sur {total} résultats / "
-                f"Showing {min(limit, total)} of {total} results[/dim]"
+                f"[dim]💡 Affichage de {min(limit, total)} sur {total} titres / "
+                f"Showing {min(limit, total)} of {total} titles[/dim]"
             )
 
         else:
-            print_error(f"Error retrieving report: {response.text}")
+            _print_usage_error(response)
 
     except Exception as e:
         print_error(f"Erreur / Error: {str(e)}")
@@ -222,15 +251,15 @@ def never_borrowed_report(academic_year: Optional[str], limit: int, api_url: str
 @report.command(name="most-borrowed")
 @click.option(
     "--period",
-    type=click.Choice(["month", "year", "all-time"]),
+    type=click.Choice(["week", "month", "year", "all-time"]),
     default="year",
     help="Time period for report",
 )
 @click.option(
     "--limit",
     default=20,
-    type=int,
-    help="Number of top titles to display",
+    type=click.IntRange(1, 100),
+    help="Number of top titles to display (1-100)",
 )
 @click.option(
     "--api-url",
@@ -240,22 +269,35 @@ def never_borrowed_report(academic_year: Optional[str], limit: int, api_url: str
 )
 def most_borrowed_report(period: str, limit: int, api_url: str):
     """
-    Generate most borrowed titles report.
+    Generate most borrowed titles report from the unified usage API.
 
-    Shows the most popular titles by circulation count.
+    Shows title groups sorted by recorded checkout count.
     """
     try:
         client = get_client(base_url=api_url)
 
-        params = {"period": period, "limit": limit}
-        response = client.get("/api/v1/reports/most-borrowed", params=params)
+        params = {
+            "group_by": "title",
+            "loan_count_min": 1,
+            "sort_by": "loans",
+            "direction": "desc",
+            "limit": limit,
+        }
+        params["report_period"] = {
+            "week": "last_7_days",
+            "month": "last_30_days",
+            "year": "last_365_days",
+            "all-time": "all",
+        }[period]
+        response = client.get("/api/v1/reports/usage", params=params)
 
         if response.status_code == 200:
             data = response.json()
-            titles = data.get("titles", [])
+            titles = data.get("groups", [])
 
             # Period label
             period_labels = {
+                "week": "Dernière semaine / Last Week",
                 "month": "Dernier mois / Last Month",
                 "year": "Dernière année / Last Year",
                 "all-time": "Depuis toujours / All Time",
@@ -281,23 +323,23 @@ def most_borrowed_report(period: str, limit: int, api_url: str):
             table = Table(show_header=True, header_style="bold")
             table.add_column("Rang\nRank", justify="center", style="yellow")
             table.add_column("Titre / Title", style="cyan", max_width=35)
-            table.add_column("Auteur / Author", max_width=20)
-            table.add_column("Année\nYear", justify="center")
+            table.add_column("Exemplaires\nCopies", justify="center")
             table.add_column("Prêts\nCheckouts", justify="center", style="green")
+            table.add_column("Rotation", justify="center")
 
             for title in titles:
                 table.add_row(
                     str(title.get("rank", "-")),
-                    title.get("title", "N/A")[:35],
-                    (title.get("authors") or "N/A")[:20],
-                    str(title.get("publication_year") or "-"),
-                    str(title.get("checkout_count", 0)),
+                    (title.get("label") or "N/A")[:35],
+                    str(title.get("copy_count", 0)),
+                    str(title.get("loan_count", 0)),
+                    "—" if title.get("rotation") is None else f"{title['rotation']:.2f}",
                 )
 
             console.print(table)
 
         else:
-            print_error(f"Error retrieving report: {response.text}")
+            _print_usage_error(response)
 
     except Exception as e:
         print_error(f"Erreur / Error: {str(e)}")

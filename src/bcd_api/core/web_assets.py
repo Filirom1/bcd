@@ -101,8 +101,6 @@ def render_spa_html(
     <script type="importmap">
     {
         "imports": {
-            "chart.js": "/node_modules/chart.js/dist/chart.js",
-            "@kurkle/color": "/node_modules/@kurkle/color/dist/color.esm.js",
             "marked": "/node_modules/marked/lib/marked.esm.js"
         }
     }
@@ -141,9 +139,6 @@ def render_spa_html(
 
     <!-- JsBarcode for client-side barcode generation -->
     <script src="/node_modules/jsbarcode/dist/JsBarcode.all.min.js"></script>
-
-    <!-- Chart.js v4.4.3 for collection analytics histograms -->
-    <script src="/node_modules/chart.js/dist/chart.umd.js"></script>
 
     <!-- Application Scripts -->
     <script type="module" src="/static/js/app.js?v={app_version}"></script>

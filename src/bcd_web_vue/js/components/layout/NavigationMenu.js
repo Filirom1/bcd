@@ -31,12 +31,13 @@ export default defineComponent({
                 icon: 'bi-file-earmark-bar-graph',
                 label: t('navigation.reports'),
                 shortcut: 'B',
+                parentNavigable: true,
+                toggleLabel: t('navigation.toggleSubmenu'),
                 submenu: [
                     { to: '/reports/overdue', icon: 'bi-exclamation-triangle', label: t('reports.tabs.overdue') },
                     { to: '/reports/active-loans', icon: 'bi-clock-history', label: t('reports.tabs.activeLoans') },
                     { to: '/reports/holds', icon: 'bi-bookmark', label: t('reports.tabs.holds') },
-                    { to: '/reports/most-borrowed', icon: 'bi-trophy', label: t('reports.tabs.mostBorrowed') },
-                    { to: '/reports/never-borrowed', icon: 'bi-recycle', label: t('reports.crew.title') }
+                    { to: '/reports/usage', icon: 'bi-bar-chart-line', label: t('reports.tabs.usage') }
                 ]
             },
             { to: '/collections', icon: 'bi-diagram-3-fill', label: t('navigation.collections'), shortcut: 'F' },
@@ -73,6 +74,8 @@ export default defineComponent({
                 :icon="item.icon"
                 :label="item.label"
                 :submenu="item.submenu || []"
+                :parent-navigable="item.parentNavigable || false"
+                :toggle-label="item.toggleLabel || ''"
                 :shortcut="item.shortcut || ''"
                 :show-shortcut="altHeld"
             />

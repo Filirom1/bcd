@@ -31,11 +31,16 @@ export default defineComponent({
         page: {
             type: String,
             required: true,
-            validator: (value) => ['borrowers', 'catalog', 'inventory'].includes(value)
+            validator: (value) => ['borrowers', 'catalog', 'inventory', 'reports'].includes(value)
+        },
+        selectionScope: {
+            type: String,
+            default: null,
+            validator: value => value == null || ['title', 'item'].includes(value)
         }
     },
 
-    emits: ['import', 'export', 'bulk-edit', 'edit-selected', 'merge-records', 'print-reference', 'print-cards', 'print-labels', 'cleanup-orphans'],
+    emits: ['import', 'export', 'bulk-edit', 'edit-selected', 'merge-records', 'enrich-notices', 'transfer-to-catalog', 'transfer-to-inventory', 'transfer-to-reports', 'clear-selection', 'print-reference', 'print-cards', 'print-labels', 'cleanup-orphans'],
 
     setup(props, { emit }) {
         const { t } = useI18n();
@@ -44,6 +49,8 @@ export default defineComponent({
         const isBulkEditEnabled = computed(() => props.selectedCount >= 2);
         const isEditSelectedEnabled = computed(() => props.selectedCount === 1);
         const isMergeRecordsEnabled = computed(() => props.page === 'catalog' && props.selectedCount >= 2);
+        const isEnrichmentEnabled = computed(() => props.page === 'catalog' && props.selectedCount >= 1);
+        const isSelectionTransferEnabled = computed(() => props.selectedCount > 0);
 
         // Import/Export labels based on page context
         const importLabel = computed(() => {
@@ -93,6 +100,28 @@ export default defineComponent({
             }
         };
 
+        const handleEnrichNotices = () => {
+            if (isEnrichmentEnabled.value) {
+                emit('enrich-notices');
+            }
+        };
+
+        const handleTransferToCatalog = () => {
+            if (isSelectionTransferEnabled.value) emit('transfer-to-catalog');
+        };
+
+        const handleTransferToInventory = () => {
+            if (isSelectionTransferEnabled.value) emit('transfer-to-inventory');
+        };
+
+        const handleTransferToReports = () => {
+            if (isSelectionTransferEnabled.value) emit('transfer-to-reports');
+        };
+
+        const handleClearSelection = () => {
+            if (isSelectionTransferEnabled.value) emit('clear-selection');
+        };
+
         // Print handlers (page-contextual)
         const handlePrint = () => {
             if (props.page === 'borrowers') {
@@ -126,11 +155,18 @@ export default defineComponent({
             isBulkEditEnabled,
             isEditSelectedEnabled,
             isMergeRecordsEnabled,
+            isEnrichmentEnabled,
+            isSelectionTransferEnabled,
+            handleTransferToCatalog,
+            handleTransferToInventory,
+            handleTransferToReports,
+            handleClearSelection,
             handleImport,
             handleExport,
             handleBulkEdit,
             handleEditSelected,
             handleMergeRecords,
+            handleEnrichNotices,
             altHeld
         };
     },
@@ -147,18 +183,20 @@ export default defineComponent({
             >
                 <i class="bi bi-shield-lock"></i>
                 {{ t('admin.menu_title') }}
+                <span v-if="selectedCount" class="badge text-bg-light ms-1">{{ selectedCount }}</span>
+                <kbd v-if="altHeld && isEnrichmentEnabled" class="admin-shortcut ms-2" aria-hidden="true">H</kbd>
             </button>
             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="adminDropdown">
                 <!-- Import / export are page-specific operations. Keep these as direct list
                      children: a plain <template> wrapper is not rendered by the native ESM
                      runtime compiler used by the source web UI. -->
-                <li>
+                <li v-if="page !== 'reports'">
                     <a class="dropdown-item d-flex align-items-center" href="#" data-testid="admin-menu-import" @click.prevent="handleImport">
                         <i class="bi bi-upload me-2"></i><span class="flex-grow-1">{{ importLabel }}</span>
                         <kbd v-if="altHeld" class="admin-shortcut ms-2">I</kbd>
                     </a>
                 </li>
-                <li>
+                <li v-if="page !== 'reports'">
                     <a class="dropdown-item d-flex align-items-center" href="#" data-testid="admin-menu-export" @click.prevent="handleExport">
                         <i class="bi bi-download me-2"></i><span class="flex-grow-1">{{ exportLabel }}</span>
                         <kbd v-if="altHeld" class="admin-shortcut ms-2">X</kbd>
@@ -166,7 +204,7 @@ export default defineComponent({
                 </li>
 
                 <!-- Edit/Bulk operations (only for borrowers and catalog) -->
-                <template v-if="page !== 'inventory'">
+                <template v-if="page !== 'inventory' && page !== 'reports'">
                     <!-- Divider -->
                     <li><hr class="dropdown-divider"></li>
 
@@ -213,6 +251,29 @@ export default defineComponent({
                     <li v-if="page === 'catalog'">
                         <a
                             class="dropdown-item d-flex align-items-center"
+                            :class="{ 'disabled': !isEnrichmentEnabled }"
+                            href="#"
+                            data-testid="admin-menu-enrich-notices"
+                            @click.prevent="handleEnrichNotices"
+                        >
+                            <i class="bi bi-cloud-download me-2"></i>
+                            <span class="flex-grow-1">{{ t('catalog.notice_enrichment.menu_action') }}</span>
+                            <kbd v-if="altHeld" class="admin-shortcut ms-2" aria-hidden="true">H</kbd>
+                        </a>
+                    </li>
+                    <li v-if="page === 'catalog'">
+                        <a class="dropdown-item d-flex align-items-center"
+                            :class="{ 'disabled': !isSelectionTransferEnabled }" href="#"
+                            data-testid="admin-menu-transfer-to-inventory"
+                            @click.prevent="handleTransferToInventory">
+                            <i class="bi bi-box-seam me-2"></i>
+                            <span class="flex-grow-1">{{ t('catalog.selection.transfer_to_inventory') }}</span>
+                        </a>
+                    </li>
+
+                    <li v-if="page === 'catalog'">
+                        <a
+                            class="dropdown-item d-flex align-items-center"
                             :class="{ 'disabled': !isMergeRecordsEnabled }"
                             href="#"
                             data-testid="admin-menu-merge-records"
@@ -233,11 +294,64 @@ export default defineComponent({
                     <li><hr class="dropdown-divider"></li>
                 </template>
 
+                <template v-if="page === 'reports'">
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center"
+                            :class="{ 'disabled': !isSelectionTransferEnabled }" href="#"
+                            data-testid="admin-menu-transfer-to-catalog"
+                            @click.prevent="handleTransferToCatalog">
+                            <i class="bi bi-book me-2"></i>
+                            <span class="flex-grow-1">{{ t(selectionScope === 'item'
+                                ? 'reports.usage.transferItemsToCatalog'
+                                : 'reports.usage.transferToCatalog') }}</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center"
+                            :class="{ 'disabled': !isSelectionTransferEnabled }" href="#"
+                            data-testid="admin-menu-transfer-to-inventory"
+                            @click.prevent="handleTransferToInventory">
+                            <i class="bi bi-box-seam me-2"></i>
+                            <span class="flex-grow-1">{{ t(selectionScope === 'item'
+                                ? 'reports.usage.transferToInventoryItems'
+                                : 'reports.usage.transferToInventoryRecords') }}</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center"
+                            :class="{ 'disabled': !isSelectionTransferEnabled }" href="#"
+                            data-testid="admin-menu-clear-selection"
+                            @click.prevent="handleClearSelection">
+                            <i class="bi bi-x-circle me-2"></i>
+                            <span class="flex-grow-1">{{ t('reports.usage.clearSelection') }}</span>
+                        </a>
+                    </li>
+                </template>
+
                 <!-- Cleanup orphans (only for inventory) -->
                 <template v-if="page === 'inventory'">
                     <!-- Divider -->
                     <li><hr class="dropdown-divider"></li>
 
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center"
+                            :class="{ 'disabled': selectedCount === 0 }" href="#"
+                            data-testid="admin-menu-transfer-to-catalog"
+                            @click.prevent="handleTransferToCatalog">
+                            <i class="bi bi-book me-2"></i>
+                            <span class="flex-grow-1">{{ t('inventory.selection.transfer_to_catalog') }}</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center"
+                            :class="{ 'disabled': selectedCount === 0 }" href="#"
+                            data-testid="admin-menu-transfer-to-reports"
+                            @click.prevent="handleTransferToReports">
+                            <i class="bi bi-bar-chart-line me-2"></i>
+                            <span class="flex-grow-1">{{ t('inventory.selection.transfer_to_usage') }}</span>
+                        </a>
+                    </li>
                     <li>
                         <a
                             class="dropdown-item d-flex align-items-center"

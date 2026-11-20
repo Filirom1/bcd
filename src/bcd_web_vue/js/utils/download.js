@@ -2,7 +2,7 @@
 
 /**
  * Downloads a Blob as a file with the given filename.
- * Guarantees cleanup of the object URL and removal of the link from DOM.
+ * Defers object URL cleanup briefly so browsers can start the download.
  *
  * @param {Blob} blob - The blob to download.
  * @param {string} filename - The target filename.
@@ -17,6 +17,6 @@ export function downloadBlob(blob, filename) {
         a.click();
     } finally {
         document.body.removeChild(a);
-        window.URL.revokeObjectURL(url);
+        window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     }
 }

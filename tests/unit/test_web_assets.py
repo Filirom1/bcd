@@ -201,9 +201,10 @@ def test_render_spa_html_source(monkeypatch):
 
     # Check that development globals and the browser import map are loaded
     assert "/node_modules/vue/dist/vue.global.prod.js" in html_out
-    assert '"chart.js": "/node_modules/chart.js/dist/chart.js"' in html_out
-    assert '"@kurkle/color": "/node_modules/@kurkle/color/dist/color.esm.js"' in html_out
+    assert '"chart.js"' not in html_out
+    assert '"@kurkle/color"' not in html_out
     assert '"marked": "/node_modules/marked/lib/marked.esm.js"' in html_out
+    assert "chart.umd.js" not in html_out
 
 
 def test_render_spa_html_build(monkeypatch):

@@ -337,7 +337,7 @@ describe('AutocompleteInput', () => {
         await flushPromises();
 
         wrapper.vm.showDropdown = true;
-        document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
         expect(wrapper.vm.showDropdown).toBe(false);
     });
 
@@ -464,7 +464,7 @@ describe('AutocompleteInput', () => {
         await flushPromises();
 
         expect(wrapper.find('[role="listbox"]').exists()).toBe(true);
-        document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
         await wrapper.vm.$nextTick();
         expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
     });

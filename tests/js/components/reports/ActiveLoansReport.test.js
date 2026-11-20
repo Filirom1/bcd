@@ -5,13 +5,14 @@ import ActiveLoansReport from '../../../../src/bcd_web_vue/js/components/reports
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 
 beforeEach(() => {
-    vi.spyOn(apiClient, 'get').mockResolvedValue([
+    const items = [
         {
             circulation_id: 1,
             borrower_id: 'B-101',
             borrower_name: 'Amira Benali',
             bibliographic_record_id: 9,
             title: 'Le Petit Prince',
+            subtitle: 'Histoire d’un petit prince',
             class_name: 'CM2',
             checkout_date: '2030-01-01',
             due_date: '2030-01-10',
@@ -30,7 +31,13 @@ beforeEach(() => {
             days_until_due: -12,
             is_overdue: true
         }
-    ]);
+    ];
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+        items,
+        total_active_loans: items.length,
+        limit: 10,
+        offset: 0,
+    });
 });
 
 afterEach(() => {
@@ -39,24 +46,28 @@ afterEach(() => {
 
 describe('ActiveLoansReport', () => {
     it('groups active loans by class and maps due-date badges', async () => {
-        const print = vi.spyOn(window, 'print').mockImplementation(() => {});
         const wrapper = mount(ActiveLoansReport, {
             global: {
-                stubs: { ReportHeader: true, ReportFilters: true, DataTable: true }
+                stubs: { ReportFilters: true, HelpPanel: true }
             }
         });
         await flushPromises();
 
+        expect(wrapper.find('h1.page-title').exists()).toBe(true);
+        expect(wrapper.find('.report-header-summary').exists()).toBe(false);
         expect(wrapper.vm.groupedData).toEqual({
             CM2: [expect.objectContaining({ borrower_name: 'Amira Benali' })],
             'reports.activeLoans.noClass': [expect.objectContaining({ borrower_name: 'Louis Martin' })]
         });
+        expect(wrapper.find('.record-title-link').text()).toBe('Le Petit Prince : Histoire d’un petit prince');
+        expect(wrapper.findAll('.card-header .badge').map(badge => badge.text())).toEqual([
+            '1 reports.summary.classPageRows',
+            '1 reports.summary.classPageRows',
+        ]);
         expect(wrapper.vm.getDaysUntilDueBadge(-1, true)).toBe('bg-danger');
         expect(wrapper.vm.getDaysUntilDueBadge(2, false)).toBe('bg-warning text-dark');
         expect(wrapper.vm.getDaysUntilDueBadge(8, false)).toBe('bg-success');
 
-        wrapper.vm.printReport();
-        expect(print).toHaveBeenCalledTimes(1);
     });
 
     it('shows loans from every class after selecting All classes', async () => {
@@ -72,7 +83,7 @@ describe('ActiveLoansReport', () => {
             return {
                 items: loans,
                 total_active_loans: loans.length,
-                limit: 500,
+                limit: params.limit,
                 offset: params.offset || 0
             };
         });
@@ -91,8 +102,33 @@ describe('ActiveLoansReport', () => {
         await flushPromises();
 
         const reportCalls = apiClient.get.mock.calls.filter(([endpoint]) => endpoint === '/reports/active-loans');
-        expect(reportCalls.at(-1)[1]).toEqual({ limit: 500, offset: 0 });
+        expect(reportCalls.at(-1)[1]).toEqual({ limit: 10, offset: 0 });
         expect(Object.keys(wrapper.vm.groupedData)).toEqual(['CP', 'CE1']);
         expect(wrapper.find('.pagination').exists()).toBe(true);
+    });
+
+    it('shows the full filtered total without presenting a page group count as a class total', async () => {
+        const items = Array.from({ length: 10 }, (_, index) => ({
+            circulation_id: index + 1,
+            borrower_id: `B-${index + 1}`,
+            borrower_name: `Borrower ${index + 1}`,
+            class_name: 'CM2',
+        }));
+        apiClient.get.mockResolvedValue({
+            items,
+            total_active_loans: 1201,
+            limit: 10,
+            offset: 0,
+        });
+        const wrapper = mount(ActiveLoansReport, {
+            global: {
+                stubs: { ReportHeader: true, ReportFilters: true, DataTable: true }
+            }
+        });
+        await flushPromises();
+
+        expect(wrapper.vm.totalItems).toBe(1201);
+        expect(wrapper.vm.groupedData.CM2).toHaveLength(10);
+        expect(wrapper.find('.card-header .badge').text()).toBe('10 reports.summary.classPageRows');
     });
 });

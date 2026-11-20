@@ -66,7 +66,7 @@ class InventoryItemResult(BaseModel):
     shelf_location: Optional[str] = Field(default=None, description="Physical location")
     acquisition_date: Optional[date] = Field(default=None, description="Acquisition date")
     last_borrowed_at: Optional[datetime] = Field(
-        default=None, description="Last checkout timestamp"
+        default=None, description="Last checkout timestamp found in current or archived history"
     )
     last_inventoried_at: Optional[datetime] = Field(
         default=None, description="Last inventory timestamp"
@@ -90,9 +90,11 @@ class InventoryItemResult(BaseModel):
     )
 
     # Calculated loan fields
-    circulation_count: Optional[int] = Field(default=None, description="Total all-time loan count")
+    circulation_count: Optional[int] = Field(
+        default=None, description="Total checkout count in current and archived history"
+    )
     period_loan_count: Optional[int] = Field(
-        default=None, description="Loans in specified period (rotation filter)"
+        default=None, description="Checkout count in the specified half-open date interval"
     )
 
     model_config = ConfigDict(from_attributes=True)
@@ -104,7 +106,7 @@ class InventorySearchResponse(BaseModel):
     items: list[InventoryItemResult] = Field(default_factory=list, description="Search results")
     total_count: int = Field(..., description="Total matching items before limit")
     displayed_count: int = Field(..., description="Number of items in results")
-    capped: bool = Field(..., description="True if results were capped at 200")
+    capped: bool = Field(..., description="True if more matching items remain beyond this page")
     archive_cutoff_date: Optional[datetime] = Field(
         default=None, description="Oldest transaction date (archive boundary)"
     )

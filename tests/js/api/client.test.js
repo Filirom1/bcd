@@ -5,6 +5,7 @@ import { ApiClient } from '../../../src/bcd_web_vue/js/api/client.js';
 import { ApiError, ERROR_CODES } from '../../../src/bcd_web_vue/js/models/error.js';
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
 });
 
@@ -25,6 +26,18 @@ describe('ApiClient', () => {
         expect(options.method).toBe('GET');
         expect(options.headers.get('Accept-Language')).toBe('en');
         expect(options.headers.get('Accept')).toBe('application/json');
+    });
+
+    it('serializes array query parameters as repeated values', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ items: [] }));
+        vi.stubGlobal('fetch', fetchMock);
+        const client = new ApiClient();
+
+        await client.get('/reports/usage', { shelf: ['BD-A', 'BD-B'], author: ['A. Author'] });
+
+        const parsedUrl = new URL(fetchMock.mock.calls[0][0]);
+        expect(parsedUrl.searchParams.getAll('shelf')).toEqual(['BD-A', 'BD-B']);
+        expect(parsedUrl.searchParams.getAll('author')).toEqual(['A. Author']);
     });
 
     it('forwards request options such as AbortSignal to fetch', async () => {
@@ -243,7 +256,9 @@ describe('ApiClient', () => {
         });
 
         const client = new ApiClient();
+        vi.useFakeTimers();
         await client.download('/export', 'test.csv', { query: 'test' });
+        await vi.runAllTimersAsync();
 
         const [url, options] = fetchMock.mock.calls[0];
         const parsedUrl = new URL(url);
@@ -287,7 +302,9 @@ describe('ApiClient', () => {
         });
 
         const client = new ApiClient();
+        vi.useFakeTimers();
         await client.downloadPost('/export', { ids: [1, 2] }, 'test.csv');
+        await vi.runAllTimersAsync();
 
         const [url, options] = fetchMock.mock.calls[0];
         const parsedUrl = new URL(url);

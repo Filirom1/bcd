@@ -15,9 +15,11 @@ Test Quality:
 - Clear AAA pattern (Arrange-Act-Assert)
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
+
+from src.bcd_api.models.circulation import CirculationTransaction
 
 
 class TestUS5OverdueReport:
@@ -63,25 +65,91 @@ class TestUS5OverdueReport:
         db_session.commit()
 
         # Act
-        page.goto(f"{server_url}/#/reports")
-        page.wait_for_timeout(2000)
-
-        # Click on overdue tab/link
-        overdue_tab = page.locator(
-            'a:has-text("Overdue"), button:has-text("Overdue"), a:has-text("En retard")'
-        )
-        if overdue_tab.count() > 0:
-            overdue_tab.first.click()
-            page.wait_for_timeout(1500)
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.goto(f"{server_url}/#/reports/overdue")
 
         # Assert - Report should show overdue items
-        assert page.locator("table, .report-container").count() > 0
+        first_row = page.locator(".data-table-card tbody tr").first
+        first_row.wait_for(state="visible")
+        box = first_row.bounding_box()
+        assert box is not None
+        assert box["y"] + box["height"] <= 800
 
         # Assert - Should show only CP-A overdue items (if filter worked)
 
 
 class TestUS5StatisticsReports:
     """Test statistical reports (never-borrowed, most popular)."""
+
+    def test_most_borrowed_preset_uses_the_unified_usage_grid(
+        self, page, borrower_factory, item_factory, db_session, server_url
+    ):
+        borrower = borrower_factory.create(borrower_id="UNIFIED-MOST-BORROWED")
+        item, record = item_factory.create_with_record(title="Most Borrowed Grid Book")
+        item_factory.create_with_record(title="Not Borrowed Grid Book")
+        checkout_date = date.today() - timedelta(days=10)
+        db_session.add(
+            CirculationTransaction(
+                borrower_id=borrower.id,
+                item_id=item.id,
+                bibliographic_record_id=record.id,
+                checkout_date=checkout_date,
+                due_date=checkout_date + timedelta(days=14),
+                return_date=checkout_date + timedelta(days=7),
+                status="returned",
+            )
+        )
+        db_session.commit()
+
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.goto(
+            f"{server_url}/#/reports/usage"
+            "?group_by=title&period=last_365_days&selection=borrowed&sort_by=label&direction=asc"
+        )
+
+        grid = page.get_by_test_id("usage-report-grid")
+        grid.wait_for(state="visible")
+        page.get_by_text("Most Borrowed Grid Book", exact=True).wait_for(state="visible")
+        content = grid.inner_text()
+        assert "Most Borrowed Grid Book" in content
+        assert "Not Borrowed Grid Book" not in content
+
+    def test_never_borrowed_question_opens_the_shared_usage_grid(
+        self, page, item_factory, server_url
+    ):
+        never_borrowed_item, _ = item_factory.create_with_record(
+            title="Never Borrowed Shared Grid Book"
+        )
+
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.goto(f"{server_url}/#/reports")
+        page.get_by_test_id("report-preset-never-borrowed").click()
+
+        grid = page.get_by_test_id("usage-report-grid")
+        grid.wait_for(state="visible")
+        assert never_borrowed_item.item_id in grid.inner_text()
+
+    def test_never_borrowed_native_filters_open_the_shared_grid(
+        self, page, item_factory, server_url
+    ):
+        matching_item, _ = item_factory.create_with_record(
+            title="Filtered Never Borrowed", publication_year=2020
+        )
+        excluded_item, _ = item_factory.create_with_record(
+            title="Excluded Never Borrowed", publication_year=2024
+        )
+
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.goto(
+            f"{server_url}/#/reports/usage"
+            "?group_by=item&period=all&selection=never_borrowed&sort_by=label&direction=asc&publication_year_min=2020&publication_year_max=2020"
+        )
+
+        grid = page.get_by_test_id("usage-report-grid")
+        grid.wait_for(state="visible")
+        content = grid.inner_text()
+        assert matching_item.item_id in content
+        assert excluded_item.item_id not in content
 
 
 class TestUS5ReportActions:
@@ -136,6 +204,59 @@ class TestUS5ReportActions:
             # Note: Can't actually test print dialog in headless mode
             # But can verify button exists and is clickable
             assert print_button.first.is_enabled()
+
+
+class TestInlineComparison:
+    """Compare a chosen period in the unified usage grid."""
+
+    def test_optional_same_period_comparison_uses_the_shared_grid(
+        self, page, server_url, borrower_factory, item_factory, db_session
+    ):
+        borrower = borrower_factory.create(borrower_id="INLINE-COMPARISON")
+        current_date = date.today() - timedelta(days=1)
+        previous_date = current_date - timedelta(days=365)
+        current_item, current_record = item_factory.create_with_record(
+            title="Inline Current Period Book", medium_type="Roman"
+        )
+        previous_item, previous_record = item_factory.create_with_record(
+            title="Inline Previous Period Book", medium_type="Roman"
+        )
+
+        for item, record, checkout_date in (
+            (current_item, current_record, current_date),
+            (previous_item, previous_record, previous_date),
+        ):
+            db_session.add(
+                CirculationTransaction(
+                    borrower_id=borrower.id,
+                    item_id=item.id,
+                    bibliographic_record_id=record.id,
+                    checkout_date=datetime.combine(checkout_date, datetime.min.time()),
+                    due_date=checkout_date + timedelta(days=14),
+                    return_date=datetime.combine(
+                        checkout_date + timedelta(days=14), datetime.min.time()
+                    ),
+                    status="returned",
+                )
+            )
+        db_session.commit()
+
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.goto(
+            f"{server_url}/#/reports/usage"
+            "?group_by=title&period=last_365_days&sort_by=label&direction=asc"
+        )
+        grid = page.get_by_test_id("usage-report-grid")
+        grid.wait_for(state="visible")
+        page.get_by_text("Inline Current Period Book", exact=True).wait_for(state="visible")
+
+        page.locator("#usage-compare-with").select_option("same_period_last_year")
+        comparison_grid = page.get_by_test_id("usage-comparison-grid")
+        comparison_grid.wait_for(state="visible")
+        content = comparison_grid.inner_text()
+        assert "Inline Current Period Book" in content
+        assert "Inline Previous Period Book" in content
+        assert page.get_by_test_id("guided-report-evolution").count() == 0
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import { flushPromises, shallowMount } from '@vue/test-utils';
 import InventoryPage from '../../../../src/bcd_web_vue/js/pages/InventoryPage.js';
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 import { useNotification } from '../../../../src/bcd_web_vue/js/composables/useNotification.js';
+import { consumeSelectionTransfer, storeSelectionTransfer } from '../../../../src/bcd_web_vue/js/composables/useSelectionTransfer.js';
 
 const mountedWrappers = [];
 
@@ -59,6 +60,92 @@ afterEach(() => {
 });
 
 describe('InventoryPage', () => {
+    it('resolves an incoming notice transfer after restoring the working table', async () => {
+        const token = storeSelectionTransfer({ target: 'inventory', source: 'catalog', record_ids: [10] });
+        globalThis.__testRoute.path = '/inventory';
+        globalThis.__testRoute.query = { selection_transfer: token };
+        const post = vi.spyOn(apiClient, 'post').mockResolvedValue({
+            items: [makeItem(), makeItem({ item_id: 'I-102' })], total_count: 2
+        });
+
+        const wrapper = mountInventoryPage();
+        await flushPromises();
+
+        expect(post).toHaveBeenCalledWith('/inventory/items/selection', { record_ids: [10] });
+        expect(wrapper.vm.inventoryTable.getAllItemIds()).toEqual(['I-101', 'I-102']);
+        expect(wrapper.vm.selectedIds).toEqual(new Set(['I-101', 'I-102']));
+        expect(wrapper.vm.selectionTransferSummary).toMatchObject({ source: 'catalog', requested: 1, received: 1 });
+        wrapper.vm.dismissSelectionTransferSummary();
+        expect(wrapper.vm.selectionTransferSummary).toBeNull();
+        expect(wrapper.vm.selectedIds).toEqual(new Set(['I-101', 'I-102']));
+        expect(consumeSelectionTransfer(token, 'inventory')).toBeNull();
+    });
+
+    it('resolves large incoming notice transfers in API-sized batches', async () => {
+        const recordIds = Array.from({ length: 501 }, (_, index) => index + 1);
+        const token = storeSelectionTransfer({ target: 'inventory', source: 'catalog', record_ids: recordIds });
+        globalThis.__testRoute.path = '/inventory';
+        globalThis.__testRoute.query = { selection_transfer: token };
+        const post = vi.spyOn(apiClient, 'post').mockImplementation(async (_endpoint, request) => ({
+            items: request.record_ids.map(id => makeItem({
+                item_id: `I-${id}`,
+                bibliographic_record_id: id,
+            })),
+            total_count: request.record_ids.length,
+        }));
+
+        const wrapper = mountInventoryPage();
+        await flushPromises();
+
+        expect(post.mock.calls.map(([, request]) => request.record_ids.length)).toEqual([500, 1]);
+        expect(wrapper.vm.selectedIds.size).toBe(501);
+        expect(wrapper.vm.selectionTransferSummary).toMatchObject({ requested: 501, received: 501 });
+    });
+
+    it('transfers selected copies to Catalog as unique bibliographic record IDs', async () => {
+        const push = vi.fn().mockResolvedValue();
+        globalThis.__testRouter.push = push;
+        const wrapper = mountInventoryPage();
+        wrapper.vm.inventoryTable.addItems([
+            makeItem({ item_id: 'I-101', bibliographic_record_id: 10 }),
+            makeItem({ item_id: 'I-102', bibliographic_record_id: 10 }),
+            makeItem({ item_id: 'I-103', bibliographic_record_id: 11 }),
+        ]);
+        wrapper.vm.toggleSelection('I-101');
+        wrapper.vm.toggleSelection('I-102');
+        wrapper.vm.toggleSelection('I-103');
+
+        await wrapper.vm.handleTransferToCatalog();
+
+        const location = push.mock.calls[0][0];
+        expect(location.path).toBe('/catalog');
+        expect(consumeSelectionTransfer(location.query.selection_transfer, 'catalog')).toMatchObject({
+            source: 'inventory', record_ids: [10, 11],
+        });
+    });
+
+    it('transfers selected copies to Usage as unique barcodes', async () => {
+        const push = vi.fn().mockResolvedValue();
+        globalThis.__testRouter.push = push;
+        const wrapper = mountInventoryPage();
+        wrapper.vm.inventoryTable.addItems([
+            makeItem({ item_id: 'I-101', bibliographic_record_id: 10 }),
+            makeItem({ item_id: 'I-102', bibliographic_record_id: 10 }),
+            makeItem({ item_id: 'I-103', bibliographic_record_id: 11 }),
+        ]);
+        wrapper.vm.toggleSelection('I-101');
+        wrapper.vm.toggleSelection('I-102');
+        wrapper.vm.toggleSelection('I-103');
+
+        await wrapper.vm.handleTransferToReports();
+
+        const location = push.mock.calls[0][0];
+        expect(location.path).toBe('/reports/usage');
+        expect(consumeSelectionTransfer(location.query.selection_transfer, 'reports')).toMatchObject({
+            source: 'inventory', record_ids: [], item_ids: ['I-101', 'I-102', 'I-103'],
+        });
+    });
+
     it('switches to the file tab when an import is requested', () => {
         const wrapper = mountInventoryPage();
 

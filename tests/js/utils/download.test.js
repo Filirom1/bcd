@@ -14,10 +14,12 @@ describe('downloadBlob', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.restoreAllMocks();
     });
 
-    it('downloads the blob, appends anchor, clicks it, and cleans up completely', () => {
+    it('downloads the blob and defers object URL cleanup until the download can start', () => {
+        vi.useFakeTimers();
         const blob = new Blob(['hello world'], { type: 'text/plain' });
         const appendSpy = vi.spyOn(document.body, 'appendChild');
         const removeSpy = vi.spyOn(document.body, 'removeChild');
@@ -40,10 +42,13 @@ describe('downloadBlob', () => {
         expect(appendSpy).toHaveBeenCalled();
         expect(clickSpy).toHaveBeenCalled();
         expect(removeSpy).toHaveBeenCalled();
+        expect(mockRevokeObjectURL).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1000);
         expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/mock-uuid');
     });
 
     it('guarantees cleanup even if click throws an error', () => {
+        vi.useFakeTimers();
         const blob = new Blob(['hello world'], { type: 'text/plain' });
         const removeSpy = vi.spyOn(document.body, 'removeChild');
 
@@ -63,6 +68,7 @@ describe('downloadBlob', () => {
 
         // Cleanup must still run
         expect(removeSpy).toHaveBeenCalled();
+        vi.advanceTimersByTime(1000);
         expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/mock-uuid');
     });
 });

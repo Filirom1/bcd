@@ -5,7 +5,7 @@ import HoldsReport from '../../../../src/bcd_web_vue/js/components/reports/Holds
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 
 beforeEach(() => {
-    vi.spyOn(apiClient, 'get').mockResolvedValue([
+    const items = [
         {
             hold_id: 1,
             borrower_id: 'B-101',
@@ -29,7 +29,13 @@ beforeEach(() => {
             queue_position: null,
             expiration_date: null
         }
-    ]);
+    ];
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+        items,
+        total_holds: items.length,
+        limit: 10,
+        offset: 0,
+    });
 });
 
 afterEach(() => {
@@ -37,8 +43,7 @@ afterEach(() => {
 });
 
 describe('HoldsReport', () => {
-    it('loads holds, maps statuses, filters, and delegates printing', async () => {
-        const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    it('loads holds, maps statuses, and applies class filters', async () => {
         const wrapper = mount(HoldsReport, {
             global: {
                 stubs: { ReportHeader: true, ReportFilters: true, DataTable: true }
@@ -59,10 +64,8 @@ describe('HoldsReport', () => {
         wrapper.vm.classFilter = 'CM2';
         await wrapper.vm.loadReport();
         expect(apiClient.get).toHaveBeenLastCalledWith('/reports/holds', {
-            limit: 500, class_name: 'CM2', offset: 0
-        });
+            limit: 10, class_name: 'CM2', offset: 0
+        }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
 
-        wrapper.vm.printReport();
-        expect(print).toHaveBeenCalledTimes(1);
     });
 });
