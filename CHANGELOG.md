@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Added a class-list shortcut to open borrowers filtered to the selected class.
 - Added reviewed catalog-notice enrichment and explicit selection transfer across Reports, Catalog, and Inventory, with safer cancellation and protection against overwriting newer edits.
 - Replaced full-scan accent-insensitive catalog text search with a synchronized SQLite FTS5 trigram index, preserving `œ`/`æ` transliteration and checking FTS5 support in portable builds.
 - Added collection usage reports with configurable periods, filtered groupings, drill-down, and CSV/print exports.

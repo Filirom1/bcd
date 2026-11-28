@@ -16,6 +16,7 @@ import { apiClient } from '../api/client.js';
 
 const { defineComponent, ref, onMounted } = Vue;
 const { useI18n } = VueI18n;
+const { useRouter } = VueRouter;
 
 import PageHeader from '../components/ui/PageHeader.js';
 
@@ -63,6 +64,7 @@ export default defineComponent({
                 :loading="loading"
                 @edit-class="handleEditClass"
                 @delete-class="handleDeleteClass"
+                @view-borrowers="handleViewBorrowers"
             ></class-list>
 
             <!-- Class Form Modal -->
@@ -86,6 +88,7 @@ export default defineComponent({
 
     setup() {
         const { t } = useI18n();
+        const router = useRouter();
         const { handleError } = useErrorHandler(t);
         const { success, error } = useNotification();
 
@@ -158,6 +161,14 @@ export default defineComponent({
             selectedClass.value = null;
         };
 
+        // Open borrowers filtered to the selected class
+        const handleViewBorrowers = (classObj) => {
+            router.push({
+                name: 'borrowers',
+                query: { class_id: String(classObj.id) }
+            });
+        };
+
         // Handle delete class
         const handleDeleteClass = (classObj) => {
             classToDelete.value = classObj;
@@ -206,6 +217,7 @@ export default defineComponent({
             handleSaveClass,
             closeFormModal,
             handleDeleteClass,
+            handleViewBorrowers,
             handleConfirmDelete,
             closeDeleteDialog,
             altHeld

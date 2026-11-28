@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 
 import BorrowerFilters from '../../../../src/bcd_web_vue/js/components/borrowers/BorrowerFilters.js';
 
@@ -28,6 +28,16 @@ describe('BorrowerFilters', () => {
         expect(wrapper.emitted('filter-change').at(-1)).toEqual([{
             q: 'Amira', class_id: 3, role: 'student', has_overdue: true
         }]);
+        expect(wrapper.vm.hasActiveFilters).toBe(true);
+    });
+
+    it('initializes the class filter from the incoming route class id', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(classesResponse()));
+        const wrapper = mount(BorrowerFilters, { props: { initialClassId: 3 } });
+        await flushPromises();
+
+        expect(wrapper.vm.classFilter).toBe(3);
+        expect(wrapper.get('select').element.value).toBe('3');
         expect(wrapper.vm.hasActiveFilters).toBe(true);
     });
 

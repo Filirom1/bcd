@@ -22,11 +22,13 @@ describe('ClassList', () => {
         const buttons = wrapper.findAll('button');
         await buttons[0].trigger('click');
         await buttons[1].trigger('click');
+        await buttons[2].trigger('click');
 
         expect(wrapper.emitted('edit-class')).toEqual([[expect.objectContaining({
             id: 4, name: 'CM2', homeroom_teacher: 'M. Petit', average_age: 10
         })]]);
         expect(wrapper.emitted('delete-class')).toHaveLength(1);
+        expect(wrapper.emitted('view-borrowers')).toEqual([[expect.objectContaining({ id: 4 })]]);
     });
 
     it('renders column labels in English', () => {

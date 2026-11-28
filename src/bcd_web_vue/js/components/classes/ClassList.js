@@ -27,7 +27,7 @@ export default {
         }
     },
 
-    emits: ['edit-class', 'delete-class'],
+    emits: ['edit-class', 'delete-class', 'view-borrowers'],
 
     setup(props, { emit }) {
         const { t } = useI18n();
@@ -50,11 +50,16 @@ export default {
             emit('delete-class', classObj);
         };
 
+        const viewBorrowers = (classObj) => {
+            emit('view-borrowers', classObj);
+        };
+
         return {
             t,
             columns,
             editClass,
-            deleteClass
+            deleteClass,
+            viewBorrowers
         };
     },
 
@@ -98,11 +103,20 @@ export default {
                     </button>
                     <button
                         type="button"
-                        class="btn btn-sm btn-outline-danger"
+                        class="btn btn-sm btn-outline-danger me-1"
                         @click.stop="deleteClass(classObj)"
                         :title="t('admin.delete_class')"
                     >
                         <i class="bi bi-trash"></i>
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary"
+                        data-testid="view-class-borrowers"
+                        @click.stop="viewBorrowers(classObj)"
+                        :title="t('admin.view_class_borrowers')"
+                    >
+                        <i class="bi bi-people"></i>
                     </button>
                 </td>
             </template>

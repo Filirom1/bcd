@@ -72,6 +72,9 @@ const routes = [
         path: '/borrowers',
         name: 'borrowers',
         component: BorrowersPage,
+        props: route => ({
+            initialClassId: Number(route.query.class_id) || null
+        }),
         meta: { titleKey: 'navigation.borrowers' }
     },
     {

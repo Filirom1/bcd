@@ -54,6 +54,10 @@ export default defineComponent({
         HelpPanel
     },
 
+    props: {
+        initialClassId: { type: Number, default: null }
+    },
+
     template: `
         <div class="borrowers-page">
             <!-- Page Header -->
@@ -96,6 +100,7 @@ export default defineComponent({
 
             <!-- Filters -->
             <borrower-filters
+                :initial-class-id="initialClassId"
                 @filter-change="handleFilterChange"
             ></borrower-filters>
 
@@ -168,7 +173,7 @@ export default defineComponent({
         </div>
     `,
 
-    setup() {
+    setup(props) {
         const { t } = useI18n();
         const { handleError } = useErrorHandler(t);
         const { success } = useNotification();
@@ -177,7 +182,8 @@ export default defineComponent({
         // State
         const borrowers = Vue.ref([]);
         const loading = Vue.ref(false);
-        const filters = Vue.ref({});
+        const initialClassId = props.initialClassId;
+        const filters = Vue.ref(initialClassId ? { class_id: initialClassId } : {});
 
         // Bulk edit state
         const selectedBorrowerIds = Vue.ref([]);
@@ -476,6 +482,7 @@ export default defineComponent({
             borrowers,
             loading,
             filters,
+            initialClassId,
             currentPage,
             pageSize,
             totalPages,

@@ -131,12 +131,16 @@ export default {
         </div>
     `,
 
+    props: {
+        initialClassId: { type: [Number, String], default: '' }
+    },
+
     emits: ['filter-change'],
 
     setup(props, { emit }) {
         const { t } = VueI18n.useI18n();
         const searchQuery = Vue.ref('');
-        const classFilter = Vue.ref('');
+        const classFilter = Vue.ref(props.initialClassId || '');
         const roleFilter = Vue.ref('');
         const statusFilter = Vue.ref('');
         const classes = Vue.ref([]);
@@ -193,6 +197,11 @@ export default {
 
             emit('filter-change', filters);
         };
+
+        Vue.watch(() => props.initialClassId, (classId) => {
+            classFilter.value = classId || '';
+            applyFilters();
+        });
 
         // Reset all filters
         const resetFilters = () => {
