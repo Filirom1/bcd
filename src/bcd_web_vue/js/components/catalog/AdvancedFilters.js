@@ -7,6 +7,7 @@ const { defineComponent, ref, computed, onMounted } = Vue;
 const { useI18n } = VueI18n;
 import { parseCsv } from '../../utils/domain.js';
 import FilterSelect from '../ui/FilterSelect.js';
+import SuggestionInput from '../ui/SuggestionInput.js';
 import ColumnSelector from './ColumnSelector.js';
 
 export default defineComponent({
@@ -14,6 +15,7 @@ export default defineComponent({
 
     components: {
         FilterSelect,
+        SuggestionInput,
         ColumnSelector
     },
 
@@ -229,49 +231,37 @@ export default defineComponent({
                     <!-- Medium Type -->
                     <div class="col-md-3">
                         <label class="form-label">{{ t('catalog.medium_type') || 'Support' }}</label>
-                        <input
-                            type="text"
+                        <suggestion-input
                             class="form-control"
-                            :value="filters.medium_type"
-                            list="filter-medium-type-suggestions"
-                            @input="updateFilter('medium_type', $event.target.value)"
+                            :model-value="filters.medium_type"
+                            :options="mediumTypeSuggestions"
+                            @update:model-value="updateFilter('medium_type', $event)"
                             :placeholder="t('catalog.medium_type') || 'Support'"
                         />
-                        <datalist id="filter-medium-type-suggestions">
-                            <option v-for="s in mediumTypeSuggestions" :key="s" :value="s" />
-                        </datalist>
                     </div>
 
                     <!-- Level -->
                     <div class="col-md-3">
                         <label class="form-label">{{ t('bibliographic.level') }}</label>
-                        <input
-                            type="text"
+                        <suggestion-input
                             class="form-control"
-                            :value="filters.level"
-                            list="filter-level-suggestions"
-                            @input="updateFilter('level', $event.target.value)"
+                            :model-value="filters.level"
+                            :options="levelSuggestions"
+                            @update:model-value="updateFilter('level', $event)"
                             :placeholder="t('bibliographic.level')"
                         />
-                        <datalist id="filter-level-suggestions">
-                            <option v-for="s in levelSuggestions" :key="s" :value="s" />
-                        </datalist>
                     </div>
 
                     <!-- Language -->
                     <div class="col-md-3">
                         <label class="form-label">{{ t('catalog.language') }}</label>
-                        <input
-                            type="text"
+                        <suggestion-input
                             class="form-control"
-                            :value="filters.language"
-                            list="filter-language-suggestions"
-                            @input="updateFilter('language', $event.target.value)"
+                            :model-value="filters.language"
+                            :options="languageSuggestions"
+                            @update:model-value="updateFilter('language', $event)"
                             :placeholder="t('catalog.language')"
                         />
-                        <datalist id="filter-language-suggestions">
-                            <option v-for="s in languageSuggestions" :key="s" :value="s" />
-                        </datalist>
                     </div>
 
                     <!-- Acquisition dates -->

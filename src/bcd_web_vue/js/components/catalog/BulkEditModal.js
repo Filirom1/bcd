@@ -18,9 +18,11 @@
 const { ref, computed, watch, toRef } = Vue;
 const { useI18n } = VueI18n;
 import { AUDIENCE_VALUES, BINDING_TYPE_VALUES, formatAuthors, parseCsv } from '../../utils/domain.js';
+import SuggestionInput from '../ui/SuggestionInput.js';
 
 export default {
     name: 'BulkEditModal',
+    components: { SuggestionInput },
 
     props: {
         show: {
@@ -350,18 +352,12 @@ export default {
                                 <!-- Level -->
                                 <div class="mb-3">
                                     <label class="form-label">{{ t('admin.level') }}</label>
-                                    <input
-                                        type="text"
+                                    <suggestion-input
                                         class="form-control"
                                         v-model="fields.level"
-                                        list="bulk-level-suggestions"
+                                        :options="levelSuggestions"
                                         :placeholder="t('admin.level_placeholder') || 'e.g., CP, CE1, CM2'"
                                     />
-                                    <datalist id="bulk-level-suggestions">
-                                        <option v-for="lvl in levelSuggestions" :key="lvl" :value="lvl">
-                                            {{ lvl }}
-                                        </option>
-                                    </datalist>
                                     <small class="form-text text-muted">{{ t('admin.level_hint') || 'Type any value or select from suggestions' }}</small>
                                 </div>
 
@@ -379,34 +375,24 @@ export default {
                                 <!-- Language -->
                                 <div class="mb-3">
                                     <label class="form-label">{{ t('admin.language') }}</label>
-                                    <input
-                                        type="text"
+                                    <suggestion-input
                                         class="form-control"
                                         v-model="fields.language"
-                                        list="bulk-language-suggestions"
+                                        :options="languageSuggestions"
                                         :placeholder="t('admin.language_placeholder') || 'e.g., fr, en, es'"
                                     />
-                                    <datalist id="bulk-language-suggestions">
-                                        <option v-for="lang in languageSuggestions" :key="lang" :value="lang" />
-                                    </datalist>
                                     <small class="form-text text-muted">{{ t('admin.language_hint') || 'Type any value or select from suggestions' }}</small>
                                 </div>
 
                                 <!-- Medium Type -->
                                 <div class="mb-3">
                                     <label class="form-label">{{ t('admin.medium_type') }}</label>
-                                    <input
-                                        type="text"
+                                    <suggestion-input
                                         class="form-control"
                                         v-model="fields.medium_type"
-                                        list="bulk-medium-type-suggestions"
+                                        :options="mediumTypeSuggestions"
                                         :placeholder="t('admin.medium_type_placeholder') || 'e.g., Livre, CD, DVD, Bande dessinée'"
                                     />
-                                    <datalist id="bulk-medium-type-suggestions">
-                                        <option v-for="medium in mediumTypeSuggestions" :key="medium" :value="medium">
-                                            {{ medium }}
-                                        </option>
-                                    </datalist>
                                     <small class="form-text text-muted">{{ t('admin.medium_type_hint') || 'Type any value or select from suggestions' }}</small>
                                 </div>
 

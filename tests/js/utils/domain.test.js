@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEWEY_DEFAULT_COLORS, ITEM_STATUS_META, normalizeText, parseCsv } from '../../../src/bcd_web_vue/js/utils/domain.js';
+import { DEWEY_DEFAULT_COLORS, ITEM_STATUS_META, normalizeText, normalizeSuggestionText, parseCsv } from '../../../src/bcd_web_vue/js/utils/domain.js';
 
 describe('domain utilities', () => {
     it('parses comma-separated values with whitespace and empties', () => {
@@ -12,6 +12,12 @@ describe('domain utilities', () => {
         expect(normalizeText("Été d'été")).toBe("ete d'ete");
         expect(normalizeText('Русский 東京')).toBe('русский 東京'.normalize('NFD'));
         expect(normalizeText(null)).toBe('');
+    });
+
+    it('ignores accents, case and whitespace when matching suggestions', () => {
+        expect(normalizeSuggestionText(' École  Jean-Macé ')).toBe('ecolejean-mace');
+        expect(normalizeSuggestionText('ECOLEJEAN-MACE')).toBe('ecolejean-mace');
+        expect(normalizeSuggestionText(null)).toBe('');
     });
 
     it('exposes one immutable source of truth for item statuses and Dewey colors', () => {

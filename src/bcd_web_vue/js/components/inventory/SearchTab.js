@@ -16,13 +16,15 @@ import { normalizeCollection } from '../../models/pagination.js';
 import { useNotification } from '../../composables/useNotification.js';
 import { useAppState } from '../../composables/useAppState.js';
 import InventorySearchResults from './InventorySearchResults.js';
+import SuggestionInput from '../ui/SuggestionInput.js';
 import { parseCsv } from '../../utils/domain.js';
 
 export default defineComponent({
     name: 'SearchTab',
 
     components: {
-        InventorySearchResults
+        InventorySearchResults,
+        SuggestionInput
     },
 
     props: {
@@ -325,16 +327,12 @@ export default defineComponent({
                 <!-- Location -->
                 <div class="mb-3">
                     <label class="form-label">{{ t('inventory.search.location') }}</label>
-                    <input
+                    <suggestion-input
                         v-model="filters.shelf_location"
-                        type="text"
                         class="form-control form-control-sm"
-                        list="search-shelf-location-suggestions"
+                        :options="[{ value: '__none__', label: t('inventory.search.not_defined') }]"
                         :placeholder="t('inventory.search.location_placeholder')"
                     />
-                    <datalist id="search-shelf-location-suggestions">
-                        <option value="__none__">{{ t('inventory.search.not_defined') }}</option>
-                    </datalist>
                 </div>
 
                 <!-- Never inventoried checkbox -->
@@ -365,17 +363,12 @@ export default defineComponent({
                 <!-- Medium type -->
                 <div class="mb-3">
                     <label class="form-label">{{ t('inventory.search.medium_type') }}</label>
-                    <input
+                    <suggestion-input
                         v-model="filters.medium_type"
-                        type="text"
                         class="form-control form-control-sm"
-                        list="search-medium-type-suggestions"
+                        :options="[{ value: '__none__', label: t('inventory.search.not_defined') }, ...mediumTypeOptions]"
                         :placeholder="t('inventory.search.all')"
                     />
-                    <datalist id="search-medium-type-suggestions">
-                        <option value="__none__">{{ t('inventory.search.not_defined') }}</option>
-                        <option v-for="option in mediumTypeOptions" :key="option" :value="option">{{ option }}</option>
-                    </datalist>
                 </div>
 
                 <!-- Target audience -->
@@ -393,33 +386,23 @@ export default defineComponent({
                 <!-- Level -->
                 <div class="mb-3">
                     <label class="form-label">{{ t('inventory.search.level') }}</label>
-                    <input
+                    <suggestion-input
                         v-model="filters.level"
-                        type="text"
                         class="form-control form-control-sm"
-                        list="search-level-suggestions"
+                        :options="[{ value: '__none__', label: t('inventory.search.not_defined') }, ...levelOptions]"
                         :placeholder="t('inventory.search.all')"
                     />
-                    <datalist id="search-level-suggestions">
-                        <option value="__none__">{{ t('inventory.search.not_defined') }}</option>
-                        <option v-for="option in levelOptions" :key="option" :value="option">{{ option }}</option>
-                    </datalist>
                 </div>
 
                 <!-- Language -->
                 <div class="mb-3">
                     <label class="form-label">{{ t('inventory.search.language') }}</label>
-                    <input
+                    <suggestion-input
                         v-model="filters.language"
-                        type="text"
                         class="form-control form-control-sm"
-                        list="search-language-suggestions"
+                        :options="[{ value: '__none__', label: t('inventory.search.not_defined') }, ...languageOptions]"
                         :placeholder="t('inventory.search.all')"
                     />
-                    <datalist id="search-language-suggestions">
-                        <option value="__none__">{{ t('inventory.search.not_defined') }}</option>
-                        <option v-for="option in languageOptions" :key="option" :value="option">{{ option }}</option>
-                    </datalist>
                 </div>
 
                 <!-- Publication year min -->

@@ -5,10 +5,11 @@
 const { defineComponent } = Vue;
 const { useI18n } = VueI18n;
 import DataTable from '../ui/DataTable.js';
+import SuggestionInput from '../ui/SuggestionInput.js';
 
 export default defineComponent({
     name: 'CatalogSettingsForm',
-    components: { DataTable },
+    components: { DataTable, SuggestionInput },
 
 
     props: {
@@ -125,14 +126,12 @@ export default defineComponent({
                                     <button type="button" class="btn btn-outline-secondary" :disabled="idx === localRules.length - 1" @click="$emit('move-call-number-rule-down', idx)"><i class="bi bi-arrow-down"></i></button>
                                 </div>
                             </td>
-                            <td><input v-model="rule.medium_type" type="text" class="form-control form-control-sm" list="settings-medium-suggestions" :placeholder="t('settings.all_any')" /></td>
-                            <td><input v-model="rule.shelf_location" type="text" class="form-control form-control-sm" list="settings-shelf-suggestions" :placeholder="t('settings.all_any')" /></td>
+                            <td><suggestion-input v-model="rule.medium_type" class="form-control form-control-sm" :options="mediumTypesOptions" :placeholder="t('settings.all_any')" /></td>
+                            <td><suggestion-input v-model="rule.shelf_location" class="form-control form-control-sm" :options="shelfLocationLabels" :placeholder="t('settings.all_any')" /></td>
                             <td><input v-model="rule.pattern" type="text" class="form-control form-control-sm" :placeholder="t('settings.manual_entry_placeholder')" /></td>
                             <td><button type="button" class="btn btn-sm btn-outline-danger" @click="$emit('remove-call-number-rule', idx)"><i class="bi bi-trash"></i></button></td>
                         </template>
                     </data-table>
-                    <datalist id="settings-shelf-suggestions"><option v-for="s in shelfLocationLabels" :key="s" :value="s">{{ s }}</option></datalist>
-                    <datalist id="settings-medium-suggestions"><option v-for="m in mediumTypesOptions" :key="m" :value="m">{{ m }}</option></datalist>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-primary mt-2" @click="$emit('add-call-number-rule')"><i class="bi bi-plus-circle me-1"></i>{{ t('settings.rule_add') }}</button>
                 <div class="card bg-light mt-3"><div class="card-body py-2">

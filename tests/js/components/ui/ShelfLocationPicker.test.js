@@ -30,6 +30,23 @@ describe('ShelfLocationPicker', () => {
         expect(wrapper.emitted('update:modelValue')).toEqual([['New shelf']]);
     });
 
+    it('shows the location suggestions on focus before typing', async () => {
+        const wrapper = mountPicker();
+        await wrapper.get('input[type="text"]').trigger('focus');
+        expect(document.body.querySelectorAll('[role="option"]')).toHaveLength(2);
+    });
+
+    it('shows matching location suggestions while typing and selects the canonical label', async () => {
+        const wrapper = mountPicker();
+        await wrapper.get('input[type="text"]').setValue('docu');
+
+        const suggestions = document.body.querySelectorAll('[role="option"]');
+        expect(suggestions).toHaveLength(1);
+        expect(suggestions[0].textContent).toBe('Documentaires');
+        suggestions[0].click();
+        expect(wrapper.emitted('update:modelValue')).toContainEqual(['Documentaires']);
+    });
+
     it('opens the location selector and emits a selected location or clear option', async () => {
         const wrapper = mountPicker({ extraOptions: [{ label: '__clear__', display: 'Clear' }] });
         await wrapper.get('button').trigger('click');

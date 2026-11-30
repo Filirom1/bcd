@@ -12,13 +12,13 @@
  */
 
 import { autoTextColor } from '../../utils/colors.js';
+import SuggestionInput from './SuggestionInput.js';
 
 const { defineComponent, ref, computed } = Vue;
 const { useI18n } = VueI18n;
-let pickerInstanceId = 0;
-
 export default defineComponent({
     name: 'ShelfLocationPicker',
+    components: { SuggestionInput },
 
     props: {
         modelValue: {
@@ -46,11 +46,11 @@ export default defineComponent({
 
     emits: ['update:modelValue'],
 
-    setup(props, { emit }) {
+    setup(props, { emit, expose }) {
         const { t } = useI18n();
         const open = ref(false);
-        const inputListId = `shelf-location-options-${++pickerInstanceId}`;
-
+        const textInput = ref(null);
+        expose({ focus: () => textInput.value?.focus() });
         // Match current value against locations list
         const matchedEntry = computed(() => {
             const val = (props.modelValue || '').trim();
@@ -89,10 +89,6 @@ export default defineComponent({
             open.value = false;
         }
 
-        function onInput(e) {
-            emit('update:modelValue', e.target.value);
-        }
-
         function toggle() {
             open.value = !open.value;
         }
@@ -110,7 +106,7 @@ export default defineComponent({
 
         return {
             open, badgeStyle, hasBadgeColor, locationButtons,
-            inputListId, select, onInput, toggle, t
+            select, toggle, t, emit
         };
     },
 
@@ -125,20 +121,16 @@ export default defineComponent({
         :style="[badgeStyle, { transition: 'background .2s' }]"
       ></div>
       <!-- Text input -->
-      <input
-        type="text"
-        :value="modelValue"
-        :list="inputListId"
+      <suggestion-input
+        ref="textInput"
+        :model-value="modelValue"
+        :options="locations.map(entry => entry.label)"
+        portal
         :placeholder="placeholder || t('catalog.shelf_location_placeholder')"
         :class="['form-control border-0 rounded-0', inputClass]"
         style="box-shadow:none;"
-        @input="onInput"
+        @update:model-value="emit('update:modelValue', $event)"
       />
-            <datalist :id="inputListId">
-                <option v-for="entry in locations" :key="entry.label" :value="entry.label">
-                    {{ entry.label }}
-                </option>
-            </datalist>
     </div>
     <!-- Toggle button -->
     <button

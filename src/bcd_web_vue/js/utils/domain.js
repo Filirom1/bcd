@@ -49,6 +49,15 @@ export function normalizeText(value) {
     return String(value ?? '').normalize('NFD').replace(/([A-Za-z])[\u0300-\u036f]/g, '$1').toLowerCase().trim();
 }
 
+/**
+ * Normalizes suggestion matching: accents, case and all whitespace are ignored.
+ * @param {string|null|undefined} value
+ * @returns {string}
+ */
+export function normalizeSuggestionText(value) {
+    return normalizeAscii(value).toLocaleLowerCase().replace(/[\s\uFEFF]+/g, '');
+}
+
 export const DEWEY_DEFAULT_COLORS = Object.freeze([
     '#000000', '#9e6633', '#f20000', '#ff9813', '#ffee00',
     '#409d42', '#0fafe9', '#98238b', '#d3d5d4', '#ffffff'

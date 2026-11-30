@@ -16,9 +16,11 @@
 const { defineComponent, computed, nextTick, onMounted, ref, watch } = Vue;
 const { useI18n } = VueI18n;
 import { AUDIENCE_VALUES, BINDING_TYPE_VALUES, parseCsv } from '../../utils/domain.js';
+import SuggestionInput from '../ui/SuggestionInput.js';
 
 export default defineComponent({
     name: 'BibliographicFields',
+    components: { SuggestionInput },
 
     props: {
         // The bibliographic form object (mutated in place via v-model).
@@ -232,12 +234,11 @@ export default defineComponent({
           <div class="row mb-2 align-items-center" v-if="editMode || hasValue('medium_type')">
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.medium_type') }}</label>
             <div class="col-sm-9">
-              <input type="text" v-model="form.medium_type" list="bf-medium-suggestions"
-                :class="editMode ? 'form-control' : 'form-control-plaintext'"
-                :readonly="!editMode" :placeholder="!editMode ? '—' : t('bibliographic.placeholder_medium_type')" @input="set('medium_type', form.medium_type)" />
-              <datalist id="bf-medium-suggestions" v-if="editMode">
-                <option v-for="m in mediumTypeSuggestions" :key="m" :value="m">{{ m }}</option>
-              </datalist>
+              <suggestion-input v-if="editMode" :model-value="form.medium_type" :options="mediumTypeSuggestions"
+                class="form-control" :placeholder="t('bibliographic.placeholder_medium_type')"
+                @update:model-value="set('medium_type', $event)" />
+              <input v-else type="text" :value="form.medium_type"
+                class="form-control-plaintext" readonly placeholder="—" />
             </div>
           </div>
 
@@ -258,12 +259,11 @@ export default defineComponent({
           <div class="row mb-2 align-items-center" v-if="editMode || hasValue('level')">
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.level') }}</label>
             <div class="col-sm-9">
-              <input type="text" v-model="form.level" list="bf-level-suggestions"
-                :class="editMode ? 'form-control' : 'form-control-plaintext'"
-                :readonly="!editMode" :placeholder="!editMode ? '—' : t('bibliographic.placeholder_level')" @input="set('level', form.level)" />
-              <datalist id="bf-level-suggestions" v-if="editMode">
-                <option v-for="level in levelSuggestions" :key="level" :value="level">{{ level }}</option>
-              </datalist>
+              <suggestion-input v-if="editMode" :model-value="form.level" :options="levelSuggestions"
+                class="form-control" :placeholder="t('bibliographic.placeholder_level')"
+                @update:model-value="set('level', $event)" />
+              <input v-else type="text" :value="form.level"
+                class="form-control-plaintext" readonly placeholder="—" />
             </div>
           </div>
 
@@ -271,11 +271,9 @@ export default defineComponent({
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.language') }}</label>
             <div class="col-sm-9">
               <div v-if="!editMode" class="form-control-plaintext">{{ getLanguageDisplay || '—' }}</div>
-              <input v-else type="text" class="form-control" :value="form.language" list="bf-language-suggestions"
-                :placeholder="t('bibliographic.placeholder_language')" @input="set('language', $event.target.value)" />
-              <datalist id="bf-language-suggestions" v-if="editMode">
-                <option v-for="lang in languageSuggestions" :key="lang" :value="lang">{{ lang }}</option>
-              </datalist>
+              <suggestion-input v-else :model-value="form.language" :options="languageSuggestions"
+                class="form-control" :placeholder="t('bibliographic.placeholder_language')"
+                @update:model-value="set('language', $event)" />
             </div>
           </div>
 
