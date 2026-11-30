@@ -86,6 +86,7 @@ export default defineComponent({
         // State
         const barcode = ref('');
         const barcodeInput = ref(null);
+        const shelfLocationInput = ref(null);
         const callNumber = ref('');
         const callNumberInput = ref(null);
         const shelfLocation = ref('');
@@ -162,6 +163,14 @@ export default defineComponent({
         // Keep the scanner workflow keyboard-friendly.  The input is disabled
         // while the request is running, which makes the browser drop focus;
         // autofocus alone cannot restore it after that happens.
+        const focusInitialInput = () => {
+            nextTick(() => {
+                if (loading.value) return;
+                if (isPeriodical.value) shelfLocationInput.value?.focus();
+                else barcodeInput.value?.focus();
+            });
+        };
+
         const focusNextInput = () => {
             nextTick(() => {
                 if (loading.value) return;
@@ -175,7 +184,7 @@ export default defineComponent({
         // The model suggestion is asynchronous.  It may replace the static
         // medium-type default, but never overwrites a librarian's edit.
         onMounted(async () => {
-            focusNextInput();
+            focusInitialInput();
             await loadExistingItems();
             try {
                 const result = await apiClient.post('/catalog/shelf-suggestion', {
@@ -232,7 +241,7 @@ export default defineComponent({
             createdItems.value = [];
             existingItems.value = [];
             loadExistingItems();
-            focusNextInput();
+            focusInitialInput();
         });
 
         /**
@@ -413,6 +422,7 @@ export default defineComponent({
         return {
             barcode,
             barcodeInput,
+            shelfLocationInput,
             callNumber,
             callNumberInput,
             shelfLocation,
@@ -503,36 +513,36 @@ export default defineComponent({
             </div>
 
             <form @submit.prevent="createItem">
-                <!-- Issue number field (periodicals only) -->
-                <div v-if="isPeriodical" class="mb-3">
-                    <label class="form-label">
-                        {{ $t('periodical.issue_number') }}
-                        <span class="text-danger">*</span>
-                    </label>
-                    <input
-                        ref="callNumberInput"
-                        v-model="callNumber"
-                        type="text"
-                        class="form-control"
-                        :placeholder="$t('periodical.issue_number_placeholder')"
-                        :disabled="loading"
-                        @keydown.enter.prevent="$refs.barcodeInput?.focus()"
-                    />
-                </div>
-
-                <!-- Shelf location is used for all media; call number is also used for non-periodicals. -->
+                <!-- Keep the physical-location fields in the same order for every medium. -->
                 <div class="row g-3 mb-3">
-                    <div :class="isPeriodical ? 'col-md-12' : 'col-md-6'">
+                    <div class="col-md-6">
                         <label class="form-label">{{ $t('catalog.shelf_location') }}</label>
                         <shelf-location-picker
+                            ref="shelfLocationInput"
                             v-model="shelfLocation"
                             :locations="shelfLocationOptions"
                             :disabled="loading"
                         />
                     </div>
-                    <div v-if="!isPeriodical" class="col-md-6">
-                        <label class="form-label">{{ $t('catalog.call_number') }}</label>
+                    <div class="col-md-6">
+                        <label v-if="isPeriodical" for="periodical-issue-number" class="form-label">
+                            {{ $t('periodical.issue_number') }}
+                            <span class="text-danger">*</span>
+                        </label>
+                        <label v-else class="form-label">{{ $t('catalog.call_number') }}</label>
+                        <input
+                            v-if="isPeriodical"
+                            id="periodical-issue-number"
+                            ref="callNumberInput"
+                            v-model="callNumber"
+                            type="text"
+                            class="form-control"
+                            :placeholder="$t('periodical.issue_number_placeholder')"
+                            :disabled="loading"
+                            @keydown.enter.prevent="$refs.barcodeInput?.focus()"
+                        />
                         <dewey-picker
+                            v-else
                             v-model="callNumber"
                             :colors="deweyColors"
                             :enabled="deweyEnabled"
@@ -559,7 +569,6 @@ export default defineComponent({
                                 :placeholder="$t('cataloging.item_barcode_placeholder')"
                                 :disabled="loading"
                                 @keydown="handleKeypress"
-                                autofocus
                             />
                         </div>
                     </div>

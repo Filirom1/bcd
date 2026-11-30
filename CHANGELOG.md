@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Reordered periodical copy entry to focus shelf location first, followed by issue number and barcode.
 - Added accent-, case-, and whitespace-insensitive suggestions to catalog and inventory fields; shelf locations are suggested as soon as the field receives focus.
 - Added a class-list shortcut to open borrowers filtered to the selected class.
 - Added reviewed catalog-notice enrichment and explicit selection transfer across Reports, Catalog, and Inventory, with safer cancellation and protection against overwriting newer edits.

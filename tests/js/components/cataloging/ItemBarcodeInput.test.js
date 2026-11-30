@@ -7,6 +7,15 @@ import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 import { useAppState } from '../../../../src/bcd_web_vue/js/composables/useAppState.js';
 import { useNotification } from '../../../../src/bcd_web_vue/js/composables/useNotification.js';
 
+const ShelfLocationPickerStub = {
+    setup(_props, { expose }) {
+        expose({
+            focus: () => document.querySelector('[data-testid="shelf-location-input"]')?.focus()
+        });
+    },
+    template: '<input data-testid="shelf-location-input" />'
+};
+
 function mountInput(props = {}, mountOptions = {}) {
     return mount(ItemBarcodeInput, {
         props: {
@@ -19,7 +28,7 @@ function mountInput(props = {}, mountOptions = {}) {
             mocks: { $t: key => key },
             stubs: {
                 DeweyPicker: true,
-                ShelfLocationPicker: true
+                ShelfLocationPicker: ShelfLocationPickerStub
             }
         },
         ...mountOptions
@@ -310,6 +319,22 @@ describe('ItemBarcodeInput', () => {
         wrapper.vm.barcode = 'ERROR';
         await wrapper.vm.createItem();
         expect(wrapper.vm.loading).toBe(false);
+    });
+
+    it('orders periodical location, issue number, and barcode and focuses the location first', async () => {
+        const wrapper = mountInput(
+            { recordIdentifierType: 'issn' },
+            { attachTo: document.body }
+        );
+        await flushPromises();
+
+        const location = wrapper.get('[data-testid="shelf-location-input"]').element;
+        const issue = wrapper.get('#periodical-issue-number').element;
+        const barcode = wrapper.get('#item-barcode-input').element;
+        expect(location.compareDocumentPosition(issue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(issue.compareDocumentPosition(barcode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(document.activeElement).toBe(location);
+        wrapper.unmount();
     });
 
     it('requires an issue number for periodicals and clears it after creation', async () => {
