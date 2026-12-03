@@ -97,6 +97,13 @@ def setup_logging() -> dict:
                 "level": "WARNING" if settings.environment == "production" else "INFO",
                 "propagate": False,
             },
+            # Route application messages directly to both handlers instead of
+            # relying on root propagation, which can be replaced by servers.
+            "src.bcd_api": {
+                "handlers": ["console", "file"],
+                "level": level,
+                "propagate": False,
+            },
             "urllib3": {"level": "WARNING"},
             "sqlalchemy.engine": {"level": "WARNING"},
         },

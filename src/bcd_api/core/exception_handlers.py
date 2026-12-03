@@ -21,7 +21,14 @@ def register_handlers(app: FastAPI) -> None:
 
 async def bcd_exception_handler(request: Request, exc: BCDException) -> JSONResponse:
     """Handle custom BCD exceptions with error codes and context."""
-    logger.warning(f"BCD Exception: {exc.detail} - {getattr(exc, 'error_code', 'UNKNOWN_ERROR')}")
+    logger.error(
+        "BCD exception (HTTP %s %s %s): %s - %s",
+        exc.status_code,
+        request.method,
+        request.url.path,
+        exc.detail,
+        getattr(exc, "error_code", "UNKNOWN_ERROR"),
+    )
     content = {
         "success": False,
         "error": exc.detail,
@@ -38,7 +45,13 @@ async def validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
     """Handle Pydantic validation errors."""
-    logger.warning(f"Validation error on {request.url.path}: {exc.errors()}")
+    logger.error(
+        "Request validation failed (HTTP %s %s %s): %s",
+        status.HTTP_422_UNPROCESSABLE_ENTITY,
+        request.method,
+        request.url.path,
+        exc.errors(),
+    )
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={

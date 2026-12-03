@@ -25,5 +25,21 @@ describe('LogsSection', () => {
 
         expect(get).toHaveBeenCalledTimes(2);
         expect(wrapper.vm.content).toBe('second\n');
+        wrapper.unmount();
+    });
+
+    it('scrolls to the newest log entry after loading', async () => {
+        vi.spyOn(apiClient, 'get').mockResolvedValue({
+            content: 'older log\nlatest error\n',
+            updated_at: '2026-12-02T16:00:00Z',
+        });
+        vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(500);
+        const wrapper = mount(LogsSection);
+        await flushPromises();
+        const container = wrapper.find('[data-test="logs-container"]').element;
+
+        expect(container.scrollTop).toBe(500);
+        expect(wrapper.vm.content).toContain('latest error');
+        wrapper.unmount();
     });
 });
