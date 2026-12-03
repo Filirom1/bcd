@@ -392,6 +392,11 @@ describe('BorrowerDetail', () => {
         wrapper.vm.holdSearch = 'book';
         await wrapper.vm.searchBooksForHold();
         expect(wrapper.vm.holdResults).toHaveLength(1);
+        expect(getSpy).toHaveBeenCalledWith(
+            '/catalog/bibliographic/search',
+            { q: 'book', limit: 6 },
+            { skipGlobalLoading: true }
+        );
 
         await wrapper.vm.createHold(42);
         expect(postSpy).toHaveBeenCalledWith('/holds', expect.objectContaining({ borrower_id: 1, bibliographic_record_id: 42 }));
@@ -467,6 +472,24 @@ describe('BorrowerDetail', () => {
         expect(deleteSpy).toHaveBeenCalledWith('/holds/1');
         expect(wrapper.vm.holds).toEqual([]);
         expect(postSpy).toHaveBeenCalledTimes(4);
+    });
+
+    it('shows a translated visible alert when a book without copies cannot be reserved', async () => {
+        mockBorrowerApi();
+        vi.spyOn(apiClient, 'post').mockRejectedValue({
+            code: 'no_items_for_record',
+            message: 'Bibliographic record has no items to reserve'
+        });
+        const wrapper = mountDetail({ initialMode: 'view' });
+        await flushPromises();
+        wrapper.vm.activeTab = 'holds';
+        await flushPromises();
+
+        await wrapper.vm.createHold(42);
+        await flushPromises();
+
+        expect(wrapper.vm.holdFormMessage.text).toBe('holds.no_items_for_record');
+        expect(wrapper.find('.alert-danger').text()).toBe('holds.no_items_for_record');
     });
 
     it('handles history errors and changes both page and page size', async () => {
@@ -761,7 +784,7 @@ describe('BorrowerDetail', () => {
 
         await wrapper.vm.createHold(9);
         expect(post).toHaveBeenCalledWith('/holds', expect.any(Object));
-        expect(wrapper.vm.holdFormMessage).toEqual({ type: 'error', text: 'errors.generic' });
+        expect(wrapper.vm.holdFormMessage).toEqual({ type: 'danger', text: 'errors.generic' });
 
         wrapper.vm.isEditMode = true;
         await wrapper.vm.handleSubmit();

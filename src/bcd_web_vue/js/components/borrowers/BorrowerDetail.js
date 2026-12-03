@@ -751,13 +751,17 @@ export default {
             holdSearchLoading.value = true;
             holdFormMessage.value = null;
             try {
-                const data = await apiClient.get('/catalog/bibliographic/search', { q, limit: 6 });
+                const data = await apiClient.get(
+                    '/catalog/bibliographic/search',
+                    { q, limit: 6 },
+                    { skipGlobalLoading: true }
+                );
                 const normalized = normalizeCollection(data);
                 holdResults.value = normalized.items;
             } catch (error) {
                 holdResults.value = [];
                 holdFormMessage.value = {
-                    type: 'error',
+                    type: 'danger',
                     text: getLocalizedErrorMessage(error, t, 'errors.generic')
                 };
             } finally {
@@ -786,7 +790,7 @@ export default {
                 }
             } catch (err) {
                 holdFormMessage.value = {
-                    type: 'error',
+                    type: 'danger',
                     text: getLocalizedErrorMessage(err, t, 'errors.generic', {
                         borrower_blocked: 'holds.error_blocked'
                     })

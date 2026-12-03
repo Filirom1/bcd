@@ -93,6 +93,18 @@ describe('RecordDetail', () => {
         expect(wrapper.vm.items[0].status).toBe('available');
     });
 
+    it('keeps the reserve action with the holds list instead of duplicating it in the sidebar', async () => {
+        const wrapper = mountDetail();
+        await flushPromises();
+
+        expect(wrapper.find('[data-testid="record-detail-reserve-button"]').exists()).toBe(false);
+
+        wrapper.vm.activeTab = 'holds';
+        await flushPromises();
+
+        expect(wrapper.findAll('[data-testid="record-detail-reserve-button"]')).toHaveLength(1);
+    });
+
     it('displays due dates for on-loan copies', async () => {
         const wrapper = mountDetail();
         await flushPromises();
@@ -373,6 +385,11 @@ describe('RecordDetail', () => {
 
         const signal = new AbortController().signal;
         await expect(wrapper.vm.fetchBorrowers('Amira', signal)).resolves.toEqual([{ id: 7, borrower_id: 'B-7' }]);
+        expect(getSpy).toHaveBeenCalledWith(
+            '/borrowers',
+            { q: 'Amira', limit: 10 },
+            { signal, skipGlobalLoading: true }
+        );
         const html = wrapper.vm.formatBorrowerResult({
             borrower_id: 'B-7', first_name: 'A', last_name: 'B', blocked: true, has_overdue: true, class_name: 'CM2'
         });

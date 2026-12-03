@@ -383,7 +383,11 @@ export default defineComponent({
         };
 
         const fetchBorrowers = async (query, signal) => {
-            const data = await apiClient.get('/borrowers', { q: query, limit: 10 }, { signal });
+            const data = await apiClient.get(
+                '/borrowers',
+                { q: query, limit: 10 },
+                { signal, skipGlobalLoading: true }
+            );
             const normalized = normalizeCollection(data);
             return normalized.items;
         };
@@ -780,27 +784,6 @@ export default defineComponent({
                                     {{ items.filter(i => i.status === 'available').length }} {{ t('catalog.available').toLowerCase() }}
                                 </small>
                             </div>
-                            <div class="card-footer p-2" v-if="!isEditMode">
-                                <button
-                                    class="btn btn-sm btn-outline-primary w-100"
-                                    @click="showReserveForm = !showReserveForm; reserveMessage = null"
-                                >
-                                    <i class="bi bi-bookmark-plus me-1"></i>{{ t('holds.reserve_for') }}
-                                </button>
-                                <div v-if="showReserveForm" class="mt-2">
-                                    <div v-if="reserveMessage" :class="['alert', 'alert-' + reserveMessage.type, 'py-1', 'small', 'mb-2']">
-                                        {{ reserveMessage.text }}
-                                    </div>
-                                    <autocomplete-input
-                                        v-model="reserveBorrowerQuery"
-                                        :placeholder="t('borrowers.search_placeholder')"
-                                        :fetch-results="fetchBorrowers"
-                                        :format-result="formatBorrowerResult"
-                                        :disabled="reserveLoading"
-                                        @select="createHold"
-                                    />
-                                </div>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -872,6 +855,28 @@ export default defineComponent({
 
                     <!-- Holds Tab -->
                     <div v-if="!isEditMode && activeTab === 'holds'">
+                        <div class="d-flex justify-content-end mb-3">
+                            <button
+                                class="btn btn-sm btn-outline-primary"
+                                data-testid="record-detail-reserve-button"
+                                @click="showReserveForm = !showReserveForm; reserveMessage = null"
+                            >
+                                <i class="bi bi-bookmark-plus me-1"></i>{{ t('holds.reserve_for') }}
+                            </button>
+                        </div>
+                        <div v-if="showReserveForm" class="mb-3">
+                            <div v-if="reserveMessage" :class="['alert', 'alert-' + reserveMessage.type, 'py-1', 'small', 'mb-2']">
+                                {{ reserveMessage.text }}
+                            </div>
+                            <autocomplete-input
+                                v-model="reserveBorrowerQuery"
+                                :placeholder="t('borrowers.search_placeholder')"
+                                :fetch-results="fetchBorrowers"
+                                :format-result="formatBorrowerResult"
+                                :disabled="reserveLoading"
+                                @select="createHold"
+                            />
+                        </div>
                         <div v-if="holdsLoadError" class="alert alert-danger" data-testid="holds-load-error">
                             {{ holdsLoadError }}
                         </div>
