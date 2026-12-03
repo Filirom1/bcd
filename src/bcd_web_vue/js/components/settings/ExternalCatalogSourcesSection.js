@@ -21,6 +21,9 @@ export default defineComponent({
         const { handleError } = useErrorHandler(t);
         const testing = ref(null);
         const testStatus = ref({});
+        const coverArchiveInput = ref(null);
+        const importingCovers = ref(false);
+        const exportingCovers = ref(false);
 
         const sources = computed(() => [
             { key: 'bnf', labelKey: 'cataloging.source_bnf', enabledKey: 'bnf_enabled', timeoutKey: 'bnf_timeout', sample: '9782070612758' },
@@ -92,7 +95,39 @@ export default defineComponent({
             }
         };
 
-        return { t, sources, coverSources, testing, testStatus, testSource, testCoverSource };
+        const importCoverArchive = async (event) => {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const formData = new FormData();
+            formData.append('file', file);
+            importingCovers.value = true;
+            try {
+                const result = await apiClient.post('/admin/covers/import', formData);
+                success(t('settings.covers_import_done', result));
+            } catch (error) {
+                handleError(error);
+            } finally {
+                importingCovers.value = false;
+                event.target.value = '';
+            }
+        };
+
+        const exportCoverArchive = async () => {
+            exportingCovers.value = true;
+            try {
+                await apiClient.download('/admin/covers/export', 'bcd-covers.zip');
+            } catch (error) {
+                handleError(error);
+            } finally {
+                exportingCovers.value = false;
+            }
+        };
+
+        return {
+            t, sources, coverSources, testing, testStatus, testSource, testCoverSource,
+            coverArchiveInput, importingCovers, exportingCovers,
+            importCoverArchive, exportCoverArchive
+        };
     },
 
     template: `
@@ -205,6 +240,39 @@ export default defineComponent({
                     <span class="input-group-text">{{ t('settings.seconds') }}</span>
                 </div>
                 <small class="form-text text-muted">{{ t('settings.cover_download_delay_help') }}</small>
+            </div>
+            <div class="mt-4 border-top pt-3" data-testid="cover-archive-tools">
+                <h5 class="mb-2"><i class="bi bi-file-zip me-1"></i>{{ t('settings.covers_archive_title') }}</h5>
+                <p class="text-muted small">{{ t('settings.covers_archive_help') }}</p>
+                <input
+                    ref="coverArchiveInput"
+                    class="d-none"
+                    type="file"
+                    accept=".zip,application/zip"
+                    @change="importCoverArchive"
+                />
+                <div class="d-flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary"
+                        :disabled="importingCovers || exportingCovers"
+                        @click="coverArchiveInput?.click()"
+                    >
+                        <span v-if="importingCovers" class="spinner-border spinner-border-sm me-1"></span>
+                        <i v-else class="bi bi-cloud-arrow-up me-1"></i>
+                        {{ importingCovers ? t('settings.covers_importing') : t('settings.covers_import_button') }}
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        :disabled="importingCovers || exportingCovers"
+                        @click="exportCoverArchive"
+                    >
+                        <span v-if="exportingCovers" class="spinner-border spinner-border-sm me-1"></span>
+                        <i v-else class="bi bi-cloud-arrow-down me-1"></i>
+                        {{ exportingCovers ? t('settings.covers_exporting') : t('settings.covers_export_button') }}
+                    </button>
+                </div>
             </div>
         </div>
     `

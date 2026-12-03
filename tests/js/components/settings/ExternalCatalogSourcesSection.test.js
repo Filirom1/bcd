@@ -28,6 +28,7 @@ describe('ExternalCatalogSourcesSection', () => {
             'custom_url', 'amazon', 'openlibrary', 'google_books', 'geobib'
         ]);
         expect(wrapper.find('[data-testid="external-cover-sources"]').exists()).toBe(true);
+        expect(wrapper.find('[data-testid="cover-archive-tools"]').exists()).toBe(true);
     });
 
     it('tests a cover source through the cover-source endpoint', async () => {
@@ -95,5 +96,35 @@ describe('ExternalCatalogSourcesSection', () => {
         expect(useNotification().notifications.value).toEqual([
             expect.objectContaining({ type: 'warning' })
         ]);
+    });
+
+    it('uploads a selected cover ZIP and reports the import summary', async () => {
+        vi.spyOn(apiClient, 'post').mockResolvedValue({ imported: 3, associated: 2, skipped: 1 });
+        const wrapper = mount(ExternalCatalogSourcesSection, {
+            props: { settings: {} }
+        });
+        const file = new File(['zip'], 'covers.zip', { type: 'application/zip' });
+
+        await wrapper.vm.importCoverArchive({ target: { files: [file], value: 'selected' } });
+
+        const [endpoint, formData] = apiClient.post.mock.calls[0];
+        expect(endpoint).toBe('/admin/covers/import');
+        expect(formData.get('file')).toBe(file);
+        expect(useNotification().notifications.value).toEqual([
+            expect.objectContaining({ type: 'success' })
+        ]);
+    });
+
+    it('downloads the local cover archive', async () => {
+        vi.spyOn(apiClient, 'download').mockResolvedValue();
+        const wrapper = mount(ExternalCatalogSourcesSection, {
+            props: { settings: {} }
+        });
+
+        await wrapper.vm.exportCoverArchive();
+
+        expect(apiClient.download).toHaveBeenCalledWith(
+            '/admin/covers/export', 'bcd-covers.zip'
+        );
     });
 });
