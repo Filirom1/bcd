@@ -36,6 +36,10 @@ export default {
         settings: {
             type: Object,
             default: null
+        },
+        fieldMaxLength: {
+            type: Function,
+            default: () => null
         }
     },
 
@@ -355,6 +359,8 @@ export default {
                                     <suggestion-input
                                         class="form-control"
                                         v-model="fields.level"
+                                        name="level"
+                                        :maxlength="fieldMaxLength('level') || undefined"
                                         :options="levelSuggestions"
                                         :placeholder="t('admin.level_placeholder') || 'e.g., CP, CE1, CM2'"
                                     />
@@ -364,7 +370,7 @@ export default {
                                 <!-- Target Audience -->
                                 <div class="mb-3">
                                     <label class="form-label">{{ t('admin.target_audience') }}</label>
-                                    <select class="form-select" v-model="fields.target_audience">
+                                    <select class="form-select" name="target_audience" v-model="fields.target_audience">
                                         <option value="">— {{ t('common.no') }} {{ t('common.change') }} —</option>
                                         <option v-for="audience in audienceOptions" :key="audience.value" :value="audience.value">
                                             {{ audience.label }}
@@ -378,6 +384,8 @@ export default {
                                     <suggestion-input
                                         class="form-control"
                                         v-model="fields.language"
+                                        name="language"
+                                        :maxlength="fieldMaxLength('language') || undefined"
                                         :options="languageSuggestions"
                                         :placeholder="t('admin.language_placeholder') || 'e.g., fr, en, es'"
                                     />
@@ -390,6 +398,8 @@ export default {
                                     <suggestion-input
                                         class="form-control"
                                         v-model="fields.medium_type"
+                                        name="medium_type"
+                                        :maxlength="fieldMaxLength('medium_type') || undefined"
                                         :options="mediumTypeSuggestions"
                                         :placeholder="t('admin.medium_type_placeholder') || 'e.g., Livre, CD, DVD, Bande dessinée'"
                                     />
@@ -403,6 +413,8 @@ export default {
                                         type="text"
                                         class="form-control"
                                         v-model="fields.publisher"
+                                        name="publisher"
+                                        :maxlength="fieldMaxLength('publisher') || undefined"
                                         :placeholder="t('admin.publisher_placeholder') || 'e.g., Gallimard, Hachette'"
                                     />
                                     <small class="form-text text-muted">{{ t('admin.publisher_hint') || 'Publisher name' }}</small>
@@ -415,6 +427,8 @@ export default {
                                         type="text"
                                         class="form-control"
                                         v-model="fields.collection"
+                                        name="collection"
+                                        :maxlength="fieldMaxLength('collection') || undefined"
                                         :placeholder="t('admin.collection_placeholder') || 'e.g., Castor Poche, Max et Lili'"
                                     />
                                     <small class="form-text text-muted">{{ t('admin.collection_hint') || 'Collection or series name' }}</small>
@@ -423,7 +437,7 @@ export default {
                                 <!-- Binding Type -->
                                 <div class="mb-3">
                                     <label class="form-label">{{ t('admin.binding_type') }}</label>
-                                    <select class="form-select" v-model="fields.binding_type">
+                                    <select class="form-select" name="binding_type" v-model="fields.binding_type">
                                         <option value="">— {{ t('common.no') }} {{ t('common.change') }} —</option>
                                         <option v-for="binding in bindingTypeOptions" :key="binding.value" :value="binding.value">
                                             {{ binding.label }}

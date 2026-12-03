@@ -10,6 +10,11 @@ import { apiClient } from '../api/client.js';
 import { useAppState } from '../composables/useAppState.js';
 import { useNotification } from '../composables/useNotification.js';
 import { useErrorHandler } from '../composables/useErrorHandler.js';
+import {
+    constraintUnavailableMessage,
+    reportConstraintErrors,
+    useRequestConstraints
+} from '../composables/useRequestConstraints.js';
 import { logger } from '../utils/logger.js';
 import LoadingSpinner from '../components/ui/LoadingSpinner.js';
 import HelpPanel from '../components/ui/HelpPanel.js';
@@ -36,8 +41,10 @@ export default defineComponent({
         const { t, locale } = useI18n();
         const route = useRoute();
         const { saveSettings: saveGlobalSettings, setLocale } = useAppState();
-        const { success } = useNotification();
+        const { success, error: showError } = useNotification();
         const { handleError } = useErrorHandler(t);
+        const requestConstraints = useRequestConstraints('PUT', '/admin/settings');
+        const fieldMaxLength = field => requestConstraints.fieldMaxLength(`updates.${field}`);
         const loading = ref(true);
         const saving = ref(false);
         const shelfSuggestionTraining = ref(false);
@@ -88,6 +95,18 @@ export default defineComponent({
                 saving.value = true;
                 const { id, created_at, updated_at, ...updates } = settings.value;
                 logger.debug('Saving settings');
+                const validation = await requestConstraints.validatePayload({ updates });
+                if (!validation.valid) {
+                    const fallbackErrors = reportConstraintErrors(validation, t);
+                    if (Object.keys(fallbackErrors).length) {
+                        const firstError = validation.errors[0];
+                        showError(t('validation.max_length', {
+                            maximum: firstError.maximum,
+                            actual: firstError.actual
+                        }));
+                    }
+                    return;
+                }
                 await apiClient.put('/admin/settings', { updates });
                 originalSettings.value = { ...settings.value };
                 saveGlobalSettings(settings.value);
@@ -98,8 +117,12 @@ export default defineComponent({
                     setLocale(settings.value.language);
                 }
                 success(t('settings.save_success'));
-            } catch (error) {
-                handleError(error);
+            } catch (saveError) {
+                if (saveError.name === 'RequestConstraintError') {
+                    showError(constraintUnavailableMessage(t));
+                } else {
+                    handleError(saveError);
+                }
             } finally {
                 saving.value = false;
             }
@@ -131,7 +154,7 @@ export default defineComponent({
         onMounted(loadSettings);
 
         return {
-            t, loading, saving, settings, appVersion, activeSection, isSettingsForm,
+            t, loading, saving, settings, fieldMaxLength, appVersion, activeSection, isSettingsForm,
             shelfSuggestionTraining, shelfSuggestionStatus,
             saveSettings, resetSettings, trainShelfSuggestion
         };
@@ -154,6 +177,7 @@ export default defineComponent({
                     v-if="isSettingsForm"
                     :section="activeSection"
                     :settings="settings"
+                    :field-max-length="fieldMaxLength"
                     :loading="saving"
                     :shelf-suggestion-status="shelfSuggestionStatus"
                     :shelf-suggestion-training="shelfSuggestionTraining"

@@ -19,6 +19,11 @@ import { apiClient } from '../api/client.js';
 import { useAppState } from '../composables/useAppState.js';
 import { useNotification } from '../composables/useNotification.js';
 import { useErrorHandler } from '../composables/useErrorHandler.js';
+import {
+    constraintUnavailableMessage,
+    reportConstraintErrors,
+    useRequestConstraints
+} from '../composables/useRequestConstraints.js';
 import { useSelection } from '../composables/useSelection.js';
 import {
     navigateWithSelectionTransfer, consumeSelectionTransfer, withoutSelectionTransfer,
@@ -68,6 +73,8 @@ export default defineComponent({
         const { settings } = useAppState();
         const { success, error: showError } = useNotification();
         const { handleError } = useErrorHandler(t);
+        const bulkUpdateConstraints = useRequestConstraints('POST', '/inventory/items/bulk-update');
+        const fieldMaxLength = bulkUpdateConstraints.fieldMaxLength;
         // useGlobalModal kept for future use (openBorrower from record detail)
 
         // Active tab state
@@ -259,12 +266,25 @@ export default defineComponent({
             }
 
             try {
-                const data = await apiClient.post('/inventory/items/bulk-update', {
+                const payload = {
                     item_ids: itemIds,
                     item_updates: pendingBulkEdit.value.item_updates || {},
                     record_updates: pendingBulkEdit.value.record_updates || {},
                     auto_call_number: pendingBulkEdit.value.auto_call_number === true
-                });
+                };
+                const validation = await bulkUpdateConstraints.validatePayload(payload);
+                if (!validation.valid) {
+                    const fallbackErrors = reportConstraintErrors(validation, t);
+                    if (Object.keys(fallbackErrors).length) {
+                        const firstError = validation.errors[0];
+                        showError(t('validation.max_length', {
+                            maximum: firstError.maximum,
+                            actual: firstError.actual
+                        }));
+                    }
+                    return;
+                }
+                const data = await apiClient.post('/inventory/items/bulk-update', payload);
 
                 // Update the items in the working table with the changes we just applied
                 const itemUpdates = pendingBulkEdit.value.item_updates || {};
@@ -340,7 +360,11 @@ export default defineComponent({
                 clearSelection();
                 pendingBulkEdit.value = null;
             } catch (error) {
-                handleError(error, 'inventory.bulk_edit.error');
+                if (error.name === 'RequestConstraintError') {
+                    showError(constraintUnavailableMessage(t));
+                } else {
+                    handleError(error, 'inventory.bulk_edit.error');
+                }
             }
         };
 
@@ -576,6 +600,7 @@ export default defineComponent({
             handleToggleSelectAll,
             handleClear,
             handleBulkApply,
+            fieldMaxLength,
             handleBulkDelete,
             handleEditItem,
             handleEditRecord,
@@ -724,6 +749,7 @@ export default defineComponent({
                             <BulkEditPanel
                                 :selected-count="selectedCount"
                                 :settings="settings"
+                                :field-max-length="fieldMaxLength"
                                 @apply="handleBulkApply"
                                 @delete="handleBulkDelete"
                             />

@@ -13,6 +13,10 @@ export default defineComponent({
         settings: {
             type: Object,
             required: true
+        },
+        fieldMaxLength: {
+            type: Function,
+            default: () => null
         }
     },
 
@@ -31,11 +35,11 @@ export default defineComponent({
             </div>
             <div class="col-md-6">
                 <label for="library_name" class="form-label">{{ t('settings.library_name') }}</label>
-                <input id="library_name" v-model="settings.library_name" type="text" class="form-control" required />
+                <input id="library_name" v-model="settings.library_name" type="text" class="form-control" :maxlength="fieldMaxLength('library_name') || undefined" required />
             </div>
             <div class="col-md-6">
                 <label for="library_code" class="form-label">{{ t('settings.library_code') }}</label>
-                <input id="library_code" v-model="settings.library_code" type="text" class="form-control" />
+                <input id="library_code" v-model="settings.library_code" type="text" class="form-control" :maxlength="fieldMaxLength('library_code') || undefined" />
                 <small class="form-text text-muted">{{ t('settings.library_code_help') }}</small>
             </div>
 
@@ -89,7 +93,7 @@ export default defineComponent({
             </div>
             <div class="col-md-6">
                 <label for="academic_year_current" class="form-label">{{ t('settings.academic_year_current') }}</label>
-                <input id="academic_year_current" v-model="settings.academic_year_current" type="text" class="form-control" pattern="\\d{4}-\\d{4}" placeholder="2024-2025" required />
+                <input id="academic_year_current" v-model="settings.academic_year_current" type="text" class="form-control" :maxlength="fieldMaxLength('academic_year_current') || undefined" pattern="\\d{4}-\\d{4}" placeholder="2024-2025" required />
                 <small class="form-text text-muted">{{ t('settings.academic_year_format') }}</small>
             </div>
 
@@ -131,12 +135,12 @@ export default defineComponent({
             </div>
             <div class="col-md-4">
                 <label for="borrower_barcode_prefix" class="form-label">{{ t('settings.borrower_barcode_prefix') }}</label>
-                <input id="borrower_barcode_prefix" v-model="settings.borrower_barcode_prefix" type="text" class="form-control" maxlength="10" />
+                <input id="borrower_barcode_prefix" v-model="settings.borrower_barcode_prefix" type="text" class="form-control" :maxlength="fieldMaxLength('borrower_barcode_prefix') || undefined" />
                 <small class="form-text text-muted">{{ t('settings.borrower_barcode_prefix_help') }}</small>
             </div>
             <div class="col-md-4">
                 <label for="item_barcode_prefix" class="form-label">{{ t('settings.item_barcode_prefix') }}</label>
-                <input id="item_barcode_prefix" v-model="settings.item_barcode_prefix" type="text" class="form-control" maxlength="10" />
+                <input id="item_barcode_prefix" v-model="settings.item_barcode_prefix" type="text" class="form-control" :maxlength="fieldMaxLength('item_barcode_prefix') || undefined" />
                 <small class="form-text text-muted">{{ t('settings.item_barcode_prefix_help') }}</small>
             </div>
         </div>

@@ -7,6 +7,7 @@ from sqlalchemy.orm import relationship
 
 from src.bcd_api.core.database import Base
 from src.shared.constants import ItemCondition, ItemStatus
+from src.shared.field_constraints import persisted_max_length
 
 
 class Item(Base):
@@ -15,7 +16,9 @@ class Item(Base):
     __tablename__ = "item"
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    item_id = Column(String(20), nullable=False, unique=True, index=True)
+    item_id = Column(
+        String(persisted_max_length("item", "item_id")), nullable=False, unique=True, index=True
+    )
     bibliographic_record_id = Column(
         Integer,
         ForeignKey("bibliographic_record.id", ondelete="CASCADE"),
@@ -25,17 +28,29 @@ class Item(Base):
 
     # Location and classification.  For periodicals the existing call_number
     # column stores the explicit issue number; the UI labels it as such.
-    call_number = Column(String(50), nullable=True, index=True)
-    shelf_location = Column(String(100), nullable=True)
+    call_number = Column(
+        String(persisted_max_length("item", "call_number")), nullable=True, index=True
+    )
+    shelf_location = Column(String(persisted_max_length("item", "shelf_location")), nullable=True)
 
     # Item status
-    condition = Column(String(20), nullable=False, default=ItemCondition.GOOD.value, index=True)
-    status = Column(String(20), nullable=False, default=ItemStatus.AVAILABLE.value, index=True)
+    condition = Column(
+        String(persisted_max_length("item", "condition")),
+        nullable=False,
+        default=ItemCondition.GOOD.value,
+        index=True,
+    )
+    status = Column(
+        String(persisted_max_length("item", "status")),
+        nullable=False,
+        default=ItemStatus.AVAILABLE.value,
+        index=True,
+    )
     loanable = Column(Boolean, nullable=False, default=True, index=True)
 
     # Acquisition information
     acquisition_date = Column(Date, nullable=True)
-    funding_source = Column(String(100), nullable=True)
+    funding_source = Column(String(persisted_max_length("item", "funding_source")), nullable=True)
 
     # Timestamp of last checkout (kept: used in WHERE IS NULL filters + CSV export)
     last_borrowed_at = Column(DateTime, nullable=True, index=True)

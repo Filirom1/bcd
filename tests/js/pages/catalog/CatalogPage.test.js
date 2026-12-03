@@ -8,6 +8,7 @@ import { useGlobalModal } from '../../../../src/bcd_web_vue/js/composables/useGl
 import { consumeSelectionTransfer, storeSelectionTransfer } from '../../../../src/bcd_web_vue/js/composables/useSelectionTransfer.js';
 import { setTestTranslator } from '../../helpers/i18n.js';
 import { NOTICE_ENRICHMENT_FIELDS } from '../../../../src/bcd_web_vue/js/utils/noticeEnrichment.js';
+import { primeOpenApiCache, resetOpenApiDocumentCache } from '../../helpers/openapi.js';
 
 const records = [
     { id: 10, title: 'Le Petit Prince', author: 'Antoine de Saint-Exupéry' }
@@ -34,7 +35,8 @@ function mockCatalogApi() {
     });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+    await primeOpenApiCache();
     useNotification().clear();
     const pendingEnrichment = useGlobalModal().pendingNoticeEnrichment.value;
     if (pendingEnrichment) useGlobalModal().consumeNoticeEnrichment(pendingEnrichment);
@@ -42,6 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    resetOpenApiDocumentCache();
     mountedWrappers.splice(0).forEach(wrapper => wrapper.unmount());
     vi.restoreAllMocks();
     useNotification().clear();

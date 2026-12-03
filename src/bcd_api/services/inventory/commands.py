@@ -6,7 +6,9 @@ from typing import Optional
 
 from sqlalchemy.orm import Session, joinedload
 
-from ...core.exceptions import ItemNotFoundException
+from src.shared.field_constraints import persisted_max_length
+
+from ...core.exceptions import ItemNotFoundException, ValidationError
 from ...models.bibliographic_record import BibliographicRecord
 from ...models.circulation import CirculationTransaction
 from ...models.item import Item
@@ -154,7 +156,19 @@ def bulk_update_items(
                         },
                         rules,
                     )
-                    item.call_number = normalize_field_value(generated[:50])
+                    normalized_call_number = normalize_field_value(generated)
+                    maximum = persisted_max_length("item", "call_number")
+                    if normalized_call_number and len(normalized_call_number) > maximum:
+                        raise ValidationError(
+                            f"Generated call number for item {item.item_id} exceeds the maximum length of {maximum}.",
+                            error_code="field_too_long",
+                            context={
+                                "field": "call_number",
+                                "maximum": maximum,
+                                "actual": len(normalized_call_number),
+                            },
+                        )
+                    item.call_number = normalized_call_number
                     updated_call_numbers[item.item_id] = item.call_number
                     call_numbers_updated += 1
                 elif (

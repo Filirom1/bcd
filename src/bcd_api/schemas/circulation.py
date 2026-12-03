@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.bcd_api.schemas.common import TimestampMixin
 from src.shared.constants import CirculationStatus
+from src.shared.field_constraints import persisted_max_length
 
 
 class CheckoutRequest(BaseModel):
@@ -15,7 +16,9 @@ class CheckoutRequest(BaseModel):
     borrower_id: str = Field(..., description="Borrower ID")
     item_ids: list[str] = Field(..., min_length=1, description="List of item IDs to checkout")
     checked_out_by: Optional[str] = Field(
-        None, max_length=100, description="Librarian who performed checkout"
+        None,
+        max_length=persisted_max_length("circulation_transaction", "checked_out_by"),
+        description="Librarian who performed checkout",
     )
 
     model_config = ConfigDict(
@@ -71,7 +74,9 @@ class ReturnRequest(BaseModel):
 
     item_ids: list[str] = Field(..., min_length=1, description="List of item IDs to return")
     returned_by: Optional[str] = Field(
-        None, max_length=100, description="Librarian who processed return"
+        None,
+        max_length=persisted_max_length("circulation_transaction", "returned_by"),
+        description="Librarian who processed return",
     )
 
     model_config = ConfigDict(

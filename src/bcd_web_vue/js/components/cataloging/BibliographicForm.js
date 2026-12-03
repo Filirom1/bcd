@@ -12,6 +12,11 @@ import { useAppState } from '../../composables/useAppState.js';
 import { parseCsv } from '../../utils/domain.js';
 import { useNotification } from '../../composables/useNotification.js';
 import { useErrorHandler } from '../../composables/useErrorHandler.js';
+import {
+    constraintUnavailableMessage,
+    reportConstraintErrors,
+    useRequestConstraints
+} from '../../composables/useRequestConstraints.js';
 
 export default defineComponent({
     name: 'BibliographicForm',
@@ -53,7 +58,14 @@ export default defineComponent({
         const { settings } = useAppState();
         const { success, error: showError } = useNotification();
         const { handleError } = useErrorHandler(t);
-
+        const createConstraints = useRequestConstraints('POST', '/catalog/bibliographic');
+        const updateConstraints = useRequestConstraints(
+            'PATCH',
+            () => `/catalog/records/${props.existingRecord?.id || props.existingRecord?.record_id || ''}`
+        );
+        const constraintErrors = ref({});
+        const activeConstraints = () => props.existingRecord ? updateConstraints : createConstraints;
+        const fieldMaxLength = field => activeConstraints().fieldMaxLength(field);
 
         // Form state: one factory keeps initial values and workflow resets in sync.
         const createInitialFormData = () => ({
@@ -217,6 +229,7 @@ export default defineComponent({
 
             try {
                 loading.value = true;
+                constraintErrors.value = {};
 
                 let record;
                 if (props.existingRecord) {
@@ -227,10 +240,21 @@ export default defineComponent({
                     if (payload.publication_year === '') payload.publication_year = null;
                     if (payload.page_count === '') payload.page_count = null;
 
+                    const validation = await updateConstraints.validatePayload(payload);
+                    if (!validation.valid) {
+                        constraintErrors.value = reportConstraintErrors(validation, t);
+                        return;
+                    }
+
                     record = await apiClient.patch(`/catalog/records/${recordId}`, payload);
                     success(t('cataloging.record_updated', { title: record.title }));
                 } else {
                     // Create record via API
+                    const validation = await createConstraints.validatePayload(formData);
+                    if (!validation.valid) {
+                        constraintErrors.value = reportConstraintErrors(validation, t);
+                        return;
+                    }
                     record = await apiClient.post('/catalog/bibliographic', formData);
                     success(t('cataloging.record_created', { title: record.title }));
                 }
@@ -239,7 +263,11 @@ export default defineComponent({
                 emit('record-created', record);
 
             } catch (err) {
-                handleError(err);
+                if (err.name === 'RequestConstraintError') {
+                    constraintErrors.value = { general: constraintUnavailableMessage(t) };
+                } else {
+                    handleError(err);
+                }
             } finally {
                 loading.value = false;
             }
@@ -319,6 +347,8 @@ export default defineComponent({
             getManualEdits,
             loading,
             settings,
+            constraintErrors,
+            fieldMaxLength,
             submitRecord,
             cancel,
             isBnfData,
@@ -357,10 +387,15 @@ export default defineComponent({
             </div>
 
             <form @submit.prevent="submitRecord">
+                <div v-if="constraintErrors.general" class="alert alert-danger" role="alert">
+                    {{ constraintErrors.general }}
+                </div>
                 <bibliographic-fields
                     v-model="formDataModel"
                     :edit-mode="true"
                     :settings="settings"
+                    :errors="constraintErrors"
+                    :field-max-length="fieldMaxLength"
                     :focus-isbn="true"
                 >
                     <template #basic-info-message>

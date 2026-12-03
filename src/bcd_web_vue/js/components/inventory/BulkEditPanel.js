@@ -25,6 +25,10 @@ export default defineComponent({
         settings: {
             type: Object,
             default: () => ({})
+        },
+        fieldMaxLength: {
+            type: Function,
+            default: () => null
         }
     },
 
@@ -199,6 +203,8 @@ export default defineComponent({
                         <shelf-location-picker
                             v-model="shelfLocation"
                             :locations="shelfLocationOptions"
+                            :max-length="fieldMaxLength('item_updates.shelf_location')"
+                            name="shelf_location"
                             :placeholder="t('inventory.bulk_edit.location_placeholder')"
                             :extra-options="[{ label: '__clear__', display: t('inventory.bulk_edit.clear_value') }]"
                             input-class="form-control-sm"
@@ -211,8 +217,10 @@ export default defineComponent({
                             type="text"
                             class="form-control form-control-sm"
                             v-model="callNumber"
+                            name="call_number"
                             :disabled="autoCallNumber"
                             :placeholder="t('inventory.bulk_edit.call_number_placeholder')"
+                            :maxlength="fieldMaxLength('item_updates.call_number') || undefined"
                         />
                         <div class="form-check mt-2">
                             <input

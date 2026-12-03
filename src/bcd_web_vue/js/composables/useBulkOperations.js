@@ -1,6 +1,7 @@
 // @ts-check
 import { apiClient } from '../api/client.js';
 import { getLocalizedErrorMessage } from '../models/error.js';
+import { reportConstraintErrors, useRequestConstraints } from './useRequestConstraints.js';
 
 /** @typedef {import('../models/item.js').BibliographicRecord} BibliographicRecord */
 /** @typedef {import('../models/item.js').Item} Item */
@@ -8,8 +9,8 @@ import { getLocalizedErrorMessage } from '../models/error.js';
 
 const { ref } = Vue;
 
-/** @param {string} key */
-const identityTranslate = (key) => key;
+/** @param {string} key @param {Record<string, unknown>} [params] */
+const identityTranslate = (key, params) => params ? `${key} ${JSON.stringify(params)}` : key;
 
 /**
  * useBulkOperations - Bulk edit/delete API calls composable (DRY component)
@@ -21,6 +22,8 @@ const identityTranslate = (key) => key;
  * @returns {Object} Bulk operation methods and state
  */
 export function useBulkOperations(resourceType, t = identityTranslate) {
+    const catalogBulkConstraints = useRequestConstraints('POST', '/admin/catalog/bulk-edit');
+    const catalogMergeConstraints = useRequestConstraints('POST', '/admin/catalog/merge');
     const loading = ref(false);
     /** @type {import('vue').Ref<string|null>} */
     const error = ref(null);
@@ -143,10 +146,15 @@ export function useBulkOperations(resourceType, t = identityTranslate) {
         progress.value = 0;
 
         try {
-            const result = await apiClient.post('/admin/catalog/bulk-edit', {
-                record_ids: recordIds,
-                ...fields
-            });
+            if (!catalogBulkConstraints) throw new Error('Catalog bulk constraints are unavailable.');
+            const payload = { record_ids: recordIds, ...fields };
+            const validation = await catalogBulkConstraints.validatePayload(payload);
+            if (!validation.valid) {
+                reportConstraintErrors(validation, t);
+                const { fieldPath, maximum, actual } = validation.errors[0];
+                throw new Error(`${fieldPath}: ${t('validation.max_length', { maximum, actual })}`);
+            }
+            const result = await apiClient.post('/admin/catalog/bulk-edit', payload);
 
             progress.value = 100;
             return result;
@@ -213,6 +221,13 @@ export function useBulkOperations(resourceType, t = identityTranslate) {
             };
             if (itemUpdates.length) {
                 payload.item_updates = itemUpdates;
+            }
+            if (!catalogMergeConstraints) throw new Error('Catalog merge constraints are unavailable.');
+            const validation = await catalogMergeConstraints.validatePayload(payload);
+            if (!validation.valid) {
+                reportConstraintErrors(validation, t);
+                const { fieldPath, maximum, actual } = validation.errors[0];
+                throw new Error(`${fieldPath}: ${t('validation.max_length', { maximum, actual })}`);
             }
 
             const result = await apiClient.post('/admin/catalog/merge', payload);
@@ -284,6 +299,8 @@ export function useBulkOperations(resourceType, t = identityTranslate) {
         bulkEditRecords,
         bulkDeleteRecords,
         mergeRecords,
+        catalogFieldMaxLength: catalogBulkConstraints?.fieldMaxLength || (() => null),
+        mergeFieldMaxLength: catalogMergeConstraints?.fieldMaxLength || (() => null),
         updateRecord,
         updateItem
     };

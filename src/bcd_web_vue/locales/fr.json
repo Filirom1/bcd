@@ -1581,6 +1581,7 @@
     "item_has_holds": "L'exemplaire {item_id} ne peut pas être renouvelé car une réservation est en attente.",
     "loan_limit_warning_exceeded": "Seuil d'emprunts atteint ({current_count}/{limit}). Demandez conseil à un adulte.",
     "validation_failed": "Validation échouée. Veuillez vérifier vos données.",
+    "field_too_long": "Le numéro de cote généré dépasse la longueur maximale de {maximum} caractères ({actual} reçus).",
     "isbn_not_found": "ISBN introuvable dans aucun catalogue",
     "required_field": "Ce champ est requis",
     "invalid_format": "Format invalide",
@@ -1673,7 +1674,9 @@
   },
   "validation": {
     "required_field": "Ce champ est requis",
-    "invalid_format": "Format invalide"
+    "invalid_format": "Format invalide",
+    "max_length": "Maximum {maximum} caractères ({actual} saisis).",
+    "constraints_unavailable": "Les limites des champs n’ont pas pu être chargées. Vérifiez la connexion puis réessayez."
   },
   "admin": {
     "menu_title": "Admin",

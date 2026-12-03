@@ -7,23 +7,39 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.bcd_api.schemas.common import TimestampMixin
 from src.shared.constants import ItemCondition, ItemStatus
+from src.shared.field_constraints import persisted_max_length
 from src.shared.validators import clean_call_number
 
 
 class ItemBase(BaseModel):
     """Base schema for Item."""
 
-    item_id: str = Field(..., min_length=1, max_length=20, description="Unique item ID")
+    item_id: str = Field(
+        ...,
+        min_length=1,
+        max_length=persisted_max_length("item", "item_id"),
+        description="Unique item ID",
+    )
     bibliographic_record_id: int = Field(..., description="Bibliographic record ID")
-    call_number: Optional[str] = Field(None, max_length=50, description="Call number (Dewey/CDU)")
+    call_number: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("item", "call_number"),
+        description="Call number (Dewey/CDU)",
+    )
     shelf_location: Optional[str] = Field(
-        None, max_length=100, description="Physical shelf location"
+        None,
+        max_length=persisted_max_length("item", "shelf_location"),
+        description="Physical shelf location",
     )
     condition: ItemCondition = Field(ItemCondition.GOOD, description="Physical condition")
     status: ItemStatus = Field(ItemStatus.AVAILABLE, description="Availability status")
     loanable: bool = Field(True, description="Can be borrowed?")
     acquisition_date: Optional[date] = Field(None, description="Acquisition date")
-    funding_source: Optional[str] = Field(None, max_length=100, description="Funding source")
+    funding_source: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("item", "funding_source"),
+        description="Funding source",
+    )
 
     @field_validator("call_number", mode="before")
     @classmethod
@@ -53,7 +69,7 @@ class ItemCreate(ItemBase):
 class ItemUpdate(BaseModel):
     """Schema for updating an item."""
 
-    call_number: Optional[str] = Field(None, max_length=50)
+    call_number: Optional[str] = Field(None, max_length=persisted_max_length("item", "call_number"))
 
     @field_validator("call_number", mode="before")
     @classmethod
@@ -61,12 +77,16 @@ class ItemUpdate(BaseModel):
         """Clean call number to keep only alphanumeric characters, dots, and spaces."""
         return clean_call_number(v)
 
-    shelf_location: Optional[str] = Field(None, max_length=100)
+    shelf_location: Optional[str] = Field(
+        None, max_length=persisted_max_length("item", "shelf_location")
+    )
     condition: Optional[ItemCondition] = None
     status: Optional[ItemStatus] = None
     loanable: Optional[bool] = None
     acquisition_date: Optional[date] = None
-    funding_source: Optional[str] = Field(None, max_length=100)
+    funding_source: Optional[str] = Field(
+        None, max_length=persisted_max_length("item", "funding_source")
+    )
 
 
 class ItemResponse(ItemBase, TimestampMixin):

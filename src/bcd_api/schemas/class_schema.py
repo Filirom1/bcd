@@ -5,16 +5,22 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.bcd_api.schemas.common import TimestampMixin
+from src.shared.field_constraints import persisted_max_length
 
 
 class ClassBase(BaseModel):
     """Base schema for Class."""
 
     name: str = Field(
-        ..., min_length=1, max_length=50, description="Class name (e.g., CP-A, CE1-B)"
+        ...,
+        min_length=1,
+        max_length=persisted_max_length("class", "name"),
+        description="Class name (e.g., CP-A, CE1-B)",
     )
     homeroom_teacher: Optional[str] = Field(
-        None, max_length=100, description="Homeroom teacher name"
+        None,
+        max_length=persisted_max_length("class", "homeroom_teacher"),
+        description="Homeroom teacher name",
     )
     notes: Optional[str] = Field(None, description="Additional notes")
     average_age: Optional[int] = Field(
@@ -42,8 +48,12 @@ class ClassCreate(ClassBase):
 class ClassUpdate(BaseModel):
     """Schema for updating a class."""
 
-    name: Optional[str] = Field(None, min_length=1, max_length=50)
-    homeroom_teacher: Optional[str] = Field(None, max_length=100)
+    name: Optional[str] = Field(
+        None, min_length=1, max_length=persisted_max_length("class", "name")
+    )
+    homeroom_teacher: Optional[str] = Field(
+        None, max_length=persisted_max_length("class", "homeroom_teacher")
+    )
     notes: Optional[str] = None
     average_age: Optional[int] = Field(None, ge=3, le=18)
 

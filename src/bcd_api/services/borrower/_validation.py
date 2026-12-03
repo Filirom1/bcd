@@ -4,10 +4,15 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from src.bcd_api.core.exceptions import InvalidIDFormatException, NotFoundException
+from src.bcd_api.core.exceptions import (
+    InvalidIDFormatException,
+    NotFoundException,
+    ValidationError,
+)
 from src.bcd_api.models.class_model import Class
 from src.bcd_api.models.system_settings import SystemSettings
 from src.shared.constants import BorrowerRole
+from src.shared.field_constraints import persisted_max_length
 from src.shared.validators import validate_id_format
 
 
@@ -40,5 +45,13 @@ def require_class(db: Session, class_id: int) -> Class:
 
 
 def full_name(first_name: str, last_name: str) -> str:
-    """Generate standardized full name."""
-    return f"{first_name} {last_name}"
+    """Generate a standardized full name within its persisted column limit."""
+    value = f"{first_name} {last_name}"
+    maximum = persisted_max_length("borrower", "full_name")
+    if len(value) > maximum:
+        raise ValidationError(
+            f"Full borrower name exceeds the maximum of {maximum} characters.",
+            error_code="BORROWER_NAME_TOO_LONG",
+            context={"maximum": maximum, "actual": len(value)},
+        )
+    return value

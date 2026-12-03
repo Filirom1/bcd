@@ -8,7 +8,8 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from src.shared.constants import BindingType
+from src.shared.constants import BindingType, TargetAudience
+from src.shared.field_constraints import persisted_max_length
 from src.shared.validators import clean_call_number
 
 
@@ -56,15 +57,33 @@ class BulkEditRecordsRequest(BaseModel):
     record_ids: List[int] = Field(
         ..., min_length=1, description="List of bibliographic record IDs to update"
     )
-    level: Optional[str] = Field(None, description="Reading level to set (null = no change)")
-    target_audience: Optional[str] = Field(
+    level: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("bibliographic_record", "level"),
+        description="Reading level to set (null = no change)",
+    )
+    target_audience: Optional[TargetAudience] = Field(
         None, description="Target audience to set (null = no change)"
     )
-    language: Optional[str] = Field(None, description="Language to set (null = no change)")
-    medium_type: Optional[str] = Field(None, description="Medium type to set (null = no change)")
-    publisher: Optional[str] = Field(None, description="Publisher to set (null = no change)")
+    language: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("bibliographic_record", "language"),
+        description="Language to set (null = no change)",
+    )
+    medium_type: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("bibliographic_record", "medium_type"),
+        description="Medium type to set (null = no change)",
+    )
+    publisher: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("bibliographic_record", "publisher"),
+        description="Publisher to set (null = no change)",
+    )
     collection: Optional[str] = Field(
-        None, description="Collection/Series to set (null = no change)"
+        None,
+        max_length=persisted_max_length("bibliographic_record", "collection"),
+        description="Collection/Series to set (null = no change)",
     )
     binding_type: Optional[BindingType] = Field(
         None, description="Binding type to set (null = no change)"
@@ -83,8 +102,10 @@ class MergeItemUpdate(BaseModel):
     """Location and call-number values for one physical copy."""
 
     item_id: int = Field(..., description="Physical copy database ID")
-    shelf_location: Optional[str] = Field(None, max_length=100)
-    call_number: Optional[str] = Field(None, max_length=50)
+    shelf_location: Optional[str] = Field(
+        None, max_length=persisted_max_length("item", "shelf_location")
+    )
+    call_number: Optional[str] = Field(None, max_length=persisted_max_length("item", "call_number"))
 
     @field_validator("call_number", mode="before")
     @classmethod

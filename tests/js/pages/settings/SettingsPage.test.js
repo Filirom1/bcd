@@ -4,6 +4,7 @@ import { flushPromises, shallowMount } from '@vue/test-utils';
 import SettingsPage from '../../../../src/bcd_web_vue/js/pages/SettingsPage.js';
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 import { useNotification } from '../../../../src/bcd_web_vue/js/composables/useNotification.js';
+import { primeOpenApiCache, resetOpenApiDocumentCache } from '../../helpers/openapi.js';
 import { ApiError } from '../../../../src/bcd_web_vue/js/models/error.js';
 
 const settings = {
@@ -33,12 +34,14 @@ function mockSettingsApi() {
     });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+    await primeOpenApiCache();
     useNotification().clear();
     globalThis.__testRoute.params.section = 'general';
 });
 
 afterEach(() => {
+    resetOpenApiDocumentCache();
     mountedWrappers.splice(0).forEach(wrapper => wrapper.unmount());
     vi.restoreAllMocks();
     useNotification().clear();
@@ -58,6 +61,7 @@ describe('SettingsPage', () => {
         expect(wrapper.vm.appVersion).toBe('1.4.0');
         expect(wrapper.vm.activeSection).toBe('general');
         expect(wrapper.vm.isSettingsForm).toBe(true);
+        expect(wrapper.vm.fieldMaxLength('library_name')).toBe(200);
     });
 
     it('saves only editable settings and reports success', async () => {
@@ -78,6 +82,21 @@ describe('SettingsPage', () => {
         expect(put.mock.calls[0][1].updates).not.toHaveProperty('id');
         expect(useNotification().notifications.value).toEqual([
             expect.objectContaining({ type: 'success', message: 'settings.save_success' })
+        ]);
+    });
+
+    it('blocks an overlong persisted setting before saving', async () => {
+        mockSettingsApi();
+        const put = vi.spyOn(apiClient, 'put');
+        const wrapper = mountSettingsPage();
+        await flushPromises();
+
+        wrapper.vm.settings.library_name = 'L'.repeat(201);
+        await wrapper.vm.saveSettings();
+
+        expect(put).not.toHaveBeenCalled();
+        expect(useNotification().notifications.value).toEqual([
+            expect.objectContaining({ type: 'error', message: 'validation.max_length' })
         ]);
     });
 

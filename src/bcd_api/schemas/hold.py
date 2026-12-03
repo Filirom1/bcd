@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.bcd_api.schemas.common import TimestampMixin
 from src.shared.constants import HoldStatus
+from src.shared.field_constraints import persisted_max_length
 
 
 class HoldCreate(BaseModel):
@@ -14,7 +15,11 @@ class HoldCreate(BaseModel):
 
     borrower_id: int = Field(..., description="Borrower database ID")
     bibliographic_record_id: int = Field(..., description="Bibliographic record ID")
-    created_by: Optional[str] = Field(None, max_length=100, description="Librarian who placed hold")
+    created_by: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("hold", "created_by"),
+        description="Librarian who placed hold",
+    )
     notes: Optional[str] = Field(None, description="Additional notes")
 
     model_config = ConfigDict(

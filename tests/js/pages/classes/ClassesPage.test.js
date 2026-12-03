@@ -6,6 +6,7 @@ import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 import { useNotification } from '../../../../src/bcd_web_vue/js/composables/useNotification.js';
 import { makeClass } from '../../fixtures/classes.js';
 import { ApiError } from '../../../../src/bcd_web_vue/js/models/error.js';
+import { primeOpenApiCache, resetOpenApiDocumentCache } from '../../helpers/openapi.js';
 
 const mountedWrappers = [];
 
@@ -15,11 +16,13 @@ function mountClassesPage() {
     return wrapper;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+    await primeOpenApiCache();
     useNotification().clear();
 });
 
 afterEach(() => {
+    resetOpenApiDocumentCache();
     mountedWrappers.splice(0).forEach(wrapper => wrapper.unmount());
     vi.restoreAllMocks();
     useNotification().clear();
@@ -65,6 +68,21 @@ describe('ClassesPage', () => {
         expect(useNotification().notifications.value).toEqual([
             expect.objectContaining({ type: 'success', message: 'admin.class_created' })
         ]);
+    });
+
+    it('blocks an overlong class name before calling the API', async () => {
+        const get = vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+        const post = vi.spyOn(apiClient, 'post');
+        const wrapper = mountClassesPage();
+        await flushPromises();
+
+        await wrapper.vm.handleSaveClass({
+            name: 'C'.repeat(51), homeroom_teacher: '', notes: '', average_age: null
+        });
+
+        expect(post).not.toHaveBeenCalled();
+        expect(wrapper.vm.serverErrors.name).toContain('validation.max_length');
+        expect(get).toHaveBeenCalledTimes(1);
     });
 
     it('updates an existing class with a normalized payload', async () => {

@@ -19,6 +19,7 @@ export default defineComponent({
     props: {
         loading: Boolean,
         settings: { type: Object, required: true },
+        fieldMaxLength: { type: Function, default: () => null },
         // "all" is retained for consumers/tests that use SettingsForm directly.
         section: { type: String, default: 'all' },
         shelfSuggestionStatus: { type: Object, default: () => ({}) },
@@ -116,6 +117,7 @@ export default defineComponent({
             <general-settings-form
                 v-if="section === 'all' || section === 'general'"
                 :settings="localSettings"
+                :field-max-length="fieldMaxLength"
             />
             <catalog-settings-form
                 v-if="section === 'all' || section === 'catalog'"

@@ -45,6 +45,15 @@ describe('DeweyPicker', () => {
         expect(wrapper.find('button').exists()).toBe(false);
     });
 
+    it('applies an API-derived maximum to the free-text field', () => {
+        const wrapper = mount(DeweyPicker, {
+            props: { maxLength: 50 },
+            global: { mocks: { $t: key => key, t: key => key } }
+        });
+
+        expect(wrapper.get('input').attributes('maxlength')).toBe('50');
+    });
+
     it('emits update:modelValue on text input', async () => {
         const wrapper = mount(DeweyPicker, {
             props: {

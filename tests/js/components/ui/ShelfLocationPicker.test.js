@@ -20,6 +20,11 @@ function mountPicker(props = {}) {
 }
 
 describe('ShelfLocationPicker', () => {
+    it('passes an API-derived maximum to the free-text input', () => {
+        const wrapper = mountPicker({ maxLength: 100 });
+        expect(wrapper.get('input[type="text"]').attributes('maxlength')).toBe('100');
+    });
+
     it('emits typed values and displays the configured color badge', async () => {
         const wrapper = mountPicker({ modelValue: 'Romans' });
         const input = wrapper.get('input[type="text"]');

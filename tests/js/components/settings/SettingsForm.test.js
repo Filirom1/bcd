@@ -47,6 +47,19 @@ describe('SettingsForm', () => {
         expect(wrapper.emitted('reset')).toHaveLength(1);
     });
 
+    it('uses OpenAPI-derived maxlength attributes on persisted text settings', () => {
+        const wrapper = mount(SettingsForm, {
+            props: {
+                section: 'general',
+                settings: settings(),
+                fieldMaxLength: field => ({ library_name: 200, library_code: 50 }[field] || null)
+            }
+        });
+
+        expect(wrapper.get('#library_name').attributes('maxlength')).toBe('200');
+        expect(wrapper.get('#library_code').attributes('maxlength')).toBe('50');
+    });
+
     it('enforces native validation constraints on inputs', () => {
         const wrapper = mount(SettingsForm, { props: { settings: settings() } });
 

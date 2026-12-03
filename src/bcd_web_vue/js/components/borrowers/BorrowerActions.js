@@ -17,6 +17,11 @@
 
 import { useNotification } from '../../composables/useNotification.js';
 import { useErrorHandler } from '../../composables/useErrorHandler.js';
+import {
+    constraintUnavailableMessage,
+    reportConstraintErrors,
+    useRequestConstraints
+} from '../../composables/useRequestConstraints.js';
 import { apiClient } from '../../api/client.js';
 
 export default {
@@ -73,7 +78,7 @@ export default {
                     @click.self="closeBlockModal"
                 >
                     <div class="modal-dialog">
-                        <div class="modal-content">
+                        <form class="modal-content" @submit.prevent="confirmBlock($event.currentTarget)">
                             <div class="modal-header">
                                 <h5 class="modal-title">
                                     <i class="bi bi-lock"></i>
@@ -98,6 +103,8 @@ export default {
                                     </label>
                                     <select
                                         class="form-select"
+                                        name="block_selector"
+                                        required
                                         v-model="blockReason"
                                         :class="{ 'is-invalid': blockReasonError }"
                                     >
@@ -121,13 +128,16 @@ export default {
                                     </label>
                                     <textarea
                                         class="form-control"
+                                        name="reason"
                                         v-model="blockNotes"
                                         rows="3"
                                         :placeholder="t('borrowers.notes_placeholder')"
-                                        maxlength="150"
+                                        :maxlength="blockNotesMaxLength ?? undefined"
+                                        :class="{ 'is-invalid': blockNotesError }"
                                     ></textarea>
+                                    <div v-if="blockNotesError" class="invalid-feedback d-block">{{ blockNotesError }}</div>
                                     <small class="text-muted">
-                                        {{ blockNotes.length }}/150
+                                        {{ blockNotes.length }}/{{ blockNotesMaxLength ?? '—' }}
                                     </small>
                                 </div>
 
@@ -145,9 +155,8 @@ export default {
                                     {{ t('common.cancel') }}
                                 </button>
                                 <button
-                                    type="button"
+                                    type="submit"
                                     class="btn btn-danger"
-                                    @click="confirmBlock"
                                     :disabled="blockLoading"
                                 >
                                     <span v-if="blockLoading" class="spinner-border spinner-border-sm me-1"></span>
@@ -155,7 +164,7 @@ export default {
                                     {{ t('borrowers.block_borrower') }}
                                 </button>
                             </div>
-                        </div>
+                        </form>
                     </div>
                 </div>
                 <div v-if="showBlockModal" class="modal-backdrop fade show"></div>
@@ -225,12 +234,22 @@ export default {
         const { t } = VueI18n.useI18n();
         const { success: showSuccess, error: showError, warning: showWarning, info: showInfo } = useNotification();
         const { handleError } = useErrorHandler(t);
+        const blockConstraints = useRequestConstraints(
+            'POST',
+            () => `/borrowers/${props.borrower.borrower_id}/block`
+        );
+        const blockNotesMaxLength = Vue.computed(() => {
+            const maximum = blockConstraints.fieldMaxLength('query.reason');
+            if (maximum === null) return null;
+            return Math.max(0, maximum - blockReason.value.length - 3);
+        });
 
         // Block Modal State
         const showBlockModal = Vue.ref(false);
         const blockReason = Vue.ref('');
         const blockNotes = Vue.ref('');
         const blockReasonError = Vue.ref('');
+        const blockNotesError = Vue.ref('');
         const blockLoading = Vue.ref(false);
 
         // Unblock Modal State
@@ -245,6 +264,7 @@ export default {
             blockReason.value = '';
             blockNotes.value = '';
             blockReasonError.value = '';
+            blockNotesError.value = '';
             showBlockModal.value = true;
         };
 
@@ -254,7 +274,7 @@ export default {
         };
 
         // Confirm Block Action
-        const confirmBlock = async () => {
+        const confirmBlock = async (formElement = null) => {
             // Validation
             if (!blockReason.value) {
                 blockReasonError.value = t('borrowers.error_select_reason');
@@ -262,16 +282,18 @@ export default {
             }
 
             blockReasonError.value = '';
+            blockNotesError.value = '';
             blockLoading.value = true;
 
             try {
-                // Combine reason + notes (max 200 chars)
-                let combinedReason = blockReason.value;
-                if (blockNotes.value.trim()) {
-                    combinedReason += ' - ' + blockNotes.value.trim();
-                }
-                if (combinedReason.length > 200) {
-                    combinedReason = combinedReason.substring(0, 200);
+                const combinedReason = blockNotes.value.trim()
+                    ? `${blockReason.value} - ${blockNotes.value.trim()}`
+                    : blockReason.value;
+                const validation = await blockConstraints.validateParameters({ reason: combinedReason });
+                if (!validation.valid) {
+                    const fallbackErrors = reportConstraintErrors(validation, t, formElement);
+                    blockNotesError.value = fallbackErrors.reason || '';
+                    return;
                 }
 
                 await apiClient.post(
@@ -291,7 +313,11 @@ export default {
                 });
 
             } catch (error) {
-                handleError(error);
+                if (error.name === 'RequestConstraintError') {
+                    showError(constraintUnavailableMessage(t));
+                } else {
+                    handleError(error);
+                }
             } finally {
                 blockLoading.value = false;
             }
@@ -389,6 +415,8 @@ export default {
             blockReason,
             blockNotes,
             blockReasonError,
+            blockNotesError,
+            blockNotesMaxLength,
             blockLoading,
             showUnblockModal,
             unblockLoading,

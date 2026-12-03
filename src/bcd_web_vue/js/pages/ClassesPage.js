@@ -9,6 +9,11 @@ import ClassList from '../components/classes/ClassList.js';
 import ClassForm from '../components/classes/ClassForm.js';
 import ClassDeleteDialog from '../components/classes/ClassDeleteDialog.js';
 import { useErrorHandler } from '../composables/useErrorHandler.js';
+import {
+    constraintUnavailableMessage,
+    reportConstraintErrors,
+    useRequestConstraints
+} from '../composables/useRequestConstraints.js';
 import { useNotification } from '../composables/useNotification.js';
 import { useAdminShortcuts, altHeld } from '../composables/useKeyboardShortcuts.js';
 import HelpPanel from '../components/ui/HelpPanel.js';
@@ -71,6 +76,8 @@ export default defineComponent({
             <class-form
                 :show="showFormModal"
                 :class-data="selectedClass"
+                :field-max-length="fieldMaxLength"
+                :server-errors="serverErrors"
                 @close="closeFormModal"
                 @save="handleSaveClass"
             ></class-form>
@@ -91,14 +98,21 @@ export default defineComponent({
         const router = useRouter();
         const { handleError } = useErrorHandler(t);
         const { success, error } = useNotification();
+        const createConstraints = useRequestConstraints('POST', '/classes');
+        const updateConstraints = useRequestConstraints('PATCH', '/classes/0');
 
         // State
         const classes = ref([]);
         const loading = ref(false);
         const showFormModal = ref(false);
         const selectedClass = ref(null);
+        const serverErrors = ref({});
         const showDeleteDialog = ref(false);
         const classToDelete = ref(null);
+
+        const fieldMaxLength = (field) => (selectedClass.value
+            ? updateConstraints.fieldMaxLength(field)
+            : createConstraints.fieldMaxLength(field));
 
         // Load classes from API
         const loadClasses = async () => {
@@ -128,6 +142,7 @@ export default defineComponent({
 
         // Handle save class (create or update)
         const handleSaveClass = async (formData) => {
+            serverErrors.value = {};
             try {
                 const payload = {
                     name: formData.name,
@@ -135,6 +150,13 @@ export default defineComponent({
                     notes: formData.notes || null,
                     average_age: formData.average_age || null
                 };
+
+                const constraints = formData.id ? updateConstraints : createConstraints;
+                const validation = await constraints.validatePayload(payload);
+                if (!validation.valid) {
+                    serverErrors.value = reportConstraintErrors(validation, t);
+                    return;
+                }
 
                 if (formData.id) {
                     // Update existing class
@@ -151,6 +173,10 @@ export default defineComponent({
                 closeFormModal();
 
             } catch (error) {
+                if (error.name === 'RequestConstraintError') {
+                    serverErrors.value = { general: constraintUnavailableMessage(t) };
+                    return;
+                }
                 handleError(error);
             }
         };
@@ -159,6 +185,7 @@ export default defineComponent({
         const closeFormModal = () => {
             showFormModal.value = false;
             selectedClass.value = null;
+            serverErrors.value = {};
         };
 
         // Open borrowers filtered to the selected class
@@ -210,6 +237,8 @@ export default defineComponent({
             loading,
             showFormModal,
             selectedClass,
+            serverErrors,
+            fieldMaxLength,
             showDeleteDialog,
             classToDelete,
             handleCreateClass,

@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, shallowMount } from '@vue/test-utils';
 
 import ExternalCatalogSourcesPage from '../../../../src/bcd_web_vue/js/pages/ExternalCatalogSourcesPage.js';
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 import { useNotification } from '../../../../src/bcd_web_vue/js/composables/useNotification.js';
+import { primeOpenApiCache, resetOpenApiDocumentCache } from '../../helpers/openapi.js';
 
 const sourceSettings = {
     id: 1,
@@ -27,12 +28,37 @@ const sourceSettings = {
     cover_download_delay_seconds: 60
 };
 
+beforeEach(async () => {
+    await primeOpenApiCache();
+    useNotification().clear();
+});
+
 afterEach(() => {
+    resetOpenApiDocumentCache();
     vi.restoreAllMocks();
     useNotification().clear();
 });
 
 describe('ExternalCatalogSourcesPage', () => {
+    it('blocks an overlong cover URL pattern before saving', async () => {
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/admin/settings') return { ...sourceSettings };
+            if (endpoint === '/health') return { version: '1.4.0' };
+            throw new Error(`Unexpected endpoint: ${endpoint}`);
+        });
+        const put = vi.spyOn(apiClient, 'put');
+        const wrapper = shallowMount(ExternalCatalogSourcesPage);
+        await flushPromises();
+
+        wrapper.vm.settings.cover_image_url_pattern = 'U'.repeat(2001);
+        await wrapper.vm.saveSettings();
+
+        expect(put).not.toHaveBeenCalled();
+        expect(useNotification().notifications.value).toEqual([
+            expect.objectContaining({ type: 'error', message: 'validation.max_length' })
+        ]);
+    });
+
     it('loads and saves catalog and cover source settings', async () => {
         vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
             if (endpoint === '/admin/settings') return { ...sourceSettings };
@@ -42,6 +68,9 @@ describe('ExternalCatalogSourcesPage', () => {
         const put = vi.spyOn(apiClient, 'put').mockResolvedValue({});
         const wrapper = shallowMount(ExternalCatalogSourcesPage);
         await flushPromises();
+
+        const section = wrapper.findComponent({ name: 'ExternalCatalogSourcesSection' });
+        expect(section.props('fieldMaxLength')('cover_image_url_pattern')).toBe(2000);
 
         wrapper.vm.settings.google_books_enabled = false;
         wrapper.vm.settings.google_books_timeout = 9;

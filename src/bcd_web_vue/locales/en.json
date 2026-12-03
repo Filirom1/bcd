@@ -1581,6 +1581,7 @@
     "item_has_holds": "Item {item_id} cannot be renewed because a reservation is waiting.",
     "loan_limit_warning_exceeded": "The loan warning limit has been reached ({current_count}/{limit}). Please ask an adult.",
     "validation_failed": "Validation failed. Please check your data.",
+    "field_too_long": "The generated call number exceeds the maximum length of {maximum} characters (received {actual}).",
     "isbn_not_found": "ISBN not found in any catalog",
     "required_field": "This field is required",
     "invalid_format": "Invalid format",
@@ -1673,7 +1674,9 @@
   },
   "validation": {
     "required_field": "This field is required",
-    "invalid_format": "Invalid format"
+    "invalid_format": "Invalid format",
+    "max_length": "Maximum {maximum} characters ({actual} entered).",
+    "constraints_unavailable": "Field limits could not be loaded. Check your connection and try again."
   },
   "admin": {
     "menu_title": "Admin",

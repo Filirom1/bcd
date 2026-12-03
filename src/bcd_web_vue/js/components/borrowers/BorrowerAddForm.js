@@ -12,6 +12,11 @@ import BorrowerFields from './BorrowerFields.js';
 import { apiClient } from '../../api/client.js';
 import { getLocalizedErrorMessage } from '../../models/error.js';
 import { useErrorHandler } from '../../composables/useErrorHandler.js';
+import {
+  constraintUnavailableMessage,
+  reportConstraintErrors,
+  useRequestConstraints
+} from '../../composables/useRequestConstraints.js';
 import { events } from '../../utils/events.js';
 
 export default {
@@ -29,6 +34,7 @@ export default {
   setup(props, { emit }) {
     const { t } = useI18n();
     const { handleValidationError } = useErrorHandler(t);
+    const requestConstraints = useRequestConstraints('POST', '/borrowers');
 
     const defaultForm = () => ({
       borrower_id: '',
@@ -120,12 +126,22 @@ export default {
       errors.value = {};
 
       try {
+        const validation = await requestConstraints.validatePayload(formData.value);
+        if (!validation.valid) {
+          errors.value = reportConstraintErrors(validation, t);
+          return;
+        }
+
         const newBorrower = await apiClient.post('/borrowers', formData.value);
         emit('created', newBorrower);
         events.emit('borrowers:refresh');
         closeModal();
       } catch (error) {
         console.error('Error creating borrower:', error);
+        if (error.name === 'RequestConstraintError') {
+          errors.value.general = constraintUnavailableMessage(t);
+          return;
+        }
         const validationErrors = handleValidationError(error);
         if (Object.keys(validationErrors).length > 0) {
           errors.value = { ...errors.value, ...validationErrors };
@@ -179,6 +195,7 @@ export default {
       classes,
       isLoadingClasses,
       isLoadingNextId,
+      fieldMaxLength: requestConstraints.fieldMaxLength,
       handleSubmit,
       closeModal,
       getRoleDisplayName,
@@ -208,6 +225,7 @@ export default {
               <borrower-fields
                 v-model="formData"
                 :errors="errors"
+                :field-max-length="fieldMaxLength"
                 :classes="classes"
                 :is-loading-classes="isLoadingClasses"
               />

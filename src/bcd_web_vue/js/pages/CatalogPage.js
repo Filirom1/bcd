@@ -122,6 +122,8 @@ export default defineComponent({
             bulkEditRecords,
             bulkDeleteRecords,
             mergeRecords,
+            catalogFieldMaxLength,
+            mergeFieldMaxLength,
             updateRecord
         } = useBulkOperations('catalog', t);
 
@@ -1122,6 +1124,8 @@ export default defineComponent({
             handleRecordSaved,
             handleRecordDeleted,
             bulkLoading,
+            catalogFieldMaxLength,
+            mergeFieldMaxLength,
             bulkProgress,
             bulkShowProgress,
             settings,
@@ -1253,6 +1257,7 @@ export default defineComponent({
                 :show="showBulkEditModal"
                 :selected-records="selectedRecords"
                 :settings="settings"
+                :field-max-length="catalogFieldMaxLength"
                 @close="showBulkEditModal = false"
                 @execute="handleExecuteBulkOperation"
             />
@@ -1364,6 +1369,7 @@ export default defineComponent({
                 :show="showMergeRecordsModal"
                 :selected-records="selectedRecords"
                 :settings="settings"
+                :field-max-length="mergeFieldMaxLength"
                 :loading="bulkLoading"
                 @close="showMergeRecordsModal = false"
                 @confirm="executeMergeRecords"

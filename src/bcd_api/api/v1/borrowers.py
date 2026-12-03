@@ -12,6 +12,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from src.shared.field_constraints import persisted_max_length
+
 from ...core.deps import get_db
 from ...schemas.borrower import (
     BorrowerCreate,
@@ -398,7 +400,11 @@ def unblock_borrower(borrower_id: str, db: Session = Depends(get_db)):
 @router.post("/{borrower_id}/block", response_model=BorrowerResponse)
 def block_borrower(
     borrower_id: str,
-    reason: str = Query(..., description="Reason for blocking"),
+    reason: str = Query(
+        ...,
+        max_length=persisted_max_length("borrower", "blocked_reason"),
+        description="Reason for blocking",
+    ),
     db: Session = Depends(get_db),
 ):
     """

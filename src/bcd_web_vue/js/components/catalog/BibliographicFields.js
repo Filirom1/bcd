@@ -29,6 +29,7 @@ export default defineComponent({
         editMode: { type: Boolean, default: true },
         // { field: message } for edit-mode validation feedback.
         errors: { type: Object, default: () => ({}) },
+        fieldMaxLength: { type: Function, default: () => null },
         // App settings, used for medium_type / language suggestions.
         settings: { type: Object, default: null },
         // Hide series_number (periodicals in view mode).
@@ -128,7 +129,8 @@ export default defineComponent({
                   {{ t('bibliographic.title') }} <span v-if="editMode" class="text-danger">*</span>
                 </label>
                 <div class="col-sm-9">
-                  <input type="text" v-model="form.title"
+                  <input type="text" name="title" v-model="form.title"
+                    :maxlength="fieldMaxLength('title') || undefined"
                     :class="editMode ? 'form-control' : 'form-control-plaintext fw-bold'"
                     :readonly="!editMode" :placeholder="!editMode ? '—' : ''" @input="set('title', form.title)" />
                   <div v-if="editMode && errors.title" class="invalid-feedback d-block" data-testid="error-title">{{ errors.title }}</div>
@@ -138,9 +140,11 @@ export default defineComponent({
               <div class="row mb-2 align-items-center" v-if="editMode || hasValue('subtitle')">
                 <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.subtitle') }}</label>
                 <div class="col-sm-9">
-                  <input type="text" v-model="form.subtitle"
+                  <input type="text" name="subtitle" v-model="form.subtitle"
+                    :maxlength="fieldMaxLength('subtitle') || undefined"
                     :class="editMode ? 'form-control' : 'form-control-plaintext fst-italic'"
                     :readonly="!editMode" :placeholder="!editMode ? '—' : ''" @input="set('subtitle', form.subtitle)" />
+                  <div v-if="editMode && errors.subtitle" class="invalid-feedback d-block">{{ errors.subtitle }}</div>
                 </div>
               </div>
 
@@ -192,9 +196,11 @@ export default defineComponent({
           <div class="row mb-2 align-items-center" v-if="editMode || hasValue('publisher')">
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.publisher') }}</label>
             <div class="col-sm-9">
-              <input type="text" v-model="form.publisher"
+              <input type="text" name="publisher" v-model="form.publisher"
+                :maxlength="fieldMaxLength('publisher') || undefined"
                 :class="editMode ? 'form-control' : 'form-control-plaintext'"
                 :readonly="!editMode" :placeholder="!editMode ? '—' : ''" @input="set('publisher', form.publisher)" />
+              <div v-if="editMode && errors.publisher" class="invalid-feedback d-block">{{ errors.publisher }}</div>
             </div>
           </div>
 
@@ -211,18 +217,22 @@ export default defineComponent({
           <div class="row mb-2 align-items-center" v-if="editMode || hasValue('collection')">
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.collection') }}</label>
             <div class="col-sm-9">
-              <input type="text" v-model="form.collection"
+              <input type="text" name="collection" v-model="form.collection"
+                :maxlength="fieldMaxLength('collection') || undefined"
                 :class="editMode ? 'form-control' : 'form-control-plaintext'"
                 :readonly="!editMode" :placeholder="!editMode ? '—' : ''" @input="set('collection', form.collection)" />
+              <div v-if="editMode && errors.collection" class="invalid-feedback d-block">{{ errors.collection }}</div>
             </div>
           </div>
 
           <div class="row mb-2 align-items-center" v-if="editMode || (!hideSeriesNumber && hasValue('series_number'))">
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.series_number') }}</label>
             <div class="col-sm-9">
-              <input type="text" v-model="form.series_number"
+              <input type="text" name="series_number" v-model="form.series_number"
+                :maxlength="fieldMaxLength('series_number') || undefined"
                 :class="editMode ? 'form-control' : 'form-control-plaintext'"
                 :readonly="!editMode" :placeholder="!editMode ? '—' : t('bibliographic.placeholder_series_number')" @input="set('series_number', form.series_number)" />
+              <div v-if="editMode && errors.series_number" class="invalid-feedback d-block">{{ errors.series_number }}</div>
             </div>
           </div>
 
@@ -234,9 +244,10 @@ export default defineComponent({
           <div class="row mb-2 align-items-center" v-if="editMode || hasValue('medium_type')">
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.medium_type') }}</label>
             <div class="col-sm-9">
-              <suggestion-input v-if="editMode" :model-value="form.medium_type" :options="mediumTypeSuggestions"
-                class="form-control" :placeholder="t('bibliographic.placeholder_medium_type')"
+              <suggestion-input v-if="editMode" name="medium_type" :model-value="form.medium_type" :options="mediumTypeSuggestions"
+                class="form-control" :maxlength="fieldMaxLength('medium_type') || undefined" :placeholder="t('bibliographic.placeholder_medium_type')"
                 @update:model-value="set('medium_type', $event)" />
+              <div v-if="editMode && errors.medium_type" class="invalid-feedback d-block">{{ errors.medium_type }}</div>
               <input v-else type="text" :value="form.medium_type"
                 class="form-control-plaintext" readonly placeholder="—" />
             </div>
@@ -249,7 +260,7 @@ export default defineComponent({
                 <span v-if="form.target_audience" class="badge bg-info">{{ labelFor(audienceOptions, form.target_audience) }}</span>
                 <span v-else class="text-muted">—</span>
               </div>
-              <select v-else class="form-select" :value="form.target_audience" @change="set('target_audience', $event.target.value)">
+              <select v-else name="target_audience" class="form-select" :value="form.target_audience" @change="set('target_audience', $event.target.value)">
                 <option value="">— {{ t('common.select') }} —</option>
                 <option v-for="a in audienceOptions" :key="a.value" :value="a.value">{{ a.label }}</option>
               </select>
@@ -259,9 +270,10 @@ export default defineComponent({
           <div class="row mb-2 align-items-center" v-if="editMode || hasValue('level')">
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.level') }}</label>
             <div class="col-sm-9">
-              <suggestion-input v-if="editMode" :model-value="form.level" :options="levelSuggestions"
-                class="form-control" :placeholder="t('bibliographic.placeholder_level')"
+              <suggestion-input v-if="editMode" name="level" :model-value="form.level" :options="levelSuggestions"
+                class="form-control" :maxlength="fieldMaxLength('level') || undefined" :placeholder="t('bibliographic.placeholder_level')"
                 @update:model-value="set('level', $event)" />
+              <div v-if="editMode && errors.level" class="invalid-feedback d-block">{{ errors.level }}</div>
               <input v-else type="text" :value="form.level"
                 class="form-control-plaintext" readonly placeholder="—" />
             </div>
@@ -271,18 +283,21 @@ export default defineComponent({
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.language') }}</label>
             <div class="col-sm-9">
               <div v-if="!editMode" class="form-control-plaintext">{{ getLanguageDisplay || '—' }}</div>
-              <suggestion-input v-else :model-value="form.language" :options="languageSuggestions"
-                class="form-control" :placeholder="t('bibliographic.placeholder_language')"
+              <suggestion-input v-else name="language" :model-value="form.language" :options="languageSuggestions"
+                class="form-control" :maxlength="fieldMaxLength('language') || undefined" :placeholder="t('bibliographic.placeholder_language')"
                 @update:model-value="set('language', $event)" />
+              <div v-if="editMode && errors.language" class="invalid-feedback d-block">{{ errors.language }}</div>
             </div>
           </div>
 
           <div class="row mb-2 align-items-center" v-if="editMode || hasValue('country_code')">
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.country_code') }}</label>
             <div class="col-sm-9">
-              <input type="text" v-model="form.country_code" maxlength="5"
+              <input type="text" name="country_code" v-model="form.country_code"
+                :maxlength="fieldMaxLength('country_code') || undefined"
                 :class="editMode ? 'form-control text-uppercase' : 'form-control-plaintext text-uppercase'"
                 :readonly="!editMode" :placeholder="!editMode ? '—' : t('bibliographic.placeholder_country_code')" @input="set('country_code', form.country_code)" />
+              <div v-if="editMode && errors.country_code" class="invalid-feedback d-block">{{ errors.country_code }}</div>
             </div>
           </div>
 
@@ -295,7 +310,7 @@ export default defineComponent({
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.binding_type') }}</label>
             <div class="col-sm-9">
               <div v-if="!editMode" class="form-control-plaintext">{{ labelFor(bindingTypeOptions, form.binding_type) || '—' }}</div>
-              <select v-else class="form-select" :value="form.binding_type" @change="set('binding_type', $event.target.value)">
+              <select v-else name="binding_type" class="form-select" :value="form.binding_type" @change="set('binding_type', $event.target.value)">
                 <option value="">— {{ t('common.select') }} —</option>
                 <option v-for="b in bindingTypeOptions" :key="b.value" :value="b.value">{{ b.label }}</option>
               </select>
@@ -330,18 +345,22 @@ export default defineComponent({
           <div class="row mb-2 align-items-center" v-if="editMode || hasValue('dimensions')">
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.dimensions') }}</label>
             <div class="col-sm-9">
-              <input type="text" v-model="form.dimensions"
+              <input type="text" name="dimensions" v-model="form.dimensions"
+                :maxlength="fieldMaxLength('dimensions') || undefined"
                 :class="editMode ? 'form-control' : 'form-control-plaintext'"
                 :readonly="!editMode" :placeholder="!editMode ? '—' : t('bibliographic.placeholder_dimensions')" @input="set('dimensions', form.dimensions)" />
+              <div v-if="editMode && errors.dimensions" class="invalid-feedback d-block">{{ errors.dimensions }}</div>
             </div>
           </div>
 
           <div class="row mb-2 align-items-center" v-if="'physical_size' in form && (editMode || hasValue('physical_size'))">
             <label class="col-sm-3 col-form-label fw-bold">{{ t('bibliographic.physical_size') }}</label>
             <div class="col-sm-9">
-              <input type="text" v-model="form.physical_size"
+              <input type="text" name="physical_size" v-model="form.physical_size"
+                :maxlength="fieldMaxLength('physical_size') || undefined"
                 :class="editMode ? 'form-control' : 'form-control-plaintext'"
                 :readonly="!editMode" :placeholder="!editMode ? '—' : t('bibliographic.placeholder_physical_description')" @input="set('physical_size', form.physical_size)" />
+              <div v-if="editMode && errors.physical_size" class="invalid-feedback d-block">{{ errors.physical_size }}</div>
             </div>
           </div>
 

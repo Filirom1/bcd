@@ -6,6 +6,11 @@ import { apiClient } from '../api/client.js';
 import { useAppState } from '../composables/useAppState.js';
 import { useNotification } from '../composables/useNotification.js';
 import { useErrorHandler } from '../composables/useErrorHandler.js';
+import {
+    constraintUnavailableMessage,
+    reportConstraintErrors,
+    useRequestConstraints
+} from '../composables/useRequestConstraints.js';
 import LoadingSpinner from '../components/ui/LoadingSpinner.js';
 import HelpPanel from '../components/ui/HelpPanel.js';
 import ExternalCatalogSourcesSection from '../components/settings/ExternalCatalogSourcesSection.js';
@@ -40,8 +45,10 @@ export default defineComponent({
     setup() {
         const { t } = useI18n();
         const { saveSettings: saveGlobalSettings } = useAppState();
-        const { success } = useNotification();
+        const { success, error: showError } = useNotification();
         const { handleError } = useErrorHandler(t);
+        const requestConstraints = useRequestConstraints('PUT', '/admin/settings');
+        const fieldMaxLength = field => requestConstraints.fieldMaxLength(`updates.${field}`);
         const loading = ref(true);
         const saving = ref(false);
         const appVersion = ref('');
@@ -90,12 +97,28 @@ export default defineComponent({
                 const updates = Object.fromEntries(
                     SOURCE_FIELDS.map(field => [field, settings.value[field]])
                 );
+                const validation = await requestConstraints.validatePayload({ updates });
+                if (!validation.valid) {
+                    const fallbackErrors = reportConstraintErrors(validation, t);
+                    if (Object.keys(fallbackErrors).length) {
+                        const firstError = validation.errors[0];
+                        showError(t('validation.max_length', {
+                            maximum: firstError.maximum,
+                            actual: firstError.actual
+                        }));
+                    }
+                    return;
+                }
                 await apiClient.put('/admin/settings', { updates });
                 originalSettings.value = { ...settings.value };
                 saveGlobalSettings({ ...settings.value });
                 success(t('settings.save_success'));
             } catch (error) {
-                handleError(error);
+                if (error.name === 'RequestConstraintError') {
+                    showError(constraintUnavailableMessage(t));
+                } else {
+                    handleError(error);
+                }
             } finally {
                 saving.value = false;
             }
@@ -112,6 +135,7 @@ export default defineComponent({
             loading,
             saving,
             settings,
+            fieldMaxLength,
             appVersion,
             saveSettings,
             resetSettings
@@ -137,7 +161,10 @@ export default defineComponent({
                 <form @submit.prevent="saveSettings">
                     <div class="card">
                         <div class="card-body">
-                            <external-catalog-sources-section :settings="settings" />
+                            <external-catalog-sources-section
+                        :settings="settings"
+                        :field-max-length="fieldMaxLength"
+                    />
                         </div>
                     </div>
                     <div class="mt-4">

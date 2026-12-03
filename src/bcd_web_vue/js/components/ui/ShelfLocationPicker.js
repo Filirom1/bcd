@@ -33,6 +33,14 @@ export default defineComponent({
             type: String,
             default: ''
         },
+        maxLength: {
+            type: Number,
+            default: null
+        },
+        name: {
+            type: String,
+            default: ''
+        },
         inputClass: {
             type: String,
             default: ''
@@ -127,6 +135,8 @@ export default defineComponent({
         :options="locations.map(entry => entry.label)"
         portal
         :placeholder="placeholder || t('catalog.shelf_location_placeholder')"
+        :maxlength="maxLength || undefined"
+        :name="name || undefined"
         :class="['form-control border-0 rounded-0', inputClass]"
         style="box-shadow:none;"
         @update:model-value="emit('update:modelValue', $event)"

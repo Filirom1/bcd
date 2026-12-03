@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from src.bcd_api.schemas.common import TimestampMixin
 from src.bcd_api.schemas.cover_picker import CoverSelection
 from src.shared.constants import BindingType, TargetAudience
+from src.shared.field_constraints import persisted_max_length
 from src.shared.validators import clean_call_number
 
 
@@ -16,24 +17,57 @@ class BibliographicRecordBase(BaseModel):
 
     isbn: Optional[str] = Field(
         None,
-        max_length=22,
+        max_length=persisted_max_length("bibliographic_record", "isbn"),
         description="Identifier with prefix: isbn:NNNN for books, issn:NNNN-NNNX for periodicals",
     )
-    title: str = Field(..., min_length=1, max_length=500, description="Title")
-    subtitle: Optional[str] = Field(None, max_length=500, description="Subtitle")
+    title: str = Field(
+        ...,
+        min_length=1,
+        max_length=persisted_max_length("bibliographic_record", "title"),
+        description="Title",
+    )
+    subtitle: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("bibliographic_record", "subtitle"),
+        description="Subtitle",
+    )
     authors: Optional[list[str]] = Field(None, description="List of authors")
     illustrators: Optional[list[str]] = Field(None, description="List of illustrators")
-    publisher: Optional[str] = Field(None, max_length=200, description="Publisher")
+    publisher: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("bibliographic_record", "publisher"),
+        description="Publisher",
+    )
     publication_year: Optional[int] = Field(None, ge=1000, le=2100, description="Publication year")
-    collection: Optional[str] = Field(None, max_length=200, description="Collection/Series")
-    series_number: Optional[str] = Field(None, max_length=50, description="Volume number")
-    language: Optional[str] = Field(None, max_length=10, description="ISO 639 language code")
-    country_code: Optional[str] = Field(None, max_length=5, description="Country code")
+    collection: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("bibliographic_record", "collection"),
+        description="Collection/Series",
+    )
+    series_number: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("bibliographic_record", "series_number"),
+        description="Volume number",
+    )
+    language: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("bibliographic_record", "language"),
+        description="ISO 639 language code",
+    )
+    country_code: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("bibliographic_record", "country_code"),
+        description="Country code",
+    )
     binding_type: Optional[BindingType] = Field(None, description="Binding type")
-    level: Optional[str] = Field(None, max_length=50, description="Reading level")
+    level: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("bibliographic_record", "level"),
+        description="Reading level",
+    )
     medium_type: str = Field(
         default="Livre",
-        max_length=50,
+        max_length=persisted_max_length("bibliographic_record", "medium_type"),
         description="Medium type (any string: Livre, CD, DVD, Bande dessinée, etc.)",
     )
     target_audience: Optional[TargetAudience] = Field(None, description="Target audience")
@@ -44,12 +78,20 @@ class BibliographicRecordBase(BaseModel):
     )
     page_count: Optional[int] = Field(None, ge=0, description="Number of pages")
     has_illustrations: Optional[bool] = Field(None, description="Has illustrations?")
-    dimensions: Optional[str] = Field(None, max_length=50, description="Dimensions")
+    dimensions: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("bibliographic_record", "dimensions"),
+        description="Dimensions",
+    )
     physical_size: Optional[str] = Field(
-        None, max_length=100, description="Full physical description"
+        None,
+        max_length=persisted_max_length("bibliographic_record", "physical_size"),
+        description="Full physical description",
     )
     cover_image: Optional[str] = Field(
-        None, max_length=50, description="Local cover filename ({isbn}.jpg)"
+        None,
+        max_length=persisted_max_length("bibliographic_record", "cover_image"),
+        description="Local cover filename ({isbn}.jpg)",
     )
 
 
@@ -113,7 +155,9 @@ class BibliographicRecordCreate(BibliographicRecordBase):
 class BibliographicRecordUpdate(BaseModel):
     """Schema for updating a bibliographic record."""
 
-    isbn: Optional[str] = Field(None, max_length=22)
+    isbn: Optional[str] = Field(
+        None, max_length=persisted_max_length("bibliographic_record", "isbn")
+    )
 
     @field_validator("isbn", mode="before")
     @classmethod
@@ -140,26 +184,48 @@ class BibliographicRecordUpdate(BaseModel):
         """Clean dewey number to keep only alphanumeric characters, dots, and spaces."""
         return clean_call_number(v)
 
-    title: Optional[str] = Field(None, min_length=1, max_length=500)
-    subtitle: Optional[str] = Field(None, max_length=500)
+    title: Optional[str] = Field(
+        None, min_length=1, max_length=persisted_max_length("bibliographic_record", "title")
+    )
+    subtitle: Optional[str] = Field(
+        None, max_length=persisted_max_length("bibliographic_record", "subtitle")
+    )
     authors: Optional[list[str]] = None
     illustrators: Optional[list[str]] = None
-    publisher: Optional[str] = Field(None, max_length=200)
+    publisher: Optional[str] = Field(
+        None, max_length=persisted_max_length("bibliographic_record", "publisher")
+    )
     publication_year: Optional[int] = Field(None, ge=1000, le=2100)
-    collection: Optional[str] = Field(None, max_length=200)
-    series_number: Optional[str] = Field(None, max_length=50)
-    language: Optional[str] = Field(None, max_length=10)
-    country_code: Optional[str] = Field(None, max_length=5)
+    collection: Optional[str] = Field(
+        None, max_length=persisted_max_length("bibliographic_record", "collection")
+    )
+    series_number: Optional[str] = Field(
+        None, max_length=persisted_max_length("bibliographic_record", "series_number")
+    )
+    language: Optional[str] = Field(
+        None, max_length=persisted_max_length("bibliographic_record", "language")
+    )
+    country_code: Optional[str] = Field(
+        None, max_length=persisted_max_length("bibliographic_record", "country_code")
+    )
     binding_type: Optional[BindingType] = None
-    level: Optional[str] = Field(None, max_length=50)
-    medium_type: Optional[str] = Field(None, max_length=50)
+    level: Optional[str] = Field(
+        None, max_length=persisted_max_length("bibliographic_record", "level")
+    )
+    medium_type: Optional[str] = Field(
+        None, max_length=persisted_max_length("bibliographic_record", "medium_type")
+    )
     target_audience: Optional[TargetAudience] = None
     keywords: Optional[list[str]] = None
     description: Optional[str] = None
     page_count: Optional[int] = Field(None, ge=0)
     has_illustrations: Optional[bool] = None
-    dimensions: Optional[str] = Field(None, max_length=50)
-    physical_size: Optional[str] = Field(None, max_length=100)
+    dimensions: Optional[str] = Field(
+        None, max_length=persisted_max_length("bibliographic_record", "dimensions")
+    )
+    physical_size: Optional[str] = Field(
+        None, max_length=persisted_max_length("bibliographic_record", "physical_size")
+    )
     dewey_number: Optional[str] = None
     cover_selection: Optional[CoverSelection] = None
 

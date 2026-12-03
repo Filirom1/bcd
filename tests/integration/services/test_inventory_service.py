@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from src.bcd_api.core.exceptions import ItemNotFoundException
+from src.bcd_api.core.exceptions import ValidationError as BCDValidationError
 from src.bcd_api.models.bibliographic_record import BibliographicRecord
 from src.bcd_api.models.borrower import Borrower
 from src.bcd_api.models.circulation import CirculationTransaction
@@ -586,6 +587,39 @@ def test_bulk_auto_generates_call_numbers_per_selected_copy(db_session: Session)
     assert result["call_numbers_updated"] == 1
     assert result["call_numbers"] == {"0090": "R DUP"}
     assert item.call_number == "R DUP"
+
+
+def test_bulk_auto_generation_rejects_overlong_call_numbers_without_truncating(db_session: Session):
+    settings = db_session.query(SystemSettings).first()
+    if settings is None:
+        settings = SystemSettings(id=1)
+        db_session.add(settings)
+    settings.catalog_call_number_rules = json.dumps([{"pattern": "{TIT}"}])
+    record = BibliographicRecord(
+        isbn="978-2070408504",
+        title="T" * 51,
+        authors="[]",
+        medium_type="Livre",
+    )
+    db_session.add(record)
+    db_session.flush()
+    item = Item(
+        item_id="0091",
+        bibliographic_record_id=record.id,
+        shelf_location="Romans",
+        call_number="OLD",
+        status="available",
+        condition="good",
+        loanable=True,
+    )
+    db_session.add(item)
+    db_session.commit()
+
+    with pytest.raises(BCDValidationError, match="exceeds the maximum length"):
+        inventory_service.bulk_update_items(db_session, item_ids=["0091"], auto_call_number=True)
+
+    db_session.refresh(item)
+    assert item.call_number == "OLD"
 
 
 def test_bulk_mark_inventoried(db_session: Session):

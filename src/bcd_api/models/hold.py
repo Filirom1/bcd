@@ -17,6 +17,7 @@ from sqlalchemy.orm import relationship
 
 from src.bcd_api.core.database import Base
 from src.shared.constants import HoldStatus
+from src.shared.field_constraints import persisted_max_length
 
 
 class Hold(Base):
@@ -40,7 +41,12 @@ class Hold(Base):
     # Hold information
     hold_date = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     queue_position = Column(Integer, nullable=False)
-    status = Column(String(20), nullable=False, default=HoldStatus.WAITING.value, index=True)
+    status = Column(
+        String(persisted_max_length("hold", "status")),
+        nullable=False,
+        default=HoldStatus.WAITING.value,
+        index=True,
+    )
 
     # Pickup information
     available_date = Column(DateTime, nullable=True)
@@ -49,10 +55,12 @@ class Hold(Base):
 
     # Notifications
     notified = Column(Boolean, nullable=False, default=False)
-    notification_method = Column(String(20), nullable=True)
+    notification_method = Column(
+        String(persisted_max_length("hold", "notification_method")), nullable=True
+    )
 
     # Audit information
-    created_by = Column(String(100), nullable=True)
+    created_by = Column(String(persisted_max_length("hold", "created_by")), nullable=True)
     notes = Column(Text, nullable=True)
 
     # Audit timestamps

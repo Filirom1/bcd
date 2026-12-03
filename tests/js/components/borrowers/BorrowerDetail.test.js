@@ -5,6 +5,7 @@ import BorrowerDetail from '../../../../src/bcd_web_vue/js/components/borrowers/
 import BorrowerActions from '../../../../src/bcd_web_vue/js/components/borrowers/BorrowerActions.js';
 import Pagination from '../../../../src/bcd_web_vue/js/components/ui/Pagination.js';
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
+import { primeOpenApiCache, resetOpenApiDocumentCache } from '../../helpers/openapi.js';
 import { events } from '../../../../src/bcd_web_vue/js/utils/events.js';
 import { useNotification } from '../../../../src/bcd_web_vue/js/composables/useNotification.js';
 import { makeBorrower } from '../../fixtures/borrowers.js';
@@ -19,6 +20,34 @@ const borrower = makeBorrower({
     role: 'student',
     class_id: null
 });
+const borrowerOpenApi = {
+    paths: {
+        '/api/v1/borrowers/{borrower_id}': {
+            patch: {
+                requestBody: {
+                    content: {
+                        'application/json': { schema: { $ref: '#/components/schemas/BorrowerUpdate' } }
+                    }
+                }
+            }
+        }
+    },
+    components: {
+        schemas: {
+            BorrowerUpdate: {
+                type: 'object',
+                properties: {
+                    borrower_id: { type: 'string', maxLength: 20 },
+                    first_name: { type: 'string', maxLength: 100 },
+                    last_name: { type: 'string', maxLength: 100 }
+                },
+                'x-bcd-derived-string-constraints': [{
+                    field: 'full_name', fields: ['first_name', 'last_name'], separator: ' ', maxLength: 200
+                }]
+            }
+        }
+    }
+};
 
 function mountDetail(props = {}, options = {}) {
     const stubs = {
@@ -40,9 +69,16 @@ function mountDetail(props = {}, options = {}) {
     });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+    await primeOpenApiCache();
     useNotification().clear();
     const fetchMock = vi.fn().mockImplementation(async (url) => {
+        if (url.includes('/api/v1/openapi.json')) {
+            return new Response(JSON.stringify(borrowerOpenApi), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' }
+            });
+        }
         if (url.includes('/api/v1/borrowers/')) {
             return new Response(JSON.stringify(borrower), {
                 status: 200,
@@ -67,6 +103,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    resetOpenApiDocumentCache();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     useNotification().clear();
@@ -74,6 +111,7 @@ afterEach(() => {
 
 describe('BorrowerDetail', () => {
     const mockBorrowerApi = (data = borrower, classes = []) => vi.spyOn(apiClient, 'get').mockImplementation(async (endpoint) => {
+        if (endpoint === '/openapi.json') return borrowerOpenApi;
         if (endpoint.startsWith('/borrowers/')) return data;
         if (endpoint === '/classes') return classes;
         if (endpoint.startsWith('/holds/')) return data.holds || [];

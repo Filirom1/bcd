@@ -12,7 +12,8 @@ export default defineComponent({
     components: { DataTable },
 
     props: {
-        settings: { type: Object, required: true }
+        settings: { type: Object, required: true },
+        fieldMaxLength: { type: Function, default: () => null }
     },
 
     setup(props) {
@@ -219,7 +220,7 @@ export default defineComponent({
                     id="cover_image_url_pattern"
                     v-model="settings.cover_image_url_pattern"
                     type="text"
-                    maxlength="2000"
+                    :maxlength="fieldMaxLength('cover_image_url_pattern') || undefined"
                     class="form-control"
                     placeholder="https://example.org/covers/{isbn[-1]}/{isbn}.jpg"
                 />

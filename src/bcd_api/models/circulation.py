@@ -7,6 +7,7 @@ from sqlalchemy.orm import relationship
 
 from src.bcd_api.core.database import Base
 from src.shared.constants import CirculationStatus
+from src.shared.field_constraints import persisted_max_length
 
 
 class CirculationTransaction(Base):
@@ -36,12 +37,21 @@ class CirculationTransaction(Base):
     return_date = Column(DateTime, nullable=True, index=True)
 
     # Transaction status
-    status = Column(String(20), nullable=False, default=CirculationStatus.ACTIVE.value, index=True)
+    status = Column(
+        String(persisted_max_length("circulation_transaction", "status")),
+        nullable=False,
+        default=CirculationStatus.ACTIVE.value,
+        index=True,
+    )
     renewal_count = Column(Integer, nullable=False, default=0)
 
     # Audit information
-    checked_out_by = Column(String(100), nullable=True)
-    returned_by = Column(String(100), nullable=True)
+    checked_out_by = Column(
+        String(persisted_max_length("circulation_transaction", "checked_out_by")), nullable=True
+    )
+    returned_by = Column(
+        String(persisted_max_length("circulation_transaction", "returned_by")), nullable=True
+    )
     notes = Column(Text, nullable=True)
 
     # Audit timestamps

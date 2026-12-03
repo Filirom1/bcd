@@ -19,6 +19,14 @@ export default {
         classData: {
             type: Object,
             default: null
+        },
+        fieldMaxLength: {
+            type: Function,
+            default: () => null
+        },
+        serverErrors: {
+            type: Object,
+            default: () => ({})
         }
     },
 
@@ -114,6 +122,15 @@ export default {
                 return;
             }
 
+            for (const field of ['name', 'homeroom_teacher']) {
+                const maximum = props.fieldMaxLength(field);
+                const value = form.value[field];
+                if (maximum !== null && value && value.length > maximum) {
+                    errors.value[field] = t('validation.max_length', { maximum, actual: value.length });
+                }
+            }
+            if (Object.keys(errors.value).length > 0) return;
+
             saving.value = true;
 
             try {
@@ -172,6 +189,9 @@ export default {
 
                     <!-- Modal Body -->
                     <div class="modal-body">
+                        <div v-if="serverErrors.general" class="alert alert-danger" role="alert">
+                            {{ serverErrors.general }}
+                        </div>
                         <form @submit.prevent="handleSave">
                             <!-- Class Name -->
                             <div class="mb-3">
@@ -186,11 +206,11 @@ export default {
                                     id="class-name"
                                     v-model="form.name"
                                     :placeholder="t('admin.class_name_placeholder', 'e.g., CP-A')"
-                                    maxlength="50"
+                                    :maxlength="fieldMaxLength('name') || undefined"
                                     required
                                 >
-                                <div v-if="errors.name" class="invalid-feedback">
-                                    {{ errors.name }}
+                                <div v-if="errors.name || serverErrors.name" class="invalid-feedback d-block">
+                                    {{ errors.name || serverErrors.name }}
                                 </div>
                                 <small class="form-text text-muted">
                                     {{ t('admin.class_name_help', 'Example: CP-A, CE1-B, CM2') }}
@@ -207,8 +227,12 @@ export default {
                                     class="form-control"
                                     id="homeroom-teacher"
                                     v-model="form.homeroom_teacher"
-                                    maxlength="100"
+                                    :maxlength="fieldMaxLength('homeroom_teacher') || undefined"
+                                    :class="{ 'is-invalid': serverErrors.homeroom_teacher }"
                                 >
+                                <div v-if="serverErrors.homeroom_teacher" class="invalid-feedback d-block">
+                                    {{ serverErrors.homeroom_teacher }}
+                                </div>
                             </div>
 
                             <!-- Average Age -->

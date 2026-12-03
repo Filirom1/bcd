@@ -5,6 +5,7 @@ import InventoryPage from '../../../../src/bcd_web_vue/js/pages/InventoryPage.js
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 import { useNotification } from '../../../../src/bcd_web_vue/js/composables/useNotification.js';
 import { consumeSelectionTransfer, storeSelectionTransfer } from '../../../../src/bcd_web_vue/js/composables/useSelectionTransfer.js';
+import { primeOpenApiCache, resetOpenApiDocumentCache } from '../../helpers/openapi.js';
 
 const mountedWrappers = [];
 
@@ -47,12 +48,14 @@ function mountInventoryPage() {
     return wrapper;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+    await primeOpenApiCache();
     localStorage.clear();
     useNotification().clear();
 });
 
 afterEach(() => {
+    resetOpenApiDocumentCache();
     mountedWrappers.splice(0).forEach(wrapper => wrapper.unmount());
     vi.restoreAllMocks();
     localStorage.clear();

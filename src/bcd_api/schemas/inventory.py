@@ -1,10 +1,12 @@
 """Pydantic schemas for Inventory operations."""
 
 from datetime import date, datetime
-from typing import Dict, Optional
+from typing import Annotated, Dict, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from src.shared.constants import ItemCondition, ItemStatus, TargetAudience
+from src.shared.field_constraints import persisted_max_length
 from src.shared.validators import clean_call_number
 
 # T006: ItemInventoryResponse, BulkInventoryRequest, BulkInventoryResponse
@@ -138,11 +140,19 @@ class InventorySelectionResponse(BaseModel):
 class ItemUpdates(BaseModel):
     """Optional item field updates for bulk edit."""
 
-    status: Optional[str] = Field(default=None, description="Item status")
-    condition: Optional[str] = Field(default=None, description="Item condition")
+    status: Optional[ItemStatus] = Field(default=None, description="Item status")
+    condition: Optional[ItemCondition] = Field(default=None, description="Item condition")
     loanable: Optional[bool] = Field(default=None, description="Can be borrowed")
-    shelf_location: Optional[str] = Field(default=None, description="Physical location")
-    call_number: Optional[str] = Field(default=None, max_length=50, description="Call number")
+    shelf_location: Optional[str] = Field(
+        default=None,
+        max_length=persisted_max_length("item", "shelf_location"),
+        description="Physical location",
+    )
+    call_number: Optional[str] = Field(
+        default=None,
+        max_length=persisted_max_length("item", "call_number"),
+        description="Call number",
+    )
 
     @field_validator("call_number", mode="before")
     @classmethod
@@ -165,12 +175,24 @@ class ItemUpdates(BaseModel):
 class RecordUpdates(BaseModel):
     """Optional bibliographic record field updates for bulk edit."""
 
-    level: Optional[str] = Field(default=None, description="Reading level")
-    target_audience: Optional[str] = Field(
+    level: Optional[str] = Field(
+        default=None,
+        max_length=persisted_max_length("bibliographic_record", "level"),
+        description="Reading level",
+    )
+    target_audience: Optional[TargetAudience] = Field(
         default=None, description="Target audience (child/youth/adult)"
     )
-    language: Optional[str] = Field(default=None, description="Language")
-    medium_type: Optional[str] = Field(default=None, description="Medium type")
+    language: Optional[str] = Field(
+        default=None,
+        max_length=persisted_max_length("bibliographic_record", "language"),
+        description="Language",
+    )
+    medium_type: Optional[str] = Field(
+        default=None,
+        max_length=persisted_max_length("bibliographic_record", "medium_type"),
+        description="Medium type",
+    )
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -187,7 +209,9 @@ class RecordUpdates(BaseModel):
 class BulkUpdateRequest(BaseModel):
     """Request schema for bulk item and record updates."""
 
-    item_ids: list[str] = Field(..., min_length=1, description="List of item barcodes to update")
+    item_ids: list[Annotated[str, Field(max_length=persisted_max_length("item", "item_id"))]] = (
+        Field(..., min_length=1, description="List of item barcodes to update")
+    )
     item_updates: Optional[ItemUpdates] = Field(default=None, description="Item field updates")
     record_updates: Optional[RecordUpdates] = Field(
         default=None, description="Bibliographic record field updates"

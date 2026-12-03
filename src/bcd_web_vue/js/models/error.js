@@ -57,6 +57,7 @@ export const ERROR_CODES = {
 
     // Generic errors
     VALIDATION_ERROR: 'validation_error',
+    FIELD_TOO_LONG: 'field_too_long',
     PERMISSION_DENIED: 'permission_denied',
     NETWORK_ERROR: 'network_error',
     UNKNOWN_ERROR: 'unknown_error'
@@ -81,7 +82,8 @@ export const ERROR_TRANSLATION_KEYS = {
     item_overdue: 'errors.item_overdue',
     no_items_for_record: 'holds.no_items_for_record',
     permission_denied: 'errors.permission_denied',
-    validation_error: 'errors.validation_failed'
+    validation_error: 'errors.validation_failed',
+    field_too_long: 'errors.field_too_long'
 };
 
 /**

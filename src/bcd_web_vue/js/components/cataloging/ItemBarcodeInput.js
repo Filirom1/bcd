@@ -9,6 +9,11 @@ import { apiClient } from '../../api/client.js';
 import { useNotification } from '../../composables/useNotification.js';
 import { useErrorHandler } from '../../composables/useErrorHandler.js';
 import { useAppState } from '../../composables/useAppState.js';
+import {
+    constraintUnavailableMessage,
+    reportConstraintErrors,
+    useRequestConstraints
+} from '../../composables/useRequestConstraints.js';
 import DeweyPicker from '../ui/DeweyPicker.js';
 import ShelfLocationPicker from '../ui/ShelfLocationPicker.js';
 import ItemEditForm from '../catalog/ItemEditForm.js';
@@ -77,6 +82,7 @@ export default defineComponent({
         const { success, error: showError } = useNotification();
         const { handleError } = useErrorHandler(t);
         const { settings } = useAppState();
+        const itemConstraints = useRequestConstraints('POST', '/catalog/items');
 
         const deweyColors = computed(() => parseJsonSetting(settings.value?.dewey_colors, undefined));
         const deweyEnabled = computed(() => settings.value?.dewey_colors_enabled !== false);
@@ -101,6 +107,7 @@ export default defineComponent({
         const showOptional = ref(false);
         const acquisitionDate = ref(new Date().toISOString().slice(0, 10));
         const fundingSource = ref('');
+        const constraintErrors = ref({});
         const condition = ref('good');
         const loanable = ref(true);
         const showItemEditModal = ref(false);
@@ -247,7 +254,7 @@ export default defineComponent({
         /**
          * Create item with barcode
          */
-        const createItem = async () => {
+        const createItem = async (formElement = null) => {
             const barcodeValue = barcode.value.trim();
 
             if (!barcodeValue) {
@@ -257,6 +264,7 @@ export default defineComponent({
 
             try {
                 loading.value = true;
+                constraintErrors.value = {};
 
                 // Create item
                 const itemData = {
@@ -287,6 +295,12 @@ export default defineComponent({
                 itemData.condition = condition.value;
                 itemData.loanable = loanable.value;
 
+                const validation = await itemConstraints.validatePayload(itemData);
+                if (!validation.valid) {
+                    constraintErrors.value = reportConstraintErrors(validation, t, formElement);
+                    return;
+                }
+
                 const item = await apiClient.post('/catalog/items', itemData);
 
                 // Add to created items list
@@ -304,7 +318,9 @@ export default defineComponent({
                 if (isPeriodical.value) callNumber.value = '';
 
             } catch (err) {
-                if (err.code === 'duplicate_item_id') {
+                if (err.name === 'RequestConstraintError') {
+                    constraintErrors.value = { general: constraintUnavailableMessage(t) };
+                } else if (err.code === 'duplicate_item_id') {
                     showError(t('cataloging.error_barcode_exists', {
                         barcode: barcodeValue
                     }));
@@ -325,7 +341,10 @@ export default defineComponent({
         const handleKeypress = (event) => {
             if (event.key === 'Enter') {
                 event.preventDefault();
-                createItem();
+                const form = event.currentTarget?.form;
+                const modelIsSynchronized = event.currentTarget?.value === barcode.value;
+                if (form && modelIsSynchronized && !form.reportValidity()) return;
+                createItem(form);
             }
         };
 
@@ -441,6 +460,8 @@ export default defineComponent({
             showOptional,
             acquisitionDate,
             fundingSource,
+            constraintErrors,
+            fieldMaxLength: itemConstraints.fieldMaxLength,
             condition,
             loanable,
             showItemEditModal,
@@ -512,17 +533,26 @@ export default defineComponent({
                 </div>
             </div>
 
-            <form @submit.prevent="createItem">
+            <form @submit.prevent="createItem($event.currentTarget)">
+                <div v-if="constraintErrors.general" class="alert alert-danger" role="alert">
+                    {{ constraintErrors.general }}
+                </div>
                 <!-- Keep the physical-location fields in the same order for every medium. -->
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label class="form-label">{{ $t('catalog.shelf_location') }}</label>
                         <shelf-location-picker
                             ref="shelfLocationInput"
+                            name="shelf_location"
                             v-model="shelfLocation"
                             :locations="shelfLocationOptions"
+                            :max-length="fieldMaxLength('shelf_location')"
+                            :input-class="constraintErrors.shelf_location ? 'is-invalid' : ''"
                             :disabled="loading"
                         />
+                        <div v-if="constraintErrors.shelf_location" class="invalid-feedback d-block">
+                            {{ constraintErrors.shelf_location }}
+                        </div>
                     </div>
                     <div class="col-md-6">
                         <label v-if="isPeriodical" for="periodical-issue-number" class="form-label">
@@ -533,11 +563,14 @@ export default defineComponent({
                         <input
                             v-if="isPeriodical"
                             id="periodical-issue-number"
+                            name="call_number"
                             ref="callNumberInput"
                             v-model="callNumber"
                             type="text"
-                            class="form-control"
                             :placeholder="$t('periodical.issue_number_placeholder')"
+                            :maxlength="fieldMaxLength('call_number') || undefined"
+                            required
+                            :class="['form-control', constraintErrors.call_number ? 'is-invalid' : '']"
                             :disabled="loading"
                             @keydown.enter.prevent="$refs.barcodeInput?.focus()"
                         />
@@ -546,8 +579,14 @@ export default defineComponent({
                             v-model="callNumber"
                             :colors="deweyColors"
                             :enabled="deweyEnabled"
+                            :max-length="fieldMaxLength('call_number')"
+                            :input-class="constraintErrors.call_number ? 'is-invalid' : ''"
+                            name="call_number"
                             :disabled="loading"
                         />
+                        <div v-if="constraintErrors.call_number" class="invalid-feedback d-block">
+                            {{ constraintErrors.call_number }}
+                        </div>
                     </div>
                 </div>
 
@@ -562,14 +601,21 @@ export default defineComponent({
                             </span>
                             <input
                                 id="item-barcode-input"
+                                name="item_id"
                                 ref="barcodeInput"
                                 v-model="barcode"
                                 type="text"
                                 class="form-control"
                                 :placeholder="$t('cataloging.item_barcode_placeholder')"
+                                :maxlength="fieldMaxLength('item_id') || undefined"
+                                :class="constraintErrors.item_id ? 'is-invalid' : ''"
+                                required
                                 :disabled="loading"
                                 @keydown="handleKeypress"
                             />
+                        </div>
+                        <div v-if="constraintErrors.item_id" class="invalid-feedback d-block">
+                            {{ constraintErrors.item_id }}
                         </div>
                     </div>
 
@@ -578,7 +624,7 @@ export default defineComponent({
                         <button
                             type="submit"
                             class="btn btn-success btn-lg w-100"
-                            :disabled="loading || !barcode.trim()"
+                            :disabled="loading"
                         >
                             <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
                             <i v-else class="bi bi-plus-circle me-2"></i>
@@ -615,9 +661,15 @@ export default defineComponent({
                             type="text"
                             class="form-control"
                             v-model="fundingSource"
+                            name="funding_source"
                             :placeholder="$t('catalog.placeholder_funding_source')"
+                            :maxlength="fieldMaxLength('funding_source') || undefined"
+                            :class="constraintErrors.funding_source ? 'is-invalid' : ''"
                             :disabled="loading"
                         />
+                        <div v-if="constraintErrors.funding_source" class="invalid-feedback d-block">
+                            {{ constraintErrors.funding_source }}
+                        </div>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label">{{ $t('catalog.condition') }}</label>

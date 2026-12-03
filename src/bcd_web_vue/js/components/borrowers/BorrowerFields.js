@@ -19,6 +19,10 @@ export default {
             type: Object,
             default: () => ({})
         },
+        fieldMaxLength: {
+            type: Function,
+            default: () => null
+        },
         classes: {
             type: Array,
             default: () => []
@@ -68,9 +72,11 @@ export default {
                         class="form-control"
                         :class="{ 'is-invalid': errors.borrower_id }"
                         id="borrower-id"
+                        name="borrower_id"
                         data-testid="input-borrower-id"
                         v-model="localData.borrower_id"
                         :placeholder="t('admin.borrower.edit.borrower_id_placeholder')"
+                        :maxlength="fieldMaxLength('borrower_id') || undefined"
                         required
                     />
                     <div v-if="errors.borrower_id" class="invalid-feedback" data-testid="error-borrower-id">
@@ -90,10 +96,11 @@ export default {
                         class="form-control"
                         :class="{ 'is-invalid': errors.external_id }"
                         id="external-reference"
+                        name="external_id"
                         data-testid="input-external-reference"
                         v-model="localData.external_id"
                         :placeholder="t('borrower.external_id_placeholder')"
-                        maxlength="100"
+                        :maxlength="fieldMaxLength('external_id') || undefined"
                     />
                     <div v-if="errors.external_id" class="invalid-feedback">
                         {{ errors.external_id }}
@@ -112,9 +119,11 @@ export default {
                         class="form-control"
                         :class="{ 'is-invalid': errors.first_name }"
                         id="first-name"
+                        name="first_name"
                         data-testid="input-first-name"
                         v-model="localData.first_name"
                         :placeholder="t('admin.borrower.edit.first_name_placeholder')"
+                        :maxlength="fieldMaxLength('first_name') || undefined"
                         required
                     />
                     <div v-if="errors.first_name" class="invalid-feedback" data-testid="error-first-name">
@@ -134,9 +143,11 @@ export default {
                         class="form-control"
                         :class="{ 'is-invalid': errors.last_name }"
                         id="last-name"
+                        name="last_name"
                         data-testid="input-last-name"
                         v-model="localData.last_name"
                         :placeholder="t('admin.borrower.edit.last_name_placeholder')"
+                        :maxlength="fieldMaxLength('last_name') || undefined"
                         required
                     />
                     <div v-if="errors.last_name" class="invalid-feedback" data-testid="error-last-name">
@@ -205,9 +216,11 @@ export default {
                         class="form-control"
                         :class="{ 'is-invalid': errors.email }"
                         id="email"
+                        name="email"
                         data-testid="input-email"
                         v-model="localData.email"
                         :placeholder="t('admin.borrower.edit.email_placeholder')"
+                        :maxlength="fieldMaxLength('email') || undefined"
                     />
                     <div v-if="errors.email" class="invalid-feedback" data-testid="error-email">
                         {{ errors.email }}
@@ -226,9 +239,11 @@ export default {
                         class="form-control"
                         :class="{ 'is-invalid': errors.phone }"
                         id="phone"
+                        name="phone"
                         data-testid="input-phone"
                         v-model="localData.phone"
                         :placeholder="t('admin.borrower.edit.phone_placeholder')"
+                        :maxlength="fieldMaxLength('phone') || undefined"
                     />
                     <div v-if="errors.phone" class="invalid-feedback" data-testid="error-phone">
                         {{ errors.phone }}

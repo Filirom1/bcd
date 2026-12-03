@@ -7,6 +7,7 @@ from sqlalchemy.orm import relationship
 
 from src.bcd_api.core.database import Base
 from src.shared.constants import BorrowerRole
+from src.shared.field_constraints import persisted_max_length
 
 
 class Borrower(Base):
@@ -15,23 +16,37 @@ class Borrower(Base):
     __tablename__ = "borrower"
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    borrower_id = Column(String(20), nullable=False, unique=True, index=True)
-    external_id = Column(String(100), nullable=True, unique=True, index=True)
-    first_name = Column(String(100), nullable=False)
-    last_name = Column(String(100), nullable=False)
-    full_name = Column(String(200), nullable=False, index=True)
+    borrower_id = Column(
+        String(persisted_max_length("borrower", "borrower_id")),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    external_id = Column(
+        String(persisted_max_length("borrower", "external_id")),
+        nullable=True,
+        unique=True,
+        index=True,
+    )
+    first_name = Column(String(persisted_max_length("borrower", "first_name")), nullable=False)
+    last_name = Column(String(persisted_max_length("borrower", "last_name")), nullable=False)
+    full_name = Column(
+        String(persisted_max_length("borrower", "full_name")), nullable=False, index=True
+    )
 
-    role = Column(String(20), nullable=False, index=True)
+    role = Column(String(persisted_max_length("borrower", "role")), nullable=False, index=True)
     class_id = Column(
         Integer, ForeignKey("class.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    grade_level = Column(String(20), nullable=True)
+    grade_level = Column(String(persisted_max_length("borrower", "grade_level")), nullable=True)
 
     active = Column(Boolean, nullable=False, default=True, index=True)
-    blocked_reason = Column(String(200), nullable=True)
+    blocked_reason = Column(
+        String(persisted_max_length("borrower", "blocked_reason")), nullable=True
+    )
 
-    email = Column(String(100), nullable=True)
-    phone = Column(String(20), nullable=True)
+    email = Column(String(persisted_max_length("borrower", "email")), nullable=True)
+    phone = Column(String(persisted_max_length("borrower", "phone")), nullable=True)
     notes = Column(Text, nullable=True)
 
     # Audit timestamps

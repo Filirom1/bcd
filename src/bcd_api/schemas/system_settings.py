@@ -6,6 +6,7 @@ from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.shared.constants import BarcodeType, IDFormat, Language
+from src.shared.field_constraints import persisted_max_length
 
 
 class ShelfLocationSchema(BaseModel):
@@ -28,12 +29,18 @@ class SystemSettingsResponse(BaseModel):
 
     id: int = Field(1, description="Always 1 (singleton)")
     id_format: IDFormat
-    id_validation_regex: str
+    id_validation_regex: str = Field(
+        ..., max_length=persisted_max_length("system_settings", "id_validation_regex")
+    )
     id_length_min: int
     id_length_max: int
     barcode_type: BarcodeType
-    borrower_barcode_prefix: str
-    item_barcode_prefix: str
+    borrower_barcode_prefix: str = Field(
+        ..., max_length=persisted_max_length("system_settings", "borrower_barcode_prefix")
+    )
+    item_barcode_prefix: str = Field(
+        ..., max_length=persisted_max_length("system_settings", "item_barcode_prefix")
+    )
     loan_limit_default: int
     loan_limit_warning: int
     loan_limit_teacher: int
@@ -43,11 +50,17 @@ class SystemSettingsResponse(BaseModel):
     hold_queue_enabled: bool
     max_holds_per_borrower: int
     language: Language
-    date_format: str
+    date_format: str = Field(..., max_length=persisted_max_length("system_settings", "date_format"))
     academic_year_start_month: int
-    academic_year_current: str
-    library_name: str
-    library_code: Optional[str]
+    academic_year_current: str = Field(
+        ..., max_length=persisted_max_length("system_settings", "academic_year_current")
+    )
+    library_name: str = Field(
+        ..., max_length=persisted_max_length("system_settings", "library_name")
+    )
+    library_code: Optional[str] = Field(
+        ..., max_length=persisted_max_length("system_settings", "library_code")
+    )
     catalog_medium_types: Optional[str] = None
     catalog_genres: Optional[str] = None
     catalog_languages: Optional[str] = None
@@ -149,12 +162,18 @@ class SystemSettingsUpdate(BaseModel):
     """Schema for updating system settings."""
 
     id_format: Optional[IDFormat] = None
-    id_validation_regex: Optional[str] = Field(None, max_length=200)
+    id_validation_regex: Optional[str] = Field(
+        None, max_length=persisted_max_length("system_settings", "id_validation_regex")
+    )
     id_length_min: Optional[int] = Field(None, ge=1)
     id_length_max: Optional[int] = Field(None, ge=1, le=50)
     barcode_type: Optional[BarcodeType] = None
-    borrower_barcode_prefix: Optional[str] = Field(None, max_length=10)
-    item_barcode_prefix: Optional[str] = Field(None, max_length=10)
+    borrower_barcode_prefix: Optional[str] = Field(
+        None, max_length=persisted_max_length("system_settings", "borrower_barcode_prefix")
+    )
+    item_barcode_prefix: Optional[str] = Field(
+        None, max_length=persisted_max_length("system_settings", "item_barcode_prefix")
+    )
     loan_limit_default: Optional[int] = Field(None, ge=1, le=10)
     loan_limit_warning: Optional[int] = Field(None, ge=0, le=10)
     loan_limit_teacher: Optional[int] = Field(None, ge=1, le=20)
@@ -164,11 +183,21 @@ class SystemSettingsUpdate(BaseModel):
     hold_queue_enabled: Optional[bool] = None
     max_holds_per_borrower: Optional[int] = Field(None, ge=1, le=10)
     language: Optional[Language] = None
-    date_format: Optional[str] = Field(None, max_length=20)
+    date_format: Optional[str] = Field(
+        None, max_length=persisted_max_length("system_settings", "date_format")
+    )
     academic_year_start_month: Optional[int] = Field(None, ge=1, le=12)
-    academic_year_current: Optional[str] = Field(None, pattern=r"^\d{4}-\d{4}$")
-    library_name: Optional[str] = Field(None, max_length=200)
-    library_code: Optional[str] = Field(None, max_length=50)
+    academic_year_current: Optional[str] = Field(
+        None,
+        max_length=persisted_max_length("system_settings", "academic_year_current"),
+        pattern=r"^\d{4}-\d{4}$",
+    )
+    library_name: Optional[str] = Field(
+        None, max_length=persisted_max_length("system_settings", "library_name")
+    )
+    library_code: Optional[str] = Field(
+        None, max_length=persisted_max_length("system_settings", "library_code")
+    )
     catalog_medium_types: Optional[str] = None
     catalog_genres: Optional[str] = None
     catalog_languages: Optional[str] = None

@@ -2,7 +2,6 @@
 
 import logging
 from pathlib import Path
-from typing import Any, Dict
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -24,7 +23,7 @@ class SettingsUpdate(BaseModel):
     service layer.
     """
 
-    updates: Dict[str, Any]
+    updates: SystemSettingsUpdate
 
 
 @router.get("/env")
@@ -65,8 +64,7 @@ async def update_settings(
     """Validate and update system settings, restarting mDNS if needed."""
     from . import app_settings, mdns_module, settings_service
 
-    validated_update = SystemSettingsUpdate.model_validate(settings_update.updates)
-    updates = validated_update.model_dump(exclude_unset=True)
+    updates = settings_update.updates.model_dump(exclude_unset=True)
     settings = settings_service.update_settings(db, updates)
 
     if "library_code" in updates:

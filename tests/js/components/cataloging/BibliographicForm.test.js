@@ -5,6 +5,7 @@ import BibliographicForm from '../../../../src/bcd_web_vue/js/components/catalog
 import CoverPickerModal from '../../../../src/bcd_web_vue/js/components/cataloging/CoverPickerModal.js';
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 import { useNotification } from '../../../../src/bcd_web_vue/js/composables/useNotification.js';
+import { resetOpenApiDocumentCache } from '../../../../src/bcd_web_vue/js/api/openapiConstraints.js';
 
 const mountedWrappers = [];
 
@@ -21,10 +22,38 @@ function mountForm(props = {}, { renderFields = false } = {}) {
 }
 
 beforeEach(() => {
+    resetOpenApiDocumentCache();
+    vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+        if (endpoint !== '/openapi.json') return {};
+        const properties = {
+            isbn: { type: 'string', maxLength: 22 },
+            title: { type: 'string', maxLength: 500 },
+            subtitle: { type: 'string', maxLength: 500 },
+            publisher: { type: 'string', maxLength: 200 },
+            collection: { type: 'string', maxLength: 200 },
+            series_number: { type: 'string', maxLength: 50 },
+            language: { type: 'string', maxLength: 10 },
+            country_code: { type: 'string', maxLength: 5 },
+            level: { type: 'string', maxLength: 50 },
+            medium_type: { type: 'string', maxLength: 50 },
+            dimensions: { type: 'string', maxLength: 50 },
+            physical_size: { type: 'string', maxLength: 100 },
+            cover_image: { type: 'string', maxLength: 50 }
+        };
+        const body = { content: { 'application/json': { schema: { $ref: '#/components/schemas/RecordWrite' } } } };
+        return {
+            paths: {
+                '/api/v1/catalog/bibliographic': { post: { requestBody: body } },
+                '/api/v1/catalog/records/{record_id}': { patch: { requestBody: body } }
+            },
+            components: { schemas: { RecordWrite: { type: 'object', properties } } }
+        };
+    });
     useNotification().clear();
 });
 
 afterEach(() => {
+    resetOpenApiDocumentCache();
     mountedWrappers.splice(0).forEach(wrapper => wrapper.unmount());
     useNotification().clear();
     vi.restoreAllMocks();
@@ -56,6 +85,17 @@ describe('BibliographicForm', () => {
             title: 'My title',
             authors: ['My author']
         });
+    });
+
+    it('blocks overlong provider-prefilled fields before calling the API', async () => {
+        const post = vi.spyOn(apiClient, 'post');
+        const wrapper = mountForm();
+        wrapper.vm.formData.title = 'T'.repeat(501);
+
+        await wrapper.vm.submitRecord();
+
+        expect(post).not.toHaveBeenCalledWith('/catalog/bibliographic', expect.anything());
+        expect(wrapper.vm.constraintErrors.title).toContain('validation.max_length');
     });
 
     it('builds the complete create payload and emits the created record', async () => {

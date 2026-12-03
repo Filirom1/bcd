@@ -18,6 +18,7 @@ from src.shared.constants import (
     IDFormat,
     Language,
 )
+from src.shared.field_constraints import persisted_max_length
 
 
 class SystemSettings(Base):
@@ -28,15 +29,35 @@ class SystemSettings(Base):
     id = Column(Integer, primary_key=True, nullable=False)
 
     # ID format configuration
-    id_format = Column(String(20), nullable=False, default=IDFormat.NUMERIC.value)
-    id_validation_regex = Column(String(200), nullable=False, default=r"^\d{1,6}$")
+    id_format = Column(
+        String(persisted_max_length("system_settings", "id_format")),
+        nullable=False,
+        default=IDFormat.NUMERIC.value,
+    )
+    id_validation_regex = Column(
+        String(persisted_max_length("system_settings", "id_validation_regex")),
+        nullable=False,
+        default=r"^\d{1,6}$",
+    )
     id_length_min = Column(Integer, nullable=False, default=1)
     id_length_max = Column(Integer, nullable=False, default=10)
 
     # Barcode configuration
-    barcode_type = Column(String(20), nullable=False, default=BarcodeType.CODE39.value)
-    borrower_barcode_prefix = Column(String(10), nullable=False, default="%")
-    item_barcode_prefix = Column(String(10), nullable=False, default=".")
+    barcode_type = Column(
+        String(persisted_max_length("system_settings", "barcode_type")),
+        nullable=False,
+        default=BarcodeType.CODE39.value,
+    )
+    borrower_barcode_prefix = Column(
+        String(persisted_max_length("system_settings", "borrower_barcode_prefix")),
+        nullable=False,
+        default="%",
+    )
+    item_barcode_prefix = Column(
+        String(persisted_max_length("system_settings", "item_barcode_prefix")),
+        nullable=False,
+        default=".",
+    )
 
     # Circulation policies
     loan_limit_default = Column(Integer, nullable=False, default=DEFAULT_LOAN_LIMIT)
@@ -54,18 +75,34 @@ class SystemSettings(Base):
     inventory_search_result_limit = Column(Integer, nullable=False, default=200)
 
     # Localization
-    language = Column(String(5), nullable=False, default=Language.FRENCH.value)
-    date_format = Column(String(20), nullable=False, default="DD/MM/YYYY")
+    language = Column(
+        String(persisted_max_length("system_settings", "language")),
+        nullable=False,
+        default=Language.FRENCH.value,
+    )
+    date_format = Column(
+        String(persisted_max_length("system_settings", "date_format")),
+        nullable=False,
+        default="DD/MM/YYYY",
+    )
 
     # Academic year
     academic_year_start_month = Column(Integer, nullable=False, default=ACADEMIC_YEAR_START_MONTH)
-    academic_year_current = Column(String(9), nullable=False, default="2025-2026")
+    academic_year_current = Column(
+        String(persisted_max_length("system_settings", "academic_year_current")),
+        nullable=False,
+        default="2025-2026",
+    )
 
     # System information
     library_name = Column(
-        String(200), nullable=False, default="Bibliothèque que Claude a Développée"
+        String(persisted_max_length("system_settings", "library_name")),
+        nullable=False,
+        default="Bibliothèque que Claude a Développée",
     )
-    library_code = Column(String(50), nullable=True)
+    library_code = Column(
+        String(persisted_max_length("system_settings", "library_code")), nullable=True
+    )
 
     # Catalog vocabulary lists (CSV strings)
     catalog_medium_types = Column(

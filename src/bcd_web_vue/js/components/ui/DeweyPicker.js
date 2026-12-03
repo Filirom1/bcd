@@ -41,6 +41,18 @@ export default defineComponent({
             type: String,
             default: ''
         },
+        maxLength: {
+            type: Number,
+            default: null
+        },
+        name: {
+            type: String,
+            default: ''
+        },
+        required: {
+            type: Boolean,
+            default: false
+        },
         inputClass: {
             type: String,
             default: ''
@@ -191,8 +203,11 @@ export default defineComponent({
       <!-- Champ libre -->
       <input
         type="text"
+        :name="name || undefined"
+        :required="required"
         :value="modelValue"
         :placeholder="placeholder || t('dewey.input_placeholder')"
+        :maxlength="maxLength || undefined"
         :class="['form-control border-0 rounded-0', inputClass]"
         style="font-family:monospace; box-shadow:none;"
         @input="onInput"

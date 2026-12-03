@@ -24,6 +24,11 @@ import { useErrorHandler } from '../../composables/useErrorHandler.js';
 import { useNotification } from '../../composables/useNotification.js';
 import { useAppState } from '../../composables/useAppState.js';
 import { useItemBadge } from '../../composables/useItemBadge.js';
+import {
+    constraintUnavailableMessage,
+    reportConstraintErrors,
+    useRequestConstraints
+} from '../../composables/useRequestConstraints.js';
 import { getItemStatusBadge, getItemConditionLabel } from '../../utils/itemPresentation.js';
 import { useGlobalModal } from '../../composables/useGlobalModal.js';
 import { apiClient } from '../../api/client.js';
@@ -79,6 +84,10 @@ export default defineComponent({
         const settingsValue = computed(() => props.settings || globalSettings.value);
         const { getShelfBadge, getCoteBadge } = useItemBadge(settingsValue);
         const { handleError, handleValidationError } = useErrorHandler(t);
+        const recordConstraints = useRequestConstraints(
+            'PATCH',
+            () => `/catalog/records/${record.value?.id || props.recordId || ''}`
+        );
         const { success } = useNotification();
 
         const record = ref(null);
@@ -588,6 +597,12 @@ export default defineComponent({
                 });
                 if (selectedCover.value) payload.cover_selection = selectedCover.value;
 
+                const validation = await recordConstraints.validatePayload(payload);
+                if (!validation.valid) {
+                    errors.value = reportConstraintErrors(validation, t);
+                    return;
+                }
+
                 const updatedRecord = await apiClient.patch(`/catalog/records/${record.value.id}`, payload);
                 record.value = updatedRecord;
                 selectedCover.value = null;
@@ -602,6 +617,10 @@ export default defineComponent({
                 }
             } catch (error) {
                 console.error('Error updating record:', error);
+                if (error.name === 'RequestConstraintError') {
+                    errors.value.general = constraintUnavailableMessage(t);
+                    return;
+                }
                 const validationErrors = handleValidationError(error);
                 if (Object.keys(validationErrors).length > 0) {
                     errors.value = { ...errors.value, ...validationErrors };
@@ -671,6 +690,7 @@ export default defineComponent({
             clearItemHistoryFilter,
             onItemHistoryPageChange,
             settingsValue,
+            fieldMaxLength: recordConstraints.fieldMaxLength,
             getShelfBadge,
             getCoteBadge,
             t,
@@ -736,6 +756,7 @@ export default defineComponent({
                             v-model="formData"
                             :edit-mode="isEditMode"
                             :errors="errors"
+                            :field-max-length="fieldMaxLength"
                             :settings="settingsValue"
                             :hide-series-number="isPeriodicalRecord"
                           />

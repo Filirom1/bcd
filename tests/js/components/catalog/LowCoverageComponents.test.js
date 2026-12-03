@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 
 import BibliographicFields from '../../../../src/bcd_web_vue/js/components/catalog/BibliographicFields.js';
@@ -9,6 +9,7 @@ import RecordDeleteDialog from '../../../../src/bcd_web_vue/js/components/catalo
 import ItemEditForm from '../../../../src/bcd_web_vue/js/components/catalog/ItemEditForm.js';
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 import { useAppState } from '../../../../src/bcd_web_vue/js/composables/useAppState.js';
+import { primeOpenApiCache, resetOpenApiDocumentCache } from '../../helpers/openapi.js';
 
 const model = () => ({
     title: 'Book', subtitle: 'Subtitle', isbn: '9780000000000', authors: ['Doe', 'Roe'],
@@ -19,7 +20,12 @@ const model = () => ({
     description: 'Description'
 });
 
+beforeEach(async () => {
+    await primeOpenApiCache();
+});
+
 afterEach(() => {
+    resetOpenApiDocumentCache();
     vi.restoreAllMocks();
     document.body.innerHTML = '';
 });

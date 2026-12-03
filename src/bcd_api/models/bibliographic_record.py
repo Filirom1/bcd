@@ -8,6 +8,7 @@ from sqlalchemy.orm import relationship
 
 from src.bcd_api.core.database import Base
 from src.shared.constants import BindingType, TargetAudience
+from src.shared.field_constraints import persisted_max_length
 
 
 class BibliographicRecord(Base):
@@ -18,32 +19,60 @@ class BibliographicRecord(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
 
     # Identifiers
-    isbn = Column(String(22), nullable=True, index=True)
-    cover_image = Column(String(50), nullable=True)  # local filename: '{isbn}.jpg'
+    isbn = Column(
+        String(persisted_max_length("bibliographic_record", "isbn")), nullable=True, index=True
+    )
+    cover_image = Column(
+        String(persisted_max_length("bibliographic_record", "cover_image")), nullable=True
+    )  # local filename: '{isbn}.jpg'
 
     # Title information
-    title = Column(String(500), nullable=False, index=True)
-    subtitle = Column(String(500), nullable=True)
+    title = Column(
+        String(persisted_max_length("bibliographic_record", "title")), nullable=False, index=True
+    )
+    subtitle = Column(
+        String(persisted_max_length("bibliographic_record", "subtitle")), nullable=True
+    )
 
     # Creator information (JSON arrays)
     authors = Column(Text, nullable=True)  # JSON array
     illustrators = Column(Text, nullable=True)  # JSON array
 
     # Publication information
-    publisher = Column(String(200), nullable=True)
+    publisher = Column(
+        String(persisted_max_length("bibliographic_record", "publisher")), nullable=True
+    )
     publication_year = Column(Integer, nullable=True, index=True)
-    collection = Column(String(200), nullable=True)
-    series_number = Column(String(50), nullable=True)
+    collection = Column(
+        String(persisted_max_length("bibliographic_record", "collection")), nullable=True
+    )
+    series_number = Column(
+        String(persisted_max_length("bibliographic_record", "series_number")), nullable=True
+    )
 
     # Language and format (from BNF API)
-    language = Column(String(10), nullable=True, index=True)
-    country_code = Column(String(5), nullable=True)
-    binding_type = Column(String(20), nullable=True)
+    language = Column(
+        String(persisted_max_length("bibliographic_record", "language")), nullable=True, index=True
+    )
+    country_code = Column(
+        String(persisted_max_length("bibliographic_record", "country_code")), nullable=True
+    )
+    binding_type = Column(
+        String(persisted_max_length("bibliographic_record", "binding_type")), nullable=True
+    )
 
     # Classification and categorization
-    level = Column(String(50), nullable=True)
-    medium_type = Column(String(50), nullable=False, index=True)
-    target_audience = Column(String(20), nullable=True, index=True)
+    level = Column(String(persisted_max_length("bibliographic_record", "level")), nullable=True)
+    medium_type = Column(
+        String(persisted_max_length("bibliographic_record", "medium_type")),
+        nullable=False,
+        index=True,
+    )
+    target_audience = Column(
+        String(persisted_max_length("bibliographic_record", "target_audience")),
+        nullable=True,
+        index=True,
+    )
 
     # Dewey classification (from BnF 676$a)
     dewey_number = Column(Text, nullable=True)
@@ -55,8 +84,12 @@ class BibliographicRecord(Base):
     # Physical characteristics (from BNF API)
     page_count = Column(Integer, nullable=True)
     has_illustrations = Column(Boolean, nullable=True)
-    dimensions = Column(String(50), nullable=True)
-    physical_size = Column(String(100), nullable=True)
+    dimensions = Column(
+        String(persisted_max_length("bibliographic_record", "dimensions")), nullable=True
+    )
+    physical_size = Column(
+        String(persisted_max_length("bibliographic_record", "physical_size")), nullable=True
+    )
 
     # Denormalized item count (kept: used in orphan detection)
     total_items = Column(Integer, nullable=False, default=0)

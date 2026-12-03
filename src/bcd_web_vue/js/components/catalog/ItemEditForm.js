@@ -21,6 +21,11 @@ import { useAppState } from '../../composables/useAppState.js';
 import { apiClient } from '../../api/client.js';
 import { getLocalizedErrorMessage } from '../../models/error.js';
 import { useErrorHandler } from '../../composables/useErrorHandler.js';
+import {
+  constraintUnavailableMessage,
+  reportConstraintErrors,
+  useRequestConstraints
+} from '../../composables/useRequestConstraints.js';
 import { events } from '../../utils/events.js';
 import { computeCallNumber } from '../../utils/callNumber.js';
 
@@ -51,6 +56,10 @@ export default {
   setup(props, { emit }) {
     const { t } = useI18n();
     const { handleValidationError } = useErrorHandler(t);
+    const itemConstraints = useRequestConstraints(
+      'PATCH',
+      () => `/catalog/items/${props.item?.item_id || ''}`
+    );
     const { settings: globalSettings } = useAppState();
     const effectiveSettings = computed(() => props.settings || globalSettings.value || {});
 
@@ -194,6 +203,12 @@ export default {
         };
 
         // Use item_id (barcode) in URL, not database id
+        const validation = await itemConstraints.validatePayload(payload);
+        if (!validation.valid) {
+          errors.value = reportConstraintErrors(validation, t);
+          return;
+        }
+
         const updatedItem = await apiClient.patch(`/catalog/items/${props.item.item_id}`, payload);
 
         emit('saved', updatedItem);
@@ -201,6 +216,10 @@ export default {
         closeModal();
       } catch (error) {
         console.error('Error updating item:', error);
+        if (error.name === 'RequestConstraintError') {
+          errors.value.general = constraintUnavailableMessage(t);
+          return;
+        }
         const validationErrors = handleValidationError(error);
         if (Object.keys(validationErrors).length > 0) {
           errors.value = { ...errors.value, ...validationErrors };
@@ -248,6 +267,7 @@ export default {
       deweyColors,
       deweyEnabled,
       shelfLocationOptions,
+      fieldMaxLength: itemConstraints.fieldMaxLength,
       isPeriodical,
       handleShelfLocationChange,
       handleSubmit,
@@ -301,6 +321,9 @@ export default {
                   v-model="formData.call_number"
                   :colors="deweyColors"
                   :enabled="deweyEnabled"
+                  :max-length="fieldMaxLength('call_number')"
+                  :input-class="errors.call_number ? 'is-invalid' : ''"
+                  name="call_number"
                   data-testid="input-call-number"
                 />
                 <div v-if="errors.call_number" class="text-danger small mt-1" data-testid="error-call-number">
@@ -314,6 +337,9 @@ export default {
                 <shelf-location-picker
                   v-model="formData.shelf_location"
                   :locations="shelfLocationOptions"
+                  :max-length="fieldMaxLength('shelf_location')"
+                  :input-class="errors.shelf_location ? 'is-invalid' : ''"
+                  name="shelf_location"
                   @update:modelValue="handleShelfLocationChange"
                   data-testid="input-shelf-location"
                 />
@@ -414,6 +440,7 @@ export default {
                   data-testid="input-funding-source"
                   v-model="formData.funding_source"
                   :placeholder="t('catalog.placeholder_funding_source')"
+                  :maxlength="fieldMaxLength('funding_source') || undefined"
                 />
                 <div v-if="errors.funding_source" class="invalid-feedback" data-testid="error-funding-source">
                   {{ errors.funding_source }}

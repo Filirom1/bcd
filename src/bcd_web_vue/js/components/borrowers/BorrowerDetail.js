@@ -16,6 +16,11 @@ import { formatAuthors } from '../../utils/domain.js';
 import { apiClient } from '../../api/client.js';
 import { getLocalizedErrorMessage } from '../../models/error.js';
 import { useErrorHandler } from '../../composables/useErrorHandler.js';
+import {
+    constraintUnavailableMessage,
+    reportConstraintErrors,
+    useRequestConstraints
+} from '../../composables/useRequestConstraints.js';
 import { useNotification } from '../../composables/useNotification.js';
 import { useHoldReadyModal } from '../../composables/useHoldReadyModal.js';
 import { showBookActionFeedback } from '../../composables/useBookActionFeedback.js';
@@ -462,6 +467,7 @@ export default {
                                       <borrower-fields
                                         v-model="formData"
                                         :errors="errors"
+                                        :field-max-length="fieldMaxLength"
                                         :classes="classes"
                                         :is-loading-classes="isLoadingClasses"
                                       />
@@ -566,6 +572,10 @@ export default {
         const { t, locale } = VueI18n.useI18n();
         const router = useRouter();
         const { handleError, handleValidationError } = useErrorHandler(t);
+        const requestConstraints = useRequestConstraints(
+            'PATCH',
+            () => `/borrowers/${borrower.value?.borrower_id || props.borrowerId}`
+        );
         const { success } = useNotification();
         const { showHoldReady } = useHoldReadyModal();
         const formatDate = (value) => formatCivilDate(value, locale.value);
@@ -943,6 +953,12 @@ export default {
             errors.value = {};
 
             try {
+                const validation = await requestConstraints.validatePayload(formData.value);
+                if (!validation.valid) {
+                    errors.value = reportConstraintErrors(validation, t);
+                    return;
+                }
+
                 const updatedBorrower = await apiClient.patch(`/borrowers/${borrower.value.borrower_id}`, formData.value);
                 borrower.value = updatedBorrower;
                 initForm(updatedBorrower);
@@ -957,6 +973,10 @@ export default {
                 }
             } catch (error) {
                 console.error('Error updating borrower:', error);
+                if (error.name === 'RequestConstraintError') {
+                    errors.value.general = constraintUnavailableMessage(t);
+                    return;
+                }
                 const validationErrors = handleValidationError(error);
                 if (Object.keys(validationErrors).length > 0) {
                     errors.value = { ...errors.value, ...validationErrors };
@@ -1072,6 +1092,7 @@ export default {
             isSubmitting,
             classes,
             isLoadingClasses,
+            fieldMaxLength: requestConstraints.fieldMaxLength,
             classLoadError,
             showDeleteDialog,
             getLoanBadgeClass,

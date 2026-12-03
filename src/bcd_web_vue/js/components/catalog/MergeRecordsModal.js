@@ -31,6 +31,10 @@ export default defineComponent({
         settings: {
             type: Object,
             default: null
+        },
+        fieldMaxLength: {
+            type: Function,
+            default: () => null
         }
     },
 
@@ -339,6 +343,8 @@ export default defineComponent({
                                 <td>
                                     <shelf-location-picker
                                         :model-value="item.shelf_location || ''"
+                                        :max-length="fieldMaxLength('item_updates[].shelf_location')"
+                                        name="shelf_location"
                                         :locations="shelfLocationOptions"
                                         input-class="form-control-sm"
                                         :placeholder="t('catalog.shelf_location_placeholder')"
@@ -348,6 +354,8 @@ export default defineComponent({
                                 <td>
                                     <dewey-picker
                                         :model-value="item.call_number || ''"
+                                        :max-length="fieldMaxLength('item_updates[].call_number')"
+                                        name="call_number"
                                         :colors="deweyColors"
                                         :enabled="deweyEnabled"
                                         input-class="form-control-sm"

@@ -6,6 +6,7 @@ import CoverPickerModal from '../../../../src/bcd_web_vue/js/components/catalogi
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 import { useAppState } from '../../../../src/bcd_web_vue/js/composables/useAppState.js';
 import { useNotification } from '../../../../src/bcd_web_vue/js/composables/useNotification.js';
+import { resetOpenApiDocumentCache } from '../../../../src/bcd_web_vue/js/api/openapiConstraints.js';
 
 const ShelfLocationPickerStub = {
     setup(_props, { expose }) {
@@ -36,7 +37,38 @@ function mountInput(props = {}, mountOptions = {}) {
 }
 
 beforeEach(() => {
-    vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+    resetOpenApiDocumentCache();
+    vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+        if (endpoint === '/openapi.json') {
+            return {
+                paths: {
+                    '/api/v1/catalog/items': {
+                        post: {
+                            requestBody: {
+                                content: {
+                                    'application/json': { schema: { $ref: '#/components/schemas/ItemCreate' } }
+                                }
+                            }
+                        }
+                    }
+                },
+                components: {
+                    schemas: {
+                        ItemCreate: {
+                            type: 'object',
+                            properties: {
+                                item_id: { type: 'string', maxLength: 20 },
+                                call_number: { anyOf: [{ type: 'string', maxLength: 50 }, { type: 'null' }] },
+                                shelf_location: { anyOf: [{ type: 'string', maxLength: 100 }, { type: 'null' }] },
+                                funding_source: { anyOf: [{ type: 'string', maxLength: 100 }, { type: 'null' }] }
+                            }
+                        }
+                    }
+                }
+            };
+        }
+        return [];
+    });
     vi.spyOn(apiClient, 'post').mockImplementation(async (endpoint, data) => {
         if (endpoint === '/catalog/items') {
             return { id: 1, item_id: data.item_id, status: 'available' };
@@ -55,6 +87,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    resetOpenApiDocumentCache();
     vi.restoreAllMocks();
     const { clearStorage } = useAppState();
     clearStorage();
@@ -139,6 +172,45 @@ describe('ItemBarcodeInput', () => {
         expect(wrapper.vm.existingItems).toEqual([{ item_id: 'OLD-43' }]);
         expect(wrapper.vm.createdItems).toEqual([]);
         expect(wrapper.vm.barcode).toBe('');
+    });
+
+    it('blocks generated overlong call numbers before sending an item request', async () => {
+        const wrapper = mountInput();
+        await flushPromises();
+        const postSpy = vi.spyOn(apiClient, 'post');
+
+        wrapper.vm.barcode = 'BCD000125';
+        wrapper.vm.callNumber = 'A'.repeat(51);
+        await wrapper.vm.createItem();
+
+        expect(postSpy).not.toHaveBeenCalledWith('/catalog/items', expect.anything());
+        expect(wrapper.vm.constraintErrors.call_number).toContain('validation.max_length');
+        expect(wrapper.get('.invalid-feedback').text()).toContain('validation.max_length');
+    });
+
+    it('reports generated overlong values through native form validity', async () => {
+        const wrapper = mountInput({}, {
+            global: {
+                mocks: { $t: key => key },
+                stubs: { DeweyPicker: false, ShelfLocationPicker: ShelfLocationPickerStub }
+            }
+        });
+        await flushPromises();
+        const form = wrapper.get('form').element;
+        const reportValidity = vi.spyOn(form, 'reportValidity').mockReturnValue(false);
+        const postSpy = vi.spyOn(apiClient, 'post');
+
+        wrapper.vm.barcode = 'BCD000125';
+        wrapper.vm.callNumber = 'A'.repeat(51);
+        await wrapper.vm.$nextTick();
+        await wrapper.get('form').trigger('submit');
+
+        const callNumberInput = wrapper.get('input[name="call_number"]').element;
+        expect(postSpy).not.toHaveBeenCalledWith('/catalog/items', expect.anything());
+        expect(callNumberInput.validity.customError).toBe(true);
+        expect(callNumberInput.getAttribute('aria-invalid')).toBe('true');
+        expect(form.classList.contains('was-validated')).toBe(true);
+        expect(reportValidity).toHaveBeenCalledOnce();
     });
 
     it('creates physical item for a record when barcode is submitted', async () => {

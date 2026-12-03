@@ -6,6 +6,7 @@ import RecordDeleteDialog from '../../../../src/bcd_web_vue/js/components/catalo
 import ItemEditForm from '../../../../src/bcd_web_vue/js/components/catalog/ItemEditForm.js';
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
 import { events } from '../../../../src/bcd_web_vue/js/utils/events.js';
+import { primeOpenApiCache, resetOpenApiDocumentCache } from '../../helpers/openapi.js';
 
 const mockRecord = {
     id: 42,
@@ -55,7 +56,8 @@ function mountDetail(props = {}, options = {}) {
     });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+    await primeOpenApiCache();
     const fetchMock = vi.fn().mockImplementation(async (url) => {
         if (url.includes('/api/v1/catalog/bibliographic/42/items')) {
             return new Response(JSON.stringify(mockItems), {
@@ -78,6 +80,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    resetOpenApiDocumentCache();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
