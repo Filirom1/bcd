@@ -145,6 +145,10 @@ func _test_checkout_screen() -> void:
 	var gs: Node = get_root().get_node("GS")
 	var theme_manager: Node = get_root().get_node("ThemeManager")
 	var error_label: Label = screen.get_node("MainMargin/Root/ErrorLabel")
+	var done_instruction: Label = screen.get_node("MainMargin/Root/DoneInstruction")
+	var done_button: Button = screen.get_node("MainMargin/Root/DoneBtn")
+	_test.expect(done_instruction.text.contains("appuie sur le bouton"), "Checkout tells children to press the button before leaving")
+	_test.equal(done_button.text, "J’ai fini, je laisse ma place", "Checkout labels the explicit end-session button")
 	for code in [
 		"loan_limit_exceeded",
 		"loan_limit_warning_exceeded",

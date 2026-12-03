@@ -90,6 +90,13 @@ unique_name_in_owner = true
 size_flags_horizontal = 3
 theme_override_constants/separation = 2
 
+[node name="DoneInstruction" type="Label" parent="MainMargin/Root"]
+unique_name_in_owner = true
+horizontal_alignment = 1
+autowrap_mode = 3
+theme_type_variation = "LabelMedium"
+
 [node name="DoneBtn" type="Button" parent="MainMargin/Root"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 72)
+theme_type_variation = "ButtonLarge"

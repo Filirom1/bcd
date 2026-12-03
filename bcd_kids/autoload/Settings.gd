@@ -2,7 +2,8 @@
 extends Node
 
 const SETTINGS_FILE = "user://bcd_settings.cfg"
-const DEFAULT_STUDENT_IDLE_TIMEOUT_SECONDS := 10
+const DEFAULT_STUDENT_IDLE_TIMEOUT_SECONDS := 15
+const PREVIOUS_DEFAULT_STUDENT_IDLE_TIMEOUT_SECONDS := 10
 const MAX_STUDENT_IDLE_TIMEOUT_SECONDS := 3600
 const STUDENT_IDLE_TIMEOUT_STEP_SECONDS := 10
 const STUDENT_PRESENCE_GRACE_SECONDS := 30
@@ -70,8 +71,10 @@ func load_settings() -> void:
 	if err == OK:
 		graphics_quality = config.get_value("graphics", "quality", "low")
 		resolution = config.get_value("display", "resolution", "maximized")
+		var saved_idle_timeout := int(config.get_value("student", "idle_timeout_seconds", DEFAULT_STUDENT_IDLE_TIMEOUT_SECONDS))
+		var migrated_idle_timeout := saved_idle_timeout == PREVIOUS_DEFAULT_STUDENT_IDLE_TIMEOUT_SECONDS
 		student_idle_timeout_seconds = clampi(
-			int(config.get_value("student", "idle_timeout_seconds", DEFAULT_STUDENT_IDLE_TIMEOUT_SECONDS)),
+			DEFAULT_STUDENT_IDLE_TIMEOUT_SECONDS if migrated_idle_timeout else saved_idle_timeout,
 			0,
 			MAX_STUDENT_IDLE_TIMEOUT_SECONDS
 		)
@@ -86,6 +89,11 @@ func load_settings() -> void:
 		auth_scheme = config.get_value("auth", "scheme", "basic")
 		auth_server_origin = config.get_value("auth", "server_origin", "")
 		migrate_legacy_auth()
+		if migrated_idle_timeout:
+			config.set_value("student", "idle_timeout_seconds", student_idle_timeout_seconds)
+			var migration_error := config.save(SETTINGS_FILE)
+			if migration_error != OK:
+				print("[Settings] Failed to save inactivity timeout migration: %d" % migration_error)
 		print("[Settings] Loaded settings: quality=%s, resolution=%s, server=%s" % [graphics_quality, resolution, last_library_name])
 	else:
 		print("[Settings] No settings file found, using defaults")

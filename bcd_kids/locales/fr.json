@@ -41,7 +41,8 @@
 	},
 	"checkout": {
 		"title": "Emprunter",
-		"done": "✅ J’ai fini, je laisse ma place",
+		"done": "J’ai fini, je laisse ma place",
+		"done_instruction": "Avant de partir, appuie sur le bouton ci-dessous pour que le prochain élève puisse choisir son nom.",
 		"label": "Numéro du livre:",
 		"scan_title": "📚 Scanner un livre",
 		"scan_instruction": "Scanne le code-barres du livre",

@@ -89,6 +89,24 @@ func _test_corrupt_and_partial_files() -> void:
 	_test.equal(partial.get("last_server_url"), "", "Settings default missing server keys")
 	_test.equal(partial.get("auth_scheme"), "basic", "Settings default a missing auth scheme")
 
+	var old_timeout_config := ConfigFile.new()
+	old_timeout_config.set_value("student", "idle_timeout_seconds", 10)
+	old_timeout_config.save(SETTINGS_SCRIPT.SETTINGS_FILE)
+	var migrated_timeout = SETTINGS_SCRIPT.new()
+	migrated_timeout.load_settings()
+	_test.equal(
+		int(migrated_timeout.get("student_idle_timeout_seconds")),
+		15,
+		"Settings migrates the previous 10-second timeout to 15 seconds"
+	)
+	var persisted_timeout_config := ConfigFile.new()
+	persisted_timeout_config.load(SETTINGS_SCRIPT.SETTINGS_FILE)
+	_test.equal(
+		int(persisted_timeout_config.get_value("student", "idle_timeout_seconds", 0)),
+		15,
+		"Settings persists the migrated inactivity timeout"
+	)
+
 
 func _test_settings_buttons_and_preview() -> void:
 	_settings.call("set_language", "en")

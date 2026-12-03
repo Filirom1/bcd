@@ -20,6 +20,7 @@ const NODE_HELPER = preload("res://src/utils/NodeHelper.gd")
 @onready var _error_lbl: Label = %ErrorLabel
 @onready var _loans_list: VBoxContainer = %LoansList
 @onready var _validate_btn: Button = %ValidateBtn
+@onready var _done_instruction: Label = %DoneInstruction
 @onready var _done_btn: Button = %DoneBtn
 
 var _busy := false
@@ -34,6 +35,7 @@ func _ready() -> void:
 	_barcode_input.placeholder_text = I18n.t("common.barcode_placeholder")
 	_back_btn.text = "← " + I18n.t("common.back")
 	_validate_btn.text = "✓ " + I18n.t("checkout.scan_button")
+	_done_instruction.text = I18n.t("checkout.done_instruction")
 	_done_btn.text = I18n.t("checkout.done")
 
 	_back_btn.pressed.connect(func(): Mgr.pop())
@@ -62,6 +64,7 @@ func on_enter() -> void:
 	_barcode_input.placeholder_text = I18n.t("common.barcode_placeholder")
 	_back_btn.text = "← " + I18n.t("common.back")
 	_validate_btn.text = "✓ " + I18n.t("checkout.scan_button")
+	_done_instruction.text = I18n.t("checkout.done_instruction")
 	_done_btn.text = I18n.t("checkout.done")
 	_update_breadcrumb()
 	_update_counter()

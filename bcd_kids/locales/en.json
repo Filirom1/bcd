@@ -41,7 +41,8 @@
 	},
 	"checkout": {
 		"title": "Checkout",
-		"done": "✅ I'm done — let another student use this",
+		"done": "I'm finished, I leave my seat",
+		"done_instruction": "Before you leave, press the button below so the next student can choose their name.",
 		"label": "Book number:",
 		"scan_title": "📚 Scan a book",
 		"scan_instruction": "Scan the book's barcode",
