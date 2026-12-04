@@ -2,14 +2,220 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from ..periods import previous_year_window, resolve_report_period
-from ._common import GROUP_FIELDS, normalize_label
+from ._common import (
+    GROUP_FIELDS,
+    _append_crew_score_criteria,
+    _date_bound,
+    _selected_values,
+    _snapshot_filter_clause,
+    normalize_label,
+)
 from .report import get_usage_report
+
+
+def _comparison_windows(current_window: Any, previous_window: Any) -> list[tuple[date, date]]:
+    current_start = current_window.start_date
+    current_end = current_window.end_date_exclusive
+    previous_start = previous_window.start_date
+    if any(
+        value is None
+        for value in (
+            current_start,
+            current_end,
+            previous_start,
+            previous_window.end_date_exclusive,
+        )
+    ):
+        raise ValueError("Comparison trend requires complete date ranges")
+
+    older_window, newer_window = (
+        (current_window, previous_window)
+        if (current_start, current_end) <= (previous_start, previous_window.end_date_exclusive)
+        else (previous_window, current_window)
+    )
+    older_start = older_window.start_date
+    newer_start = newer_window.start_date
+    window_days = max(1, (current_end - current_start).days)
+    starts = [older_start]
+    cursor = older_start
+    while True:
+        next_start = cursor + timedelta(days=window_days)
+        if next_start >= newer_start:
+            break
+        starts.append(next_start)
+        cursor = next_start
+    if starts[-1] != newer_start or len(starts) == 1:
+        starts.append(newer_start)
+
+    windows = []
+    for index, start in enumerate(starts):
+        if index == 0:
+            end = older_window.end_date_exclusive
+        elif index == len(starts) - 1:
+            end = newer_window.end_date_exclusive
+        else:
+            end = start + timedelta(days=window_days)
+        windows.append((start, end))
+    return windows
+
+
+def _comparison_trends(
+    db: Session,
+    *,
+    group_by: str,
+    group_keys: list[str],
+    windows: list[tuple[date, date]],
+    filters: dict[str, Any],
+    reader_age: list[int],
+) -> dict[str, list[dict[str, Any]]]:
+    if not group_keys or not windows:
+        return {}
+
+    from ..usage_snapshot import AGE_LOAN_DATES_TABLE, LOAN_DATES_TABLE, usage_analytics_connection
+
+    filter_values = {
+        field: _selected_values(filters.get(field))
+        for field in ("shelf", "medium_type", "level", "target_audience", "author", "collection")
+    }
+    where_sql, where_params = _snapshot_filter_clause(
+        filter_values,
+        publication_year_min=filters["publication_year_min"],
+        publication_year_max=filters["publication_year_max"],
+        acquired_from=filters["acquired_from"],
+        acquired_to=filters["acquired_to"],
+        include_missing_publication_year=filters["include_missing_publication_year"],
+        include_missing_acquisition_date=filters["include_missing_acquisition_date"],
+        only_missing_last_inventoried_at=filters["only_missing_last_inventoried_at"],
+        language=filters["language"],
+        condition=filters["condition"],
+        report_search=filters["search"],
+        barcodes=filters["barcodes"],
+    )
+    where_sql, where_params = _append_crew_score_criteria(
+        where_sql,
+        list(where_params),
+        crew_score_min=filters["crew_score_min"],
+        crew_score_max=filters["crew_score_max"],
+    )
+    group_expressions = {
+        "item": "CAST(f.item_pk AS TEXT)",
+        "title": "CAST(f.title_id AS TEXT)",
+        "shelf": "f.shelf_key",
+        "medium_type": "f.medium_type_key",
+        "level": "f.level_key",
+        "target_audience": "f.target_audience_key",
+        "collection": "f.collection_key",
+    }
+    group_expression = group_expressions.get(group_by)
+    if group_by == "author":
+        group_rows_sql = (
+            "group_rows AS MATERIALIZED ("
+            "SELECT f.item_pk, f.title_id, json_extract(a.value, '$.key') AS group_key "
+            "FROM filtered_facts AS f JOIN json_each(f.author_pairs_json) AS a "
+            "UNION ALL SELECT f.item_pk, f.title_id, '__missing__' AS group_key "
+            "FROM filtered_facts AS f WHERE json_array_length(f.author_pairs_json)=0)"
+        )
+        filtered_columns = "f.item_pk, f.title_id, f.author_pairs_json"
+    elif group_expression:
+        group_rows_sql = (
+            "group_rows AS MATERIALIZED ("
+            "SELECT f.item_pk, f.title_id, f.group_key FROM filtered_facts AS f)"
+        )
+        filtered_columns = f"f.item_pk, f.title_id, {group_expression} AS group_key"
+    else:
+        raise ValueError("Unsupported comparison grouping")
+
+    trend_points: dict[str, list[dict[str, Any]]] = {
+        key: [
+            {
+                "start_date": start.isoformat(),
+                "end_date": (end - timedelta(days=1)).isoformat(),
+                "loan_count": 0,
+                "rotation": None,
+                "loan_share": None,
+                "inactive_proportion": None,
+            }
+            for start, end in windows
+        ]
+        for key in group_keys
+    }
+    age_values = sorted(set(reader_age))
+    loan_table = AGE_LOAN_DATES_TABLE if age_values else LOAN_DATES_TABLE
+    age_filter = (
+        "WHERE reader_age IN (SELECT CAST(value AS INTEGER) FROM json_each(?))"
+        if age_values
+        else ""
+    )
+    window_rows = [
+        (index, _date_bound(start), _date_bound(end)) for index, (start, end) in enumerate(windows)
+    ]
+
+    with usage_analytics_connection(db) as connection:
+        if connection is None:
+            raise RuntimeError("The published usage analytics database is unavailable")
+        connection.exec_driver_sql("DROP TABLE IF EXISTS temp.bcd_usage_comparison_windows")
+        connection.exec_driver_sql(
+            "CREATE TEMP TABLE bcd_usage_comparison_windows ("
+            "bucket_index INTEGER PRIMARY KEY, start_date TEXT NOT NULL, end_date TEXT NOT NULL)"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO temp.bcd_usage_comparison_windows VALUES (?, ?, ?)",
+            window_rows,
+        )
+        query = (
+            "WITH filtered_facts AS MATERIALIZED ("
+            f"SELECT {filtered_columns if group_by == 'author' else 'f.item_pk, f.title_id, ' + group_expression + ' AS group_key'} "
+            f"FROM main.bcd_usage_facts AS f WHERE {where_sql}), "
+            + group_rows_sql
+            + ", selected_groups AS MATERIALIZED ("
+            "SELECT item_pk, title_id, group_key FROM group_rows "
+            "WHERE group_key IN (SELECT value FROM json_each(?))), "
+            "group_counts AS (SELECT group_key, COUNT(DISTINCT item_pk) AS copy_count "
+            "FROM selected_groups GROUP BY group_key), "
+            f"loan_source AS (SELECT item_pk, checkout_date FROM main.{loan_table} {age_filter}), "
+            "group_loans AS (SELECT w.bucket_index, g.group_key, COUNT(*) AS loan_count, "
+            "COUNT(DISTINCT g.item_pk) AS used_copy_count "
+            "FROM temp.bcd_usage_comparison_windows AS w "
+            "JOIN loan_source AS l ON l.checkout_date>=w.start_date AND l.checkout_date<w.end_date "
+            "JOIN selected_groups AS g ON g.item_pk=l.item_pk "
+            "GROUP BY w.bucket_index, g.group_key), "
+            "scope_loans AS (SELECT w.bucket_index, COUNT(*) AS loan_count "
+            "FROM temp.bcd_usage_comparison_windows AS w "
+            "JOIN loan_source AS l ON l.checkout_date>=w.start_date AND l.checkout_date<w.end_date "
+            "JOIN (SELECT DISTINCT item_pk FROM filtered_facts) AS f ON f.item_pk=l.item_pk "
+            "GROUP BY w.bucket_index) "
+            "SELECT w.bucket_index, c.group_key, c.copy_count, "
+            "COALESCE(g.loan_count,0), COALESCE(g.used_copy_count,0), "
+            "COALESCE(s.loan_count,0) FROM temp.bcd_usage_comparison_windows AS w "
+            "CROSS JOIN group_counts AS c "
+            "LEFT JOIN group_loans AS g ON g.bucket_index=w.bucket_index AND g.group_key=c.group_key "
+            "LEFT JOIN scope_loans AS s ON s.bucket_index=w.bucket_index "
+            "ORDER BY w.bucket_index, c.group_key"
+        )
+        params = [*where_params, json.dumps(group_keys)]
+        if age_values:
+            params.append(json.dumps(age_values))
+        rows = connection.exec_driver_sql(query, tuple(params)).all()
+
+    for bucket_index, group_key, copy_count, loan_count, used_copy_count, total_loans in rows:
+        key = str(group_key)
+        point = trend_points.get(key, [])[bucket_index]
+        copies = int(copy_count or 0)
+        loans = int(loan_count or 0)
+        used_copies = int(used_copy_count or 0)
+        total = int(total_loans or 0)
+        point["loan_count"] = loans
+        point["rotation"] = loans / copies if copies else None
+        point["loan_share"] = None if group_by == "author" or not total else loans / total
+        point["inactive_proportion"] = max(0, copies - used_copies) / copies if copies else None
+    return trend_points
 
 
 def get_usage_comparison(
@@ -214,6 +420,13 @@ def get_usage_comparison(
 
     current_metric = metric(current_report["summary"])
     previous_metric = metric(previous_report["summary"])
+    current_is_older = (current_window.start_date, current_window.end_date_exclusive) <= (
+        previous_window.start_date,
+        previous_window.end_date_exclusive,
+    )
+    older_metric, newer_metric = (
+        (current_metric, previous_metric) if current_is_older else (previous_metric, current_metric)
+    )
     all_keys = {
         group["key"] for report in (current_report, previous_report) for group in report["groups"]
     }
@@ -249,6 +462,11 @@ def get_usage_comparison(
         previous_group = previous_groups.get(key)
         current_values = grid_value(current_group)
         previous_values = grid_value(previous_group)
+        chronological_change = (
+            previous_values["loan_count"] - current_values["loan_count"]
+            if current_is_older
+            else current_values["loan_count"] - previous_values["loan_count"]
+        )
         grid_groups.append(
             {
                 "key": key,
@@ -266,7 +484,7 @@ def get_usage_comparison(
                 "item_id": (current_group or previous_group or {}).get("item_id"),
                 "current": current_values,
                 "previous": previous_values,
-                "loan_change": previous_values["loan_count"] - current_values["loan_count"],
+                "loan_change": chronological_change,
             }
         )
     sort_fields = {
@@ -293,7 +511,7 @@ def get_usage_comparison(
         elif sort_by == "loan_change":
 
             def sort_value(group: dict[str, Any]) -> int:
-                return group["previous"]["loan_count"] - group["current"]["loan_count"]
+                return group["loan_change"]
 
         else:
             sort_field = sort_fields[sort_by]
@@ -320,6 +538,34 @@ def get_usage_comparison(
     paged_grid_groups = (
         grid_groups[offset:] if limit is None else grid_groups[offset : offset + limit]
     )
+    trends = {}
+    if limit is not None:
+        trend_windows = _comparison_windows(current_window, previous_window)
+        trends = _comparison_trends(
+            db,
+            group_by=group_by,
+            group_keys=[group["key"] for group in paged_grid_groups],
+            windows=trend_windows,
+            filters=filters,
+            reader_age=reader_age,
+        )
+    for group in paged_grid_groups:
+        group["trend"] = trends.get(group["key"], [])
+        if group["trend"]:
+            for point, values in (
+                (
+                    group["trend"][0],
+                    group["current"] if current_is_older else group["previous"],
+                ),
+                (
+                    group["trend"][-1],
+                    group["previous"] if current_is_older else group["current"],
+                ),
+            ):
+                point["loan_count"] = values["loan_count"]
+                point["rotation"] = values["rotation"]
+                point["loan_share"] = values["loan_share"]
+                point["inactive_proportion"] = values["inactive_proportion"]
 
     warnings = list(
         dict.fromkeys(
@@ -339,7 +585,7 @@ def get_usage_comparison(
         "current": current_metric,
         "previous": previous_metric,
         "changes": {
-            field: change(current_metric[field], previous_metric[field]) for field in current_metric
+            field: change(newer_metric[field], older_metric[field]) for field in current_metric
         },
         "groups": paged_grid_groups,
         "group_by": group_by,

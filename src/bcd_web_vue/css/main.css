@@ -2602,14 +2602,97 @@ html {
 }
 
 .usage-comparison-cell {
-    display: grid;
-    grid-template-columns: auto auto;
-    justify-content: end;
-    column-gap: .45rem;
-    row-gap: .1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    min-width: 0;
+    gap: .1rem;
     line-height: 1.25;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+}
+
+.usage-comparison-cell__timeline {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    column-gap: .35rem;
+    row-gap: .1rem;
+}
+
+.usage-comparison-cell__trend-wrap {
+    position: relative;
+    width: 100%;
+    height: clamp(1.5rem, 3vw, 3.5rem);
+    min-width: 0;
+    overflow: hidden;
+}
+
+.usage-comparison-cell__trend {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+.usage-comparison-cell__trend-hit-area {
+    fill: transparent;
+    pointer-events: all;
+    cursor: crosshair;
+}
+
+.usage-comparison-cell__trend polyline {
+    fill: none;
+    stroke: var(--bcd-primary);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+}
+
+.usage-comparison-cell__trend circle {
+    fill: var(--bcd-primary);
+}
+
+.usage-comparison-cell__trend-cursor {
+    stroke: var(--bcd-text-muted);
+    stroke-dasharray: 1.5 1.5;
+    stroke-width: .7;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+}
+
+.usage-comparison-cell__trend-highlight {
+    stroke: var(--bcd-surface);
+    stroke-width: 1;
+}
+
+.usage-comparison-cell__trend-tooltip {
+    position: absolute;
+    z-index: 20;
+    left: 50%;
+    bottom: calc(100% + .1rem);
+    padding: .2rem .4rem;
+    border: 1px solid var(--bcd-border);
+    border-radius: .25rem;
+    background: var(--bcd-surface);
+    box-shadow: 0 .1rem .35rem rgb(0 0 0 / 15%);
+    color: var(--bcd-text-main);
+    font-size: var(--bcd-font-size-xs);
+    pointer-events: none;
+    transform: translateX(-50%);
+}
+
+.usage-comparison-cell__delta {
+    display: flex;
+    align-items: baseline;
+    gap: .25rem;
+    grid-column: 2;
+    justify-self: center;
 }
 
 .usage-comparison-cell__period {
@@ -2620,6 +2703,18 @@ html {
 
 .usage-comparison-cell__value:last-child {
     font-weight: 600;
+}
+
+@media (min-width: 1200px) {
+    .usage-comparison-cell__trend-wrap {
+        height: 2.5rem;
+    }
+}
+
+@media (min-width: 1600px) {
+    .usage-comparison-cell__trend-wrap {
+        height: 3rem;
+    }
 }
 
 /* Dual range slider for year filters */

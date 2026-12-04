@@ -346,6 +346,15 @@ class UsageComparisonGridValue(BaseModel):
     crew_score: int | None = Field(default=None, ge=0, le=9)
 
 
+class UsageComparisonTrendPoint(BaseModel):
+    start_date: str
+    end_date: str
+    loan_count: int = Field(ge=0)
+    rotation: float | None
+    loan_share: float | None
+    inactive_proportion: float | None
+
+
 class UsageComparisonGridGroup(BaseModel):
     key: str
     label: str | None
@@ -360,6 +369,7 @@ class UsageComparisonGridGroup(BaseModel):
     current: UsageComparisonGridValue
     previous: UsageComparisonGridValue
     loan_change: int
+    trend: list[UsageComparisonTrendPoint] = Field(default_factory=list)
 
 
 class UsageComparisonResponse(BaseModel):

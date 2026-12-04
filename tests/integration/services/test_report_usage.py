@@ -1403,6 +1403,52 @@ def test_usage_comparison_resolves_selected_period_and_optional_reference_dates(
         )
 
 
+def test_usage_comparison_returns_period_trends_for_each_window(db_session):
+    borrower = _borrower(db_session)
+    record = _record(db_session, "Trend title", authors=[], collection="Trend")
+    _copy(
+        db_session,
+        borrower,
+        record,
+        "trend-used-copy",
+        "Trend shelf",
+        [
+            date(2024, 1, 2),
+            date(2024, 1, 10),
+            date(2024, 1, 10),
+            date(2024, 1, 16),
+            date(2024, 1, 16),
+        ],
+    )
+    _copy(db_session, borrower, record, "trend-idle-copy", "Trend shelf")
+    db_session.commit()
+
+    result = get_usage_comparison(
+        db_session,
+        group_by="shelf",
+        report_period="custom",
+        start_date=date(2024, 1, 15),
+        end_date=date(2024, 1, 21),
+        comparison_mode="custom",
+        previous_start_date=date(2024, 1, 1),
+        previous_end_date=date(2024, 1, 7),
+    )
+
+    trend = result["groups"][0]["trend"]
+    assert [(point["start_date"], point["end_date"]) for point in trend] == [
+        ("2024-01-01", "2024-01-07"),
+        ("2024-01-08", "2024-01-14"),
+        ("2024-01-15", "2024-01-21"),
+    ]
+    assert [point["loan_count"] for point in trend] == [1, 2, 2]
+    assert [point["rotation"] for point in trend] == [0.5, 1, 1]
+    assert [point["loan_share"] for point in trend] == [1, 1, 1]
+    assert [point["inactive_proportion"] for point in trend] == [0.5, 0.5, 0.5]
+    assert trend[0]["loan_count"] == result["groups"][0]["previous"]["loan_count"]
+    assert trend[-1]["loan_count"] == result["groups"][0]["current"]["loan_count"]
+    assert result["groups"][0]["loan_change"] == 1
+
+
 def test_usage_comparison_uses_explicit_all_history_metric_filter(db_session):
     borrower = _borrower(db_session)
     current_only = _record(db_session, "Current-only", authors=[], collection="Saga")

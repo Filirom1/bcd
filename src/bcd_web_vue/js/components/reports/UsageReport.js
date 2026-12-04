@@ -50,6 +50,15 @@ const USAGE_COLUMN_KEYS = [
     'loan_share', 'holdings_share', 'inactive_proportion',
     'condition', 'shelf_location', 'acquisition_date', 'last_inventoried_at', 'publication_year', 'crew_score',
 ];
+const COMPARISON_TREND_METRICS = {
+    loan_count: 'loans',
+    rotation: 'rotation',
+    loan_share: 'loanShare',
+    inactive_proportion: 'inactive',
+};
+const COMPARISON_COLUMN_KEYS = new Set([
+    'title', 'loan_count', 'rotation', 'loan_share', 'inactive_proportion',
+]);
 export default defineComponent({
     name: 'UsageReport',
     components: { AdminDropdown, AutocompleteInput, BreakdownPanel, ComparisonMetricCell, DataTable, MetricDistributionPanel, Pagination, PubYearPanel, ReportHeader, RecordCell },
@@ -63,6 +72,7 @@ export default defineComponent({
         const period = ref('school_year_to_date');
         const selectedColumnSets = reactive({
             usage: ['title_count', 'copy_count', 'loan_count', 'rotation'],
+            comparison: ['loan_count', 'rotation', 'loan_share', 'inactive_proportion'],
         });
         let columnPreferencesCustomized = false;
         const showColumnDropdown = ref(false);
@@ -320,12 +330,8 @@ export default defineComponent({
                     ['publication_year', t('reports.crew.pubYear')],
                 );
             }
-            if (!isComparison.value) return options;
-            const comparisonKeys = new Set([
-                'title', 'title_count', 'copy_count', 'loan_count', 'rotation',
-                'loan_share', 'holdings_share', 'inactive_proportion', 'crew_score',
-            ]);
-            return options.filter(([key]) => comparisonKeys.has(key));
+            if (!isComparison.value && !comparison.value) return options;
+            return options.filter(([key]) => COMPARISON_COLUMN_KEYS.has(key));
         });
         const normalizeColumns = (values, allowed) => Array.isArray(values)
             ? [...new Set(values.filter(key => allowed.includes(key)))]
@@ -352,9 +358,10 @@ export default defineComponent({
             }
         };
         const selectedColumns = computed({
-            get: () => selectedColumnSets.usage,
+            get: () => (isComparison.value ? selectedColumnSets.comparison : selectedColumnSets.usage),
             set: values => {
-                selectedColumnSets.usage = [...new Set(values)]
+                const target = isComparison.value ? 'comparison' : 'usage';
+                selectedColumnSets[target] = [...new Set(values)]
                     .filter(key => columnOptions.value.some(([option]) => option === key));
             },
         });
@@ -367,7 +374,9 @@ export default defineComponent({
         };
         const resetSelectedColumns = () => {
             columnPreferencesCustomized = true;
-            selectedColumns.value = ['title_count', 'copy_count', 'loan_count', 'rotation'];
+            selectedColumns.value = isComparison.value
+                ? ['loan_count', 'rotation', 'loan_share', 'inactive_proportion']
+                : ['title_count', 'copy_count', 'loan_count', 'rotation'];
             showColumnDropdown.value = false;
         };
         const selectedSort = computed({
@@ -390,21 +399,29 @@ export default defineComponent({
         const totalPages = computed(() => Math.max(1, Math.ceil(
             (comparison.value?.pagination?.total ?? report.value?.pagination?.total ?? 0) / pageSize.value
         )));
-        const usageColumns = computed(() => [
-            {
+        const usageColumns = computed(() => {
+            const comparisonVisible = isComparison.value || Boolean(comparison.value);
+            return [
+                {
                 key: 'label',
-                label: groupOptions.value.find(([value]) => value === groupBy.value)?.[1] || t('reports.usage.group'),
+                label: comparisonVisible
+                    ? t('reports.usage.group')
+                    : groupOptions.value.find(([value]) => value === groupBy.value)?.[1] || t('reports.usage.group'),
                 tooltip: t('reports.usage.columnHelp.label'), sortable: true, width: '20%',
                 headerClass: { 'usage-sorted-column': sortColumnKey.value === 'label' },
-            },
-            ...columnOptions.value.filter(([key]) => selectedColumns.value.includes(key)).map(([key, label]) => ({
-                key,
-                label,
-                tooltip: t(`reports.usage.columnHelp.${key}`),
-                headerClass: ['text-end', { 'usage-sorted-column': sortColumnKey.value === key }],
-                sortable: !isComparison.value || ['title_count', 'copy_count', 'loan_count', 'rotation'].includes(key),
-            })),
-        ]);
+                },
+                ...columnOptions.value
+                    .filter(([key]) => selectedColumns.value.includes(key))
+                    .filter(([key]) => !comparisonVisible || COMPARISON_COLUMN_KEYS.has(key))
+                    .map(([key, label]) => ({
+                        key,
+                        label,
+                        tooltip: t(`reports.usage.columnHelp.${key}`),
+                        headerClass: ['text-end', { 'usage-sorted-column': sortColumnKey.value === key }],
+                        sortable: !comparisonVisible || ['loan_count', 'rotation'].includes(key),
+                    })),
+            ];
+        });
         const canSelectUsageRows = computed(() => ['title', 'item'].includes(groupBy.value));
         const usageTableColumns = computed(() => canSelectUsageRows.value
             ? [{ key: 'selection', label: '', tooltip: t('reports.usage.selectVisibleRows'), sortable: false, width: '3rem', headerClass: 'text-center' }, ...usageColumns.value]
@@ -501,6 +518,23 @@ export default defineComponent({
             }
         };
         const rows = computed(() => comparison.value?.groups || report.value?.groups || []);
+        const comparisonTrendScaleMaxima = computed(() => {
+            const maxima = {
+                loan_count: 0,
+                rotation: 0,
+                loan_share: 1,
+                inactive_proportion: 1,
+            };
+            for (const row of rows.value) {
+                for (const point of row.trend || []) {
+                    for (const key of ['loan_count', 'rotation']) {
+                        if (Number.isFinite(point[key])) maxima[key] = Math.max(maxima[key], point[key]);
+                    }
+                }
+            }
+            return maxima;
+        });
+        const comparisonTrendScaleMax = key => Math.max(comparisonTrendScaleMaxima.value[key] || 0, 1);
         const coverageRows = computed(() => Object.entries(report.value?.coverage || {}));
         const activeFilterChips = computed(() => [
             ...FILTER_FIELDS.flatMap(field => filters[field].map(key => ({
@@ -672,10 +706,17 @@ export default defineComponent({
             period.value = periodOptions.value.some(([value]) => value === requestedPeriod) ? requestedPeriod : 'school_year_to_date';
             if (query.columns != null) {
                 columnPreferencesCustomized = true;
-                const requestedColumns = (Array.isArray(query.columns) ? query.columns : [query.columns])
-                    .flatMap(value => String(value).split(','))
+                const requestedColumnKeys = (Array.isArray(query.columns) ? query.columns : [query.columns])
+                    .flatMap(value => String(value).split(','));
+                const requestedColumns = requestedColumnKeys
                     .filter(key => columnOptions.value.some(([option]) => option === key));
-                if (requestedColumns.length || !isComparison.value) selectedColumns.value = requestedColumns;
+                const containsNonHistoricalComparisonColumn = isComparison.value
+                    && requestedColumnKeys.some(key => !COMPARISON_COLUMN_KEYS.has(key));
+                if (containsNonHistoricalComparisonColumn) {
+                    selectedColumns.value = ['loan_count', 'rotation', 'loan_share', 'inactive_proportion'];
+                } else if (requestedColumns.length || !isComparison.value) {
+                    selectedColumns.value = requestedColumns;
+                }
             }
             if (sortOptions.value.some(([value]) => value === `${selectedSortValue}:${selectedDirection}`)) {
                 sortBy.value = selectedSortValue;
@@ -1240,23 +1281,61 @@ export default defineComponent({
             if (key === 'rotation') return formatRatio(value);
             return formatNumber(value);
         };
+        const currentPeriodIsOlder = () => {
+            const currentStart = comparison.value?.current_period?.start_date || '';
+            const previousStart = comparison.value?.previous_period?.start_date || '';
+            if (currentStart !== previousStart) return currentStart < previousStart;
+            return (comparison.value?.current_period?.end_date || '')
+                <= (comparison.value?.previous_period?.end_date || '');
+        };
+        const comparisonChronologicalRanges = computed(() => {
+            if (!comparison.value) return {};
+            const older = currentPeriodIsOlder()
+                ? comparison.value.current_period : comparison.value.previous_period;
+            const newer = currentPeriodIsOlder()
+                ? comparison.value.previous_period : comparison.value.current_period;
+            return {
+                olderStart: formatDate(older.start_date),
+                olderEnd: formatDate(older.end_date),
+                newerStart: formatDate(newer.start_date),
+                newerEnd: formatDate(newer.end_date),
+            };
+        });
         const formatComparisonValues = (row, key) => {
             const current = row.current?.[key];
             const previous = row.previous?.[key];
-            const difference = current == null || previous == null ? null : previous - current;
+            const isCurrentOlder = currentPeriodIsOlder();
+            const older = isCurrentOlder ? current : previous;
+            const newer = isCurrentOlder ? previous : current;
+            const difference = older == null || newer == null ? null : newer - older;
             const formattedDifference = difference == null ? '—' : formatComparisonMetric(difference, key);
             return {
                 current: formatComparisonMetric(current, key),
                 previous: formatComparisonMetric(previous, key),
+                older: formatComparisonMetric(older, key),
+                newer: formatComparisonMetric(newer, key),
                 difference: difference > 0 ? `+${formattedDifference}` : formattedDifference,
             };
+        };
+        const comparisonTrendPoints = (row, key) => {
+            if (!COMPARISON_TREND_METRICS[key]) return [];
+            return (row.trend || []).map(point => ({
+                value: point[key],
+                label: `${formatDate(point.start_date)} – ${formatDate(point.end_date)}: ${formatComparisonMetric(point[key], key)}`,
+            }));
+        };
+        const comparisonTrendLabel = key => {
+            const metric = COMPARISON_TREND_METRICS[key];
+            return metric
+                ? t('reports.usage.comparisonTrendAria', { metric: t(`reports.usage.${metric}`) })
+                : '';
         };
         const formatUsageCell = (row, key) => {
             if (key === 'label') return row.label || t('reports.usage.missingValue');
             if (row.current) {
                 const values = formatComparisonValues(row, key);
-                return `${t('reports.usage.comparisonCellCurrent')}: ${values.current}; `
-                    + `${t('reports.usage.comparisonCellPrevious')}: ${values.previous}; `
+                return `${t('reports.usage.comparisonOlderPeriod')}: ${values.older}; `
+                    + `${t('reports.usage.comparisonNewerPeriod')}: ${values.newer}; `
                     + `${t('reports.usage.comparisonCellDifference')}: ${values.difference}`;
             }
             if (['title_count', 'copy_count', 'loan_count', 'crew_score', 'publication_year'].includes(key)) {
@@ -1513,7 +1592,7 @@ export default defineComponent({
         }, { deep: true });
         watch(selectedColumns, () => {
             if (!initializing) {
-                saveColumnPreferences();
+                if (!isComparison.value) saveColumnPreferences();
                 writeUrlState();
             }
         }, { deep: true });
@@ -1600,7 +1679,7 @@ export default defineComponent({
             showFacetPanelDropdown, toggleFacetPanel, resetFacetPanels, toggleGraphicalFacet,
             setPublicationYearMin, setPublicationYearMax, setPublicationYearIncludeMissing,
             setAcquisitionYearMin, setAcquisitionYearMax, setAcquisitionYearIncludeMissing,
-            totalPages, usageColumns, usageTableColumns, canSelectUsageRows, columnOptions, selectedColumns, showColumnDropdown, toggleSelectedColumn, resetSelectedColumns, sortColumnKey, rows, coverageRows, formatUsageCell, formatComparisonValues, formatSnapshotDate, formatFacetResult, loadOptions, addFilterOption, changeColumnSort, refreshSnapshot,
+            totalPages, usageColumns, usageTableColumns, canSelectUsageRows, columnOptions, selectedColumns, showColumnDropdown, toggleSelectedColumn, resetSelectedColumns, sortColumnKey, rows, coverageRows, formatUsageCell, formatComparisonValues, comparisonTrendPoints, comparisonTrendLabel, comparisonTrendScaleMax, comparisonChronologicalRanges, formatSnapshotDate, formatFacetResult, loadOptions, addFilterOption, changeColumnSort, refreshSnapshot,
             selectedReportRows, selectedUsageRowCount, allVisibleUsageRowsSelected, selectableVisibleRows, getUsageEntityId,
             toggleUsageRow, toggleVisibleUsageRows, clearUsageSelection,
             selectionTransferError, handleTransferToCatalog, handleTransferToInventory, clearBarcodeFilter,
@@ -1968,13 +2047,11 @@ export default defineComponent({
         </div>
     </div>
     <div v-if="!report && comparison" class="small text-muted mb-3" role="status">
-        {{ t('reports.usage.comparisonHistoryRanges', {
-            aStart: formatDate(comparison.current_period.start_date),
-            aEnd: formatDate(comparison.current_period.end_date),
-            bStart: formatDate(comparison.previous_period.start_date),
-            bEnd: formatDate(comparison.previous_period.end_date),
-        }) }}
+        {{ t('reports.usage.comparisonHistoryRanges', comparisonChronologicalRanges) }}
     </div>
+    <p v-if="!report && comparison" class="small text-muted mb-3" data-testid="usage-comparison-trend-note">
+        {{ t('reports.usage.comparisonTrendNote') }}
+    </p>
     <div v-if="activeFilterChips.length" class="d-flex flex-wrap gap-2 align-items-center mb-2" data-testid="usage-active-filters">
         <span class="small fw-semibold">{{ t('reports.usage.activeFilters') }}</span>
         <span v-for="chip in activeFilterChips" :key="chip.field + ':' + chip.key" class="badge text-bg-secondary">{{ activeChipLabel(chip) }}: {{ chip.label }}
@@ -2031,11 +2108,12 @@ export default defineComponent({
                         :class="{ 'usage-sorted-column': sortColumnKey === column.key }">{{ row.label || t('reports.usage.missingValue') }}</th>
                     <td v-else class="text-end" :class="{ 'usage-sorted-column': sortColumnKey === column.key }">
                         <comparison-metric-cell v-if="row.current"
-                            :current-value="formatComparisonValues(row, column.key).current"
-                            :previous-value="formatComparisonValues(row, column.key).previous"
+                            :older-value="formatComparisonValues(row, column.key).older"
+                            :newer-value="formatComparisonValues(row, column.key).newer"
                             :difference-value="formatComparisonValues(row, column.key).difference"
-                            :current-label="t('reports.usage.comparisonCurrentRange')"
-                            :previous-label="t('reports.usage.comparisonPreviousRange')"
+                            :trend-points="comparisonTrendPoints(row, column.key)"
+                            :trend-label="comparisonTrendLabel(column.key)"
+                            :trend-scale-max="comparisonTrendScaleMax(column.key)"
                             :difference-label="t('reports.usage.comparisonCellDifference')"
                             :data-testid="'usage-comparison-cell-' + column.key" />
                         <template v-else>{{ formatUsageCell(row, column.key) }}</template>

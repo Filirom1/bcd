@@ -1092,12 +1092,57 @@ describe('UsageReport', () => {
         const gridResponse = {
             ...comparisonResponse,
             group_by: 'title',
-            pagination: { limit: 25, offset: 0, total: 1 },
+            pagination: { limit: 25, offset: 0, total: 2 },
             groups: [{
                 key: '42', label: 'Les aventures', rank: 1,
-                current: { title_count: 1, copy_count: 2, loan_count: 6, rotation: 3 },
-                previous: { title_count: 1, copy_count: 2, loan_count: 3, rotation: 1.5 },
-                loan_change: -3,
+                current: {
+                    title_count: 1, copy_count: 2, loan_count: 6, rotation: 3,
+                    loan_share: 0.45, inactive_proportion: 0.4,
+                },
+                previous: {
+                    title_count: 1, copy_count: 2, loan_count: 3, rotation: 1.5,
+                    loan_share: 0.3, inactive_proportion: 0.2,
+                },
+                trend: [
+                    {
+                        start_date: '2024-01-01', end_date: '2024-01-07', loan_count: 3, rotation: 1.5,
+                        loan_share: 0.3, inactive_proportion: 0.2,
+                    },
+                    {
+                        start_date: '2024-01-08', end_date: '2024-01-14', loan_count: 4, rotation: 2,
+                        loan_share: 0.35, inactive_proportion: 0.3,
+                    },
+                    {
+                        start_date: '2024-01-15', end_date: '2024-01-21', loan_count: 6, rotation: 3,
+                        loan_share: 0.45, inactive_proportion: 0.4,
+                    },
+                ],
+                loan_change: 3,
+            }, {
+                key: '43', label: 'Other title', rank: 2,
+                current: {
+                    title_count: 1, copy_count: 2, loan_count: 12, rotation: 6,
+                    loan_share: 0.6, inactive_proportion: 0.6,
+                },
+                previous: {
+                    title_count: 1, copy_count: 2, loan_count: 0, rotation: 0,
+                    loan_share: 0.25, inactive_proportion: 0.1,
+                },
+                trend: [
+                    {
+                        start_date: '2024-01-01', end_date: '2024-01-07', loan_count: 12, rotation: 6,
+                        loan_share: 0.6, inactive_proportion: 0.6,
+                    },
+                    {
+                        start_date: '2024-01-08', end_date: '2024-01-14', loan_count: 6, rotation: 3,
+                        loan_share: 0.4, inactive_proportion: 0.3,
+                    },
+                    {
+                        start_date: '2024-01-15', end_date: '2024-01-21', loan_count: 0, rotation: 0,
+                        loan_share: 0.25, inactive_proportion: 0.1,
+                    },
+                ],
+                loan_change: -12,
             }],
         };
         const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
@@ -1126,16 +1171,42 @@ describe('UsageReport', () => {
         });
         expect(wrapper.get('[data-testid="usage-comparison-date-hint"]').exists()).toBe(true);
         expect(wrapper.get('[data-testid="usage-comparison-grid"]').text()).toContain('Les aventures');
+        expect(wrapper.vm.usageColumns[0].label).toBe('reports.usage.group');
         expect(wrapper.vm.usageColumns.map(column => column.key)).toEqual([
-            'label', 'title_count', 'copy_count', 'loan_count', 'rotation',
+            'label', 'loan_count', 'rotation', 'loan_share', 'inactive_proportion',
         ]);
         expect(wrapper.get('[data-testid="usage-comparison-grid"] thead').text())
             .not.toContain('comparisonCurrentRange');
         const loanComparisonCell = wrapper.get('[data-testid="usage-comparison-cell-loan_count"]').text();
         expect(loanComparisonCell).toContain('6');
         expect(loanComparisonCell).toContain('3');
-        expect(loanComparisonCell).toContain('-3');
+        expect(loanComparisonCell).toContain('+3');
+        expect(loanComparisonCell).not.toContain('A');
+        expect(loanComparisonCell).not.toContain('B');
         expect(loanComparisonCell).toContain('Δ');
+        expect(wrapper.get('[data-testid="usage-comparison-cell-loan_count"] .usage-comparison-cell__delta')
+            .element.parentElement.classList.contains('usage-comparison-cell__timeline')).toBe(true);
+        expect(wrapper.get('[data-testid="usage-comparison-cell-loan_count"] svg polyline').exists()).toBe(true);
+        expect(wrapper.get('[data-testid="usage-comparison-cell-loan_count"] polyline').attributes('points'))
+            .toBe('2,16.5 32,15 62,12');
+        const pointTooltip = wrapper.get('[data-testid="usage-comparison-cell-loan_count"] circle title').text();
+        expect(pointTooltip).toContain('2024');
+        expect(pointTooltip).toContain(' – ');
+        expect(pointTooltip).toContain(': 3');
+        for (const metric of ['loan_count', 'rotation', 'loan_share', 'inactive_proportion']) {
+            const cell = wrapper.get(`[data-testid="usage-comparison-cell-${metric}"]`);
+            const svg = cell.get('svg');
+            Object.defineProperty(svg.element, 'getBoundingClientRect', {
+                configurable: true,
+                value: () => ({ left: 0, top: 0, width: 64, height: 24 }),
+            });
+            await svg.trigger('pointermove', { clientX: 32, clientY: 12 });
+            expect(cell.get('[role="tooltip"]').text()).toContain('2024');
+        }
+        expect(wrapper.vm.comparisonTrendScaleMax('loan_count')).toBe(12);
+        expect(wrapper.find('[data-testid="usage-comparison-cell-title_count"] svg').exists()).toBe(false);
+        expect(wrapper.get('[data-testid="usage-comparison-trend-note"]').text())
+            .toContain('reports.usage.comparisonTrendNote');
         expect(wrapper.find('[data-testid="usage-report-grid"]').exists()).toBe(false);
         expect(wrapper.text()).toContain('reports.usage.comparisonHistoryRanges');
         expect(wrapper.find('[data-testid="guided-report-evolution"]').exists()).toBe(false);
@@ -1172,8 +1243,10 @@ describe('UsageReport', () => {
         await flushPromises();
 
         const optionKeys = wrapper.vm.columnOptions.map(([key]) => key);
-        expect(optionKeys).toContain('crew_score');
         expect(optionKeys).toContain('title');
+        expect(optionKeys).not.toEqual(expect.arrayContaining([
+            'title_count', 'copy_count', 'holdings_share', 'crew_score',
+        ]));
         expect(optionKeys).not.toEqual(expect.arrayContaining([
             'condition', 'shelf_location', 'acquisition_date', 'last_inventoried_at', 'publication_year',
         ]));
@@ -1282,7 +1355,7 @@ describe('UsageReport', () => {
                 key: '42', label: 'Les aventures', rank: 1,
                 current: { title_count: 1, copy_count: 2, loan_count: 6, rotation: 3 },
                 previous: { title_count: 1, copy_count: 2, loan_count: 3, rotation: 1.5 },
-                loan_change: -3,
+                loan_change: 3,
             }],
         };
         const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
@@ -1347,7 +1420,7 @@ describe('UsageReport', () => {
             expect.objectContaining({
                 report_period: 'custom', start_date: '2025-01-01', previous_start_date: '2024-01-01',
                 comparison_mode: 'custom', sort_by: 'loans', direction: 'asc',
-                columns: ['label', 'title_count', 'copy_count', 'loan_count', 'rotation'],
+                columns: ['label', 'loan_count', 'rotation', 'loan_share', 'inactive_proportion'],
                 headers: expect.arrayContaining([expect.any(String)]),
             }),
             'collection-usage-comparison.csv',
@@ -1357,7 +1430,7 @@ describe('UsageReport', () => {
         await flushPromises();
         expect(lastCallTo(get, '/reports/usage/comparison')[1]).toMatchObject({ limit: 100, offset: 0 });
         expect(printWindow.document.body.textContent).toContain('Les aventures');
-        expect(printWindow.document.body.textContent).toContain('-3');
+        expect(printWindow.document.body.textContent).toContain('+3');
         wrapper.unmount();
         globalThis.__testRoute.query = {};
     });
