@@ -152,6 +152,13 @@ export default defineComponent({
         // reactive updates are batched; the last value applied by this watcher
         // is the reliable indication that the field is still automatic.
         watch(suggestedCallNumber, (val) => {
+            // Periodical copies use this field for an explicit issue number,
+            // never a generated shelf call number.
+            if (isPeriodical.value) {
+                lastSuggestedCallNumber.value = '';
+                return;
+            }
+
             const current = callNumber.value.trim();
             if (val && (!current || current === lastSuggestedCallNumber.value)) {
                 callNumber.value = val;

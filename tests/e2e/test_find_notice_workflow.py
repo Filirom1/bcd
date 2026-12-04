@@ -30,7 +30,9 @@ def test_find_notice_adds_one_periodical_copy_after_unknown_barcode(
     page.locator('[data-testid="notice-review-stage"] [data-review-approve]').click()
 
     item_form = page.locator(".item-barcode-input")
-    item_form.locator("input").nth(0).fill("440")
+    issue_number = item_form.locator("#periodical-issue-number")
+    assert issue_number.input_value() == ""
+    issue_number.fill("440")
     item_form.locator("#item-barcode-input").fill("BCD-440")
     item_form.locator("button[type=submit]").click()
 
