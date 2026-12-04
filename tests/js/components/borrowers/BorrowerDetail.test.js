@@ -414,15 +414,20 @@ describe('BorrowerDetail', () => {
     });
 
     it('supports hold search, creation, cancellation, and linked-record navigation', async () => {
+        let itemAvailable = true;
         const getSpy = mockBorrowerApi();
         getSpy.mockImplementation(async (endpoint) => {
             if (endpoint === '/catalog/bibliographic/search') return { items: [{ id: 42, title: 'A book', authors: ['Author'] }] };
-            if (endpoint === '/holds/borrower/1') return [{ id: 8, bibliographic_record_id: 42, title: 'A book' }];
+            if (endpoint === '/holds/borrower/1') return [{ id: 8, bibliographic_record_id: 42, title: 'A book', status: 'waiting' }];
+            if (endpoint === '/catalog/bibliographic/42/items') return [{ item_id: 'COPY-42', status: itemAvailable ? 'available' : 'on_loan' }];
             if (endpoint.startsWith('/borrowers/')) return borrower;
             if (endpoint === '/classes') return [];
             return [];
         });
-        const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({});
+        const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => {
+            if (endpoint === '/circulation/checkout') itemAvailable = false;
+            return {};
+        });
         const deleteSpy = vi.spyOn(apiClient, 'delete').mockResolvedValue(null);
         const wrapper = mountDetail({ initialMode: 'view' });
         await flushPromises();
@@ -436,12 +441,32 @@ describe('BorrowerDetail', () => {
             { skipGlobalLoading: true }
         );
 
-        await wrapper.vm.createHold(42);
+        wrapper.vm.activeTab = 'holds';
+        await flushPromises();
+        await wrapper.get('.list-group-item-action').trigger('click');
         expect(postSpy).toHaveBeenCalledWith('/holds', expect.objectContaining({ borrower_id: 1, bibliographic_record_id: 42 }));
         expect(wrapper.vm.holdResults).toEqual([]);
 
+        const checkoutButton = wrapper.get('[data-testid="hold-checkout-8"]');
+        expect(checkoutButton.text()).toContain('holds.checkout_hold');
+        await checkoutButton.trigger('click');
+        await flushPromises();
+        expect(getSpy).toHaveBeenCalledWith('/catalog/bibliographic/42/items');
+        expect(postSpy).toHaveBeenCalledWith('/circulation/checkout', {
+            borrower_id: 'B-101',
+            item_ids: ['COPY-42'],
+            checked_out_by: 'web-ui'
+        });
+        await flushPromises();
+        expect(wrapper.find('[data-testid="hold-checkout-8"]').exists()).toBe(false);
+
+        useNotification().clear();
         await wrapper.vm.cancelHold(8);
         expect(deleteSpy).toHaveBeenCalledWith('/holds/8');
+        expect(useNotification().notifications.value.at(-1)).toEqual(expect.objectContaining({
+            type: 'success',
+            message: 'holds.hold_cancelled_for'
+        }));
         wrapper.vm.viewItem(42);
         expect(wrapper.emitted('view-item')).toEqual([[42]]);
     });

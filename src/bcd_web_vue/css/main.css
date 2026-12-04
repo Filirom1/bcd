@@ -1864,9 +1864,24 @@ html {
 }
 
 .borrower-strip .b-name {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent;
     font-weight: 700;
     font-size: var(--bcd-font-size-base);
     color: var(--bcd-text-main);
+    text-align: left;
+    cursor: pointer;
+}
+
+.borrower-strip .b-name:hover {
+    text-decoration: underline;
+}
+
+.borrower-strip .b-name:focus-visible {
+    outline: 2px solid var(--bcd-border-focus);
+    outline-offset: 2px;
 }
 
 .borrower-strip .b-meta {
@@ -1948,13 +1963,6 @@ html {
 .hold-ready-content {
     max-width: 700px;
     margin: 0 auto;
-}
-
-.hold-ready-icon {
-    display: block;
-    margin: 0 auto .75rem;
-    color: var(--bcd-warning);
-    font-size: 2.75rem;
 }
 
 .hold-ready-instruction {

@@ -5,6 +5,7 @@ import RecordDetail from '../../../../src/bcd_web_vue/js/components/catalog/Reco
 import RecordDeleteDialog from '../../../../src/bcd_web_vue/js/components/catalog/RecordDeleteDialog.js';
 import ItemEditForm from '../../../../src/bcd_web_vue/js/components/catalog/ItemEditForm.js';
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
+import { useNotification } from '../../../../src/bcd_web_vue/js/composables/useNotification.js';
 import { events } from '../../../../src/bcd_web_vue/js/utils/events.js';
 import { primeOpenApiCache, resetOpenApiDocumentCache } from '../../helpers/openapi.js';
 
@@ -81,6 +82,7 @@ beforeEach(async () => {
 
 afterEach(() => {
     resetOpenApiDocumentCache();
+    useNotification().clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
@@ -96,16 +98,16 @@ describe('RecordDetail', () => {
         expect(wrapper.vm.items[0].status).toBe('available');
     });
 
-    it('keeps the reserve action with the holds list instead of duplicating it in the sidebar', async () => {
+    it('shows the borrower search field with the holds list instead of duplicating it in the sidebar', async () => {
         const wrapper = mountDetail();
         await flushPromises();
 
-        expect(wrapper.find('[data-testid="record-detail-reserve-button"]').exists()).toBe(false);
+        expect(wrapper.find('[data-testid="record-detail-borrower-search"]').exists()).toBe(false);
 
         wrapper.vm.activeTab = 'holds';
         await flushPromises();
 
-        expect(wrapper.findAll('[data-testid="record-detail-reserve-button"]')).toHaveLength(1);
+        expect(wrapper.findAll('[data-testid="record-detail-borrower-search"]')).toHaveLength(1);
     });
 
     it('displays due dates for on-loan copies', async () => {
@@ -375,9 +377,21 @@ describe('RecordDetail', () => {
         expect(consoleSpy).toHaveBeenCalledWith('Error loading record items:', expect.any(Error));
     });
 
-    it('fetches borrowers, formats warning badges, and creates a hold', async () => {
+    it('searches and selects a borrower to create a hold', async () => {
+        const notifications = useNotification();
+        notifications.clear();
         const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
-            if (endpoint === '/borrowers') return { data: [{ id: 7, borrower_id: 'B-7' }] };
+            if (endpoint === '/borrowers') return {
+                data: [{
+                    id: 7,
+                    borrower_id: 'B-7',
+                    first_name: 'A',
+                    last_name: 'B',
+                    class_name: 'CM2',
+                    blocked: true,
+                    has_overdue: true
+                }]
+            };
             if (endpoint.startsWith('/holds/')) return [{ id: 1 }];
             if (endpoint.endsWith('/items')) return [];
             return mockRecord;
@@ -386,24 +400,32 @@ describe('RecordDetail', () => {
         const wrapper = mountDetail();
         await flushPromises();
 
-        const signal = new AbortController().signal;
-        await expect(wrapper.vm.fetchBorrowers('Amira', signal)).resolves.toEqual([{ id: 7, borrower_id: 'B-7' }]);
-        expect(getSpy).toHaveBeenCalledWith(
-            '/borrowers',
-            { q: 'Amira', limit: 10 },
-            { signal, skipGlobalLoading: true }
-        );
-        const html = wrapper.vm.formatBorrowerResult({
-            borrower_id: 'B-7', first_name: 'A', last_name: 'B', blocked: true, has_overdue: true, class_name: 'CM2'
-        });
-        expect(html).toContain('circulation.status_blocked');
-        expect(html).toContain('circulation.overdue');
+        wrapper.vm.activeTab = 'holds';
+        await flushPromises();
+        const search = wrapper.get('[data-testid="record-detail-borrower-search"]');
+        expect(search.attributes('class')).toContain('form-control');
+        expect(search.attributes('placeholder')).toBe('holds.search_borrower_placeholder');
+        await search.setValue('Amira');
+        await flushPromises();
 
-        await wrapper.vm.createHold({ id: 7, first_name: 'A', last_name: 'B' });
+        expect(getSpy).toHaveBeenCalledWith('/borrowers', { q: 'Amira', limit: 10 }, expect.objectContaining({
+            signal: expect.any(AbortSignal),
+            skipGlobalLoading: true
+        }));
+        expect(wrapper.text()).toContain('B-7 - A B');
+        expect(wrapper.text()).toContain('circulation.status_blocked');
+        expect(wrapper.text()).toContain('circulation.overdue');
+
+        await wrapper.get('[data-testid="record-detail-reserve-borrower-7"]').trigger('click');
         expect(postSpy).toHaveBeenCalledWith('/holds', {
             borrower_id: 7, bibliographic_record_id: 42, created_by: 'web-ui'
         });
-        expect(wrapper.vm.reserveMessage.type).toBe('success');
+        expect(wrapper.vm.reserveMessage).toBeNull();
+        expect(wrapper.find('.alert-success').exists()).toBe(false);
+        expect(notifications.notifications.value.at(-1)).toEqual(expect.objectContaining({
+            type: 'success',
+            message: 'holds.hold_created_for'
+        }));
         expect(wrapper.vm.reserveBorrowerQuery).toBe('');
         expect(getSpy).toHaveBeenCalledWith('/holds/bibliographic/42');
     });
@@ -565,9 +587,24 @@ describe('RecordDetail', () => {
         const wrapper = mountDetail();
         await flushPromises();
         await wrapper.vm.createHold({ id: 9, first_name: 'A', last_name: 'B' });
-        expect(wrapper.vm.reserveMessage.type).toBe('success');
+        expect(wrapper.vm.reserveMessage).toBeNull();
         expect(wrapper.vm.holds).toEqual([{ id: 1, borrower_string_id: 'B-1' }]);
         expect(getSpy).toHaveBeenCalledWith('/holds/bibliographic/42');
+    });
+
+    it('clears borrower search and reservation errors when the record changes', async () => {
+        const wrapper = mountDetail();
+        await flushPromises();
+        wrapper.vm.reserveBorrowerQuery = 'Julian';
+        wrapper.vm.reserveBorrowerResults = [{ id: 7, borrower_id: 'B-7' }];
+        wrapper.vm.reserveMessage = { type: 'danger', text: 'Previous error' };
+
+        await wrapper.setProps({ recordId: 43 });
+        await flushPromises();
+
+        expect(wrapper.vm.reserveBorrowerQuery).toBe('');
+        expect(wrapper.vm.reserveBorrowerResults).toEqual([]);
+        expect(wrapper.vm.reserveMessage).toBeNull();
     });
 
     it('handles a reservation creation failure without attempting a reload', async () => {
@@ -977,8 +1014,6 @@ describe('RecordDetail', () => {
         expect(wrapper.vm.formData.illustrators).toEqual([]);
         expect(wrapper.vm.formData.keywords).toEqual([]);
         expect(wrapper.vm.items.map(item => item.item_id)).toEqual(['NUMBER', 'TEXT', 'EMPTY']);
-        expect(wrapper.vm.formatBorrowerResult({ borrower_id: 'B-1', first_name: 'A', last_name: 'B' }))
-            .toContain('<small class="text-muted"></small>');
 
         await wrapper.vm.createHold({ id: 1, first_name: 'A', last_name: 'B' });
         expect(wrapper.vm.reserveMessage.text).toBe('errors.generic');

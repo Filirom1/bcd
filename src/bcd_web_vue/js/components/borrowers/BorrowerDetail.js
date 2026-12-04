@@ -8,6 +8,7 @@
 import BorrowerActions from './BorrowerActions.js';
 import Pagination from '../ui/Pagination.js';
 import DataTable from '../ui/DataTable.js';
+import HoldsTable from '../circulation/HoldsTable.js';
 import BorrowerDeleteDialog from './BorrowerDeleteDialog.js';
 import BorrowerFields from './BorrowerFields.js';
 import { useBlockReasonTranslation } from '../../composables/useBlockReasonTranslation.js';
@@ -36,6 +37,7 @@ export default {
         BorrowerActions,
         Pagination,
         DataTable,
+        HoldsTable,
         BorrowerDeleteDialog,
         BorrowerFields
     },
@@ -302,19 +304,18 @@ export default {
                                             {{ holdFormMessage.text }}
                                         </div>
                                         <div v-if="holdResults.length > 0" class="list-group list-group-flush mb-2" style="max-height:200px;overflow-y:auto">
-                                            <div
+                                            <button
+                                                type="button"
                                                 v-for="rec in holdResults"
                                                 :key="rec.id"
-                                                class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-1 px-2"
+                                                class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-1 px-2 text-start"
+                                                @click="createHold(rec.id)"
                                             >
                                                 <div>
                                                     <div class="fw-bold small">{{ rec.title }}</div>
                                                     <small class="text-muted">{{ formatAuthors(rec.authors) }}</small>
                                                 </div>
-                                                <button class="btn btn-success btn-sm ms-2" @click="createHold(rec.id)">
-                                                    <i class="bi bi-bookmark-plus"></i>
-                                                </button>
-                                            </div>
+                                            </button>
                                         </div>
                                         <div v-else-if="holdSearch && !holdSearchLoading" class="text-muted small mb-2">{{ t('holds.search_no_results') }}</div>
 
@@ -322,47 +323,17 @@ export default {
                                         <div v-if="holdsLoadError" class="alert alert-danger py-1 mb-2 small">
                                             {{ holdsLoadError }}
                                         </div>
-                                        <div v-else-if="holds.length > 0" class="table-responsive">
-                                            <data-table
-                                                :columns="[
-                                                    { key: 'title', label: t('catalog.title') },
-                                                    { key: 'status', label: t('circulation.status') },
-                                                    { key: 'actions', label: t('common.actions'), headerClass: 'text-end' },
-                                                ]"
-                                                :rows="holds"
-                                                row-key="id"
-                                                table-class="table-sm"
-                                                bare
-                                            >
-                                                <template #row="{ row: hold }">
-                                                    <td>
-                                                        <a
-                                                            href="#"
-                                                            @click.prevent="viewItem(hold.bibliographic_record_id)"
-                                                            class="link-entity fw-bold"
-                                                        >{{ hold.title }}</a>
-                                                    </td>
-                                                    <td>
-                                                        <span v-if="hold.status === 'ready'" class="badge bg-success">
-                                                            <i class="bi bi-check-circle me-1"></i>{{ t('holds.status.ready') }}
-                                                        </span>
-                                                        <span v-else class="badge bg-secondary">
-                                                            #{{ hold.queue_position }} {{ t('holds.status.waiting') }}
-                                                        </span>
-                                                    </td>
-                                                    <td class="text-end">
-                                                        <button
-                                                            class="btn btn-sm btn-outline-danger"
-                                                            @click="cancelHold(hold.id)"
-                                                            :title="t('holds.cancel')"
-                                                        >
-                                                            <i class="bi bi-x-lg"></i>
-                                                        </button>
-                                                    </td>
-                                                </template>
-                                            </data-table>
+                                        <holds-table
+                                            v-else
+                                            :holds="holds"
+                                            mode="borrower"
+                                            @view="viewItem"
+                                            @cancel="cancelHold"
+                                            @checkout="checkoutHold"
+                                        />
+                                        <div v-if="holdsAvailabilityError" class="alert alert-warning py-1 mb-2 small" data-testid="hold-availability-error">
+                                            {{ holdsAvailabilityError }}
                                         </div>
-                                        <div v-else-if="!holds.length" class="text-muted small">{{ t('holds.no_holds') }}</div>
                                     </div>
 
                                     <!-- History Tab -->
@@ -576,7 +547,7 @@ export default {
             'PATCH',
             () => `/borrowers/${borrower.value?.borrower_id || props.borrowerId}`
         );
-        const { success } = useNotification();
+        const { success, error: showError } = useNotification();
         const { showHoldReady } = useHoldReadyModal();
         const formatDate = (value) => formatCivilDate(value, locale.value);
         const { translateBlockReason } = useBlockReasonTranslation();
@@ -630,6 +601,7 @@ export default {
         const holdSearchLoading = Vue.ref(false);
         const holdFormMessage = Vue.ref(null); // { type: 'success'|'error', text: '' }
         const holdsLoadError = Vue.ref('');
+        const holdsAvailabilityError = Vue.ref('');
 
         // Initialize form fields
         const initForm = (b) => {
@@ -695,6 +667,37 @@ export default {
             }
         };
 
+        const loadBorrowerHolds = async (borrowerId) => {
+            const holdsData = await apiClient.get(`/holds/borrower/${borrowerId}`);
+            const borrowerHolds = normalizeCollection(holdsData).items;
+            const availabilityChecks = await Promise.all(borrowerHolds.map(async hold => {
+                try {
+                    const itemsData = await apiClient.get(
+                        `/catalog/bibliographic/${hold.bibliographic_record_id}/items`,
+                        undefined,
+                        { skipGlobalLoading: true }
+                    );
+                    const items = normalizeCollection(itemsData).items;
+                    return {
+                        hold,
+                        available: items.some(item => item.status === 'available' && item.loanable !== false)
+                    };
+                } catch (error) {
+                    return {
+                        hold,
+                        available: false,
+                        error: getLocalizedErrorMessage(error, t, 'errors.generic')
+                    };
+                }
+            }));
+
+            holds.value = availabilityChecks.map(({ hold, available }) => ({
+                ...hold,
+                available_for_checkout: available
+            }));
+            holdsAvailabilityError.value = availabilityChecks.find(check => check.error)?.error || '';
+        };
+
         // Load borrower data
         const loadBorrowerData = async (bId) => {
             const targetId = bId || props.borrowerId;
@@ -703,6 +706,7 @@ export default {
             loading.value = true;
             error.value = '';
             holdsLoadError.value = '';
+            holdsAvailabilityError.value = '';
 
             try {
                 const data = await apiClient.get(`/borrowers/${targetId}`, { detail: true });
@@ -714,7 +718,7 @@ export default {
 
                 // Load active holds for this borrower
                 try {
-                    holds.value = await apiClient.get(`/holds/borrower/${data.id}`);
+                    await loadBorrowerHolds(data.id);
                     holdsLoadError.value = '';
                 } catch (err) {
                     holds.value = [];
@@ -793,7 +797,7 @@ export default {
                 holdFormMessage.value = null;
                 // Reload holds
                 try {
-                    holds.value = await apiClient.get(`/holds/borrower/${borrower.value.id}`);
+                    await loadBorrowerHolds(borrower.value.id);
                     holdsLoadError.value = '';
                 } catch (error) {
                     holdsLoadError.value = getLocalizedErrorMessage(error, t, 'errors.generic');
@@ -811,6 +815,7 @@ export default {
         // Cancel a hold
         const cancelHold = async (holdId) => {
             holdFormMessage.value = null;
+            const cancelledHold = holds.value.find(hold => hold.id === holdId);
             try {
                 await apiClient.delete(`/holds/${holdId}`);
                 holds.value = holds.value.filter(hold => hold.id !== holdId);
@@ -822,11 +827,47 @@ export default {
                 return;
             }
 
+            const borrowerName = [borrower.value?.first_name, borrower.value?.last_name].filter(Boolean).join(' ');
+            success(cancelledHold?.title && borrowerName
+                ? t('holds.hold_cancelled_for', { title: cancelledHold.title, name: borrowerName })
+                : t('holds.hold_cancelled'));
+
             try {
-                holds.value = await apiClient.get(`/holds/borrower/${borrower.value.id}`);
+                await loadBorrowerHolds(borrower.value.id);
                 holdsLoadError.value = '';
             } catch (error) {
                 holdsLoadError.value = getLocalizedErrorMessage(error, t, 'errors.generic');
+            }
+        };
+
+        const checkoutHold = async (hold) => {
+            try {
+                const itemsData = await apiClient.get(`/catalog/bibliographic/${hold.bibliographic_record_id}/items`);
+                const items = Array.isArray(itemsData) ? itemsData : (itemsData?.items || []);
+                const availableItem = items.find(item => item.status === 'available' && item.loanable !== false);
+                if (!availableItem) {
+                    showError(t('holds.no_available_item'));
+                    return;
+                }
+
+                const result = await apiClient.post('/circulation/checkout', {
+                    borrower_id: borrower.value.borrower_id,
+                    item_ids: [availableItem.item_id],
+                    checked_out_by: 'web-ui'
+                });
+                const transaction = result?.transactions?.[0];
+                if (transaction) {
+                    showBookActionFeedback(transaction, 'checkout');
+                } else {
+                    success(`${hold.title} — ${t('circulation.checkout_success', { count: 1 })}`);
+                }
+
+                await loadBorrowerData(borrower.value.borrower_id);
+                events.emit('borrowers:refresh');
+                events.emit('catalog:refresh');
+                events.emit('circulation:roster-refresh');
+            } catch (error) {
+                handleError(error);
             }
         };
 
@@ -1079,6 +1120,7 @@ export default {
             holdSearchLoading,
             holdFormMessage,
             holdsLoadError,
+            holdsAvailabilityError,
             historyItems,
             historyPagination,
             historyPageSize,
@@ -1100,6 +1142,7 @@ export default {
             searchBooksForHold,
             createHold,
             cancelHold,
+            checkoutHold,
             applyHistoryFilter,
             clearHistoryFilter,
             onHistoryPageChange,

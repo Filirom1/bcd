@@ -92,6 +92,19 @@ afterEach(() => {
 });
 
 describe('CirculationPage', () => {
+    it('opens the borrower detail modal when clicking the borrower name', async () => {
+        mockBorrowerRequests();
+        const { globalBorrowerId, closeBorrower } = useGlobalModal();
+        closeBorrower();
+        const wrapper = mountCirculationPage();
+        await flushPromises();
+        await wrapper.vm.loadBorrower('B-101');
+        await wrapper.get('.borrower-strip .b-name').trigger('click');
+
+        expect(globalBorrowerId.value).toBe('B-101');
+        closeBorrower();
+    });
+
     it('keeps checkout scanning disabled until a borrower is loaded', async () => {
         mockBorrowerRequests();
         const wrapper = mountCirculationPage();
@@ -481,6 +494,7 @@ describe('CirculationPage', () => {
             borrower_name: 'Louis Martin',
             class_name: 'CM1'
         }));
+        expect(wrapper.find('.alert-warning .bi-bookmark-star-fill').exists()).toBe(false);
         expect(wrapper.vm.scannerDisabled).toBe(true);
     });
 

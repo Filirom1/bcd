@@ -52,7 +52,7 @@ export default defineComponent({
         const { t, d, locale } = useI18n();
         const { useRoute } = VueRouter;
         const route = useRoute();
-        const { openRecord } = useGlobalModal();
+        const { openRecord, openBorrower } = useGlobalModal();
         const { holdReady, showHoldReady } = useHoldReadyModal();
         const { settings: appSettings, loadSettings } = useAppState();
         const { getShelfBadge, getCoteBadge } = useItemBadge(appSettings);
@@ -118,6 +118,9 @@ export default defineComponent({
             if (!borrower.value) return false;
             return borrower.value.current_loans_count >= borrower.value.loan_limit;
         });
+        const openBorrowerDetail = () => {
+            if (borrower.value?.borrower_id) openBorrower(borrower.value.borrower_id);
+        };
 
         /**
          * Load borrower information
@@ -566,6 +569,7 @@ export default defineComponent({
             scannedItems,
             scannerDisabled,
             borrowerAtLimit,
+            openBorrowerDetail,
             settings,
             initialItemId,
             loadBorrower,
@@ -621,7 +625,11 @@ export default defineComponent({
                             <div v-if="borrowerLoaded" class="borrower-strip">
                                 <div class="b-avatar">{{ borrowerInitials }}</div>
                                 <div class="b-info">
-                                    <div class="b-name">{{ borrower.first_name }} {{ borrower.last_name }}</div>
+                                    <button
+                                        type="button"
+                                        class="b-name"
+                                        @click="openBorrowerDetail"
+                                    >{{ borrower.first_name }} {{ borrower.last_name }}</button>
                                     <div class="b-meta">
                                         ID {{ borrower.borrower_id }}
                                         <template v-if="borrower.class_name"> · {{ borrower.class_name }}</template>
@@ -758,20 +766,15 @@ export default defineComponent({
                                                 {{ t('circulation.overdue_label') }}
                                             </span>
                                             <div v-if="item.hold_ready" class="alert alert-warning mt-2 mb-0 py-2 px-3">
-                                                <div class="d-flex align-items-center">
-                                                    <i class="bi bi-bookmark-star-fill fs-5 me-2"></i>
-                                                    <div>
-                                                        <strong class="d-block">{{ t('circulation.hold_ready_title') }}</strong>
-                                                        <span class="small">
-                                                            {{ t('circulation.hold_ready_message', {
-                                                                name: item.hold_ready.borrower_name,
-                                                                class: item.hold_ready.class_name || item.hold_ready.borrower_id
-                                                            }) }}
-                                                        </span>
-                                                        <div v-if="item.hold_ready.expiration_date" class="small text-muted">
-                                                            {{ t('circulation.hold_expires') }}: {{ formatDate(item.hold_ready.expiration_date) }}
-                                                        </div>
-                                                    </div>
+                                                <strong class="d-block">{{ t('circulation.hold_ready_title') }}</strong>
+                                                <span class="small">
+                                                    {{ t('circulation.hold_ready_message', {
+                                                        name: item.hold_ready.borrower_name,
+                                                        class: item.hold_ready.class_name || item.hold_ready.borrower_id
+                                                    }) }}
+                                                </span>
+                                                <div v-if="item.hold_ready.expiration_date" class="small text-muted">
+                                                    {{ t('circulation.hold_expires') }}: {{ formatDate(item.hold_ready.expiration_date) }}
                                                 </div>
                                             </div>
                                         </td>

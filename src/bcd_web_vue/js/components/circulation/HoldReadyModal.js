@@ -59,7 +59,6 @@ export default defineComponent({
                 @close="dismissHoldReady"
         >
                 <div v-if="holdReady" class="hold-ready-content text-center" role="alert" aria-live="assertive">
-                    <i class="bi bi-bookmark-star-fill hold-ready-icon" aria-hidden="true"></i>
                     <p class="hold-ready-instruction">
                         {{ t('circulation.hold_ready_instruction') }}
                     </p>

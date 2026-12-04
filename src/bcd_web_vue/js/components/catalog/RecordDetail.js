@@ -4,15 +4,15 @@
  * Unifies view and edit layouts using read-only plaintext inputs to minimize code size.
  */
 
-const { defineComponent, ref, watch, computed } = Vue;
+const { defineComponent, ref, watch, computed, onBeforeUnmount } = Vue;
 const { useI18n } = VueI18n;
 const { useRouter } = VueRouter;
 import Modal from '../ui/Modal.js';
 import { formatCivilDate } from '../../utils/date.js';
 import LoadingSpinner from '../ui/LoadingSpinner.js';
-import AutocompleteInput from '../ui/AutocompleteInput.js';
 import Pagination from '../ui/Pagination.js';
 import DataTable from '../ui/DataTable.js';
+import HoldsTable from '../circulation/HoldsTable.js';
 import ItemEditForm from './ItemEditForm.js';
 import CopiesList from './CopiesList.js';
 import RecordDeleteDialog from './RecordDeleteDialog.js';
@@ -41,9 +41,9 @@ export default defineComponent({
     components: {
         Modal,
         LoadingSpinner,
-        AutocompleteInput,
         Pagination,
         DataTable,
+        HoldsTable,
         ItemEditForm,
         CopiesList,
         RecordDeleteDialog,
@@ -216,10 +216,12 @@ export default defineComponent({
         const showDeleteDialog = ref(false); // for entire record deletion
 
         // Hold/reservation state
-        const showReserveForm = ref(false);
         const reserveBorrowerQuery = ref('');
+        const reserveBorrowerResults = ref([]);
+        const reserveBorrowerSearchLoading = ref(false);
         const reserveLoading = ref(false);
-        const reserveMessage = ref(null); // { type: 'success'|'error', text: '' }
+        const reserveMessage = ref(null); // { type: 'danger', text: '' }
+        let reserveBorrowerSearchController = null;
 
         // Item history tab state
         const itemHistoryItems = ref([]);
@@ -339,7 +341,17 @@ export default defineComponent({
         // Watch for recordId, record and show changes to load data
         watch(
             () => [props.recordId, props.show, props.record],
-            async ([newId, newShow, newRecord]) => {
+            async ([newId, newShow, newRecord], oldValues = []) => {
+                const [oldId] = oldValues;
+                if (newId !== oldId) {
+                    reserveBorrowerSearchController?.abort();
+                    reserveBorrowerSearchController = null;
+                    reserveBorrowerQuery.value = '';
+                    reserveBorrowerResults.value = [];
+                    reserveBorrowerSearchLoading.value = false;
+                    reserveMessage.value = null;
+                    holdsLoadError.value = '';
+                }
                 if (newShow) {
                     if (newRecord) {
                         record.value = newRecord;
@@ -401,21 +413,44 @@ export default defineComponent({
             return normalized.items;
         };
 
-        const formatBorrowerResult = (borrower) => {
-            const badges = [];
-            if (borrower.blocked) badges.push(`<span class="badge bg-danger ms-2">${t('circulation.status_blocked')}</span>`);
-            if (borrower.has_overdue) badges.push(`<span class="badge bg-warning text-dark ms-2">${t('circulation.overdue')}</span>`);
-            return `
-                <div>
-                    <div class="fw-bold">${borrower.borrower_id} - ${borrower.first_name} ${borrower.last_name}</div>
-                    <small class="text-muted">${borrower.class_name || ''}</small>
-                    ${badges.join('')}
-                </div>
-            `;
+        const searchBorrowersForHold = async () => {
+            reserveBorrowerSearchController?.abort();
+            reserveBorrowerSearchController = null;
+            reserveBorrowerResults.value = [];
+            reserveMessage.value = null;
+
+            const query = reserveBorrowerQuery.value.trim();
+            if (!query) {
+                reserveBorrowerSearchLoading.value = false;
+                return;
+            }
+
+            const controller = new AbortController();
+            reserveBorrowerSearchController = controller;
+            reserveBorrowerSearchLoading.value = true;
+            try {
+                reserveBorrowerResults.value = await fetchBorrowers(query, controller.signal);
+            } catch (error) {
+                if (!controller.signal.aborted) {
+                    reserveMessage.value = {
+                        type: 'danger',
+                        text: getLocalizedErrorMessage(error, t, 'errors.generic')
+                    };
+                }
+            } finally {
+                if (reserveBorrowerSearchController === controller) {
+                    reserveBorrowerSearchController = null;
+                    reserveBorrowerSearchLoading.value = false;
+                }
+            }
         };
 
         const createHold = async (borrower) => {
             if (!borrower) return;
+            reserveBorrowerSearchController?.abort();
+            reserveBorrowerSearchController = null;
+            reserveBorrowerSearchLoading.value = false;
+            reserveBorrowerResults.value = [];
             reserveLoading.value = true;
             reserveMessage.value = null;
             try {
@@ -424,7 +459,10 @@ export default defineComponent({
                     bibliographic_record_id: record.value.id,
                     created_by: 'web-ui'
                 });
-                reserveMessage.value = { type: 'success', text: t('holds.hold_created_for', { name: `${borrower.first_name} ${borrower.last_name}` }) };
+                success(t('holds.hold_created_for', {
+                    title: record.value.title,
+                    name: `${borrower.first_name} ${borrower.last_name}`
+                }));
                 reserveBorrowerQuery.value = '';
                 try {
                     holds.value = await apiClient.get(`/holds/bibliographic/${record.value.id}`);
@@ -442,6 +480,8 @@ export default defineComponent({
                 reserveLoading.value = false;
             }
         };
+
+        onBeforeUnmount(() => reserveBorrowerSearchController?.abort());
 
         const loadItemHistory = async () => {
             const firstItem = items.value[0];
@@ -665,8 +705,9 @@ export default defineComponent({
             holdsLoadError,
             coverLoadFailed,
             activeTab,
-            showReserveForm,
             reserveBorrowerQuery,
+            reserveBorrowerResults,
+            reserveBorrowerSearchLoading,
             reserveLoading,
             reserveMessage,
             itemHistoryItems,
@@ -684,7 +725,7 @@ export default defineComponent({
             addItem,
             viewBorrower,
             fetchBorrowers,
-            formatBorrowerResult,
+            searchBorrowersForHold,
             createHold,
             applyItemHistoryFilter,
             clearItemHistoryFilter,
@@ -876,68 +917,53 @@ export default defineComponent({
 
                     <!-- Holds Tab -->
                     <div v-if="!isEditMode && activeTab === 'holds'">
-                        <div class="d-flex justify-content-end mb-3">
+                        <input
+                            type="text"
+                            class="form-control mb-2"
+                            data-testid="record-detail-borrower-search"
+                            :placeholder="t('holds.search_borrower_placeholder')"
+                            v-model="reserveBorrowerQuery"
+                            :disabled="reserveLoading"
+                            autocomplete="off"
+                            @input="searchBorrowersForHold"
+                        >
+                        <div v-if="reserveMessage" class="alert alert-danger py-1 mb-2 small">
+                            {{ reserveMessage.text }}
+                        </div>
+                        <div v-if="reserveBorrowerSearchLoading" class="text-muted small mb-2">
+                            {{ t('common.loading') }}
+                        </div>
+                        <div v-if="reserveBorrowerResults.length > 0" class="list-group list-group-flush mb-2" style="max-height:200px;overflow-y:auto">
                             <button
-                                class="btn btn-sm btn-outline-primary"
-                                data-testid="record-detail-reserve-button"
-                                @click="showReserveForm = !showReserveForm; reserveMessage = null"
+                                type="button"
+                                v-for="borrower in reserveBorrowerResults"
+                                :key="borrower.id"
+                                class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-1 px-2 text-start"
+                                :data-testid="'record-detail-reserve-borrower-' + borrower.id"
+                                :disabled="reserveLoading"
+                                @click="createHold(borrower)"
                             >
-                                <i class="bi bi-bookmark-plus me-1"></i>{{ t('holds.reserve_for') }}
+                                <div>
+                                    <div class="fw-bold small">{{ borrower.borrower_id }} - {{ borrower.first_name }} {{ borrower.last_name }}</div>
+                                    <small class="text-muted">{{ borrower.class_name || '' }}</small>
+                                    <span v-if="borrower.blocked" class="badge bg-danger ms-2">{{ t('circulation.status_blocked') }}</span>
+                                    <span v-if="borrower.has_overdue" class="badge bg-warning text-dark ms-2">{{ t('circulation.overdue') }}</span>
+                                </div>
                             </button>
                         </div>
-                        <div v-if="showReserveForm" class="mb-3">
-                            <div v-if="reserveMessage" :class="['alert', 'alert-' + reserveMessage.type, 'py-1', 'small', 'mb-2']">
-                                {{ reserveMessage.text }}
-                            </div>
-                            <autocomplete-input
-                                v-model="reserveBorrowerQuery"
-                                :placeholder="t('borrowers.search_placeholder')"
-                                :fetch-results="fetchBorrowers"
-                                :format-result="formatBorrowerResult"
-                                :disabled="reserveLoading"
-                                @select="createHold"
-                            />
+                        <div v-else-if="reserveBorrowerQuery.trim() && !reserveBorrowerSearchLoading && !reserveMessage" class="text-muted small mb-2">
+                            {{ t('holds.search_no_results') }}
                         </div>
                         <div v-if="holdsLoadError" class="alert alert-danger" data-testid="holds-load-error">
                             {{ holdsLoadError }}
                         </div>
-                        <div v-else-if="holds.length === 0" class="alert alert-info">
-                            <i class="bi bi-info-circle me-2"></i>
-                            {{ t('holds.no_holds') }}
-                        </div>
-                        <div v-else class="table-responsive">
-                            <data-table
-                                :columns="[
-                                    { key: 'borrower_name', label: t('borrowers.name') },
-                                    { key: 'queue_position', label: t('holds.queue_position') },
-                                    { key: 'status', label: t('circulation.status') },
-                                    { key: 'created_at', label: t('holds.hold_date') },
-                                ]"
-                                :rows="holds"
-                                row-key="id"
-                                table-class="table-sm"
-                                bare
-                            >
-                                <template #row="{ row: hold }">
-                                    <td>
-                                        <a
-                                            href="#"
-                                            @click.prevent="viewBorrower(hold.borrower_string_id)"
-                                            class="link-entity fw-bold"
-                                        >{{ hold.borrower_name || hold.borrower_string_id }}</a>
-                                    </td>
-                                    <td>#{{ hold.queue_position }}</td>
-                                    <td>
-                                        <span v-if="hold.status === 'ready'" class="badge bg-success">
-                                            <i class="bi bi-check-circle me-1"></i>{{ t('holds.status.ready') }}
-                                        </span>
-                                        <span v-else class="badge bg-secondary">
-                                            {{ t('holds.status.waiting') }}
-                                        </span>
-                                    </td>
-                                    <td>{{ formatDate(hold.created_at) }}</td>
-                                </template>
-                            </data-table>
+                        <div v-else>
+                            <holds-table
+                                :holds="holds"
+                                mode="record"
+                                :format-date="formatDate"
+                                @view="viewBorrower"
+                            />
                         </div>
                     </div>
 

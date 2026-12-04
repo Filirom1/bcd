@@ -35,6 +35,7 @@ describe('HoldReadyModal', () => {
         expect(document.body.querySelector('.modal-priority')).not.toBeNull();
         expect(document.body.querySelector('.modal-priority-backdrop')).not.toBeNull();
         expect(document.body.querySelector('.hold-ready-book-card')).not.toBeNull();
+        expect(document.body.querySelector('.hold-ready-icon')).toBeNull();
         expect(document.body.querySelector('.hold-ready-cover')?.getAttribute('src')).toBe('/covers/little-prince.jpg');
         expect(document.body.querySelector('.btn-close')).toBeNull();
         expect(document.activeElement).toBe(acknowledge);
