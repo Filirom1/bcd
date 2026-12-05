@@ -31,7 +31,7 @@ All themes use the same semantic font sizes so switching a display font does not
 | `OptionButton` / `CheckBox` | 16 px |
 | `LineEdit` | 18 px |
 
-`minecraft.tres` is the deliberate exception: Press Start 2P needs its smaller pixel scale. Screens should choose semantic `Button*` and `Label*` variations rather than setting per-node font-size overrides. Keep form control heights aligned in their scenes.
+`pixel.tres` is the deliberate exception: Press Start 2P needs its smaller pixel scale. `pixel-noel` uses Righteous at the standard sizes for better readability. Screens should choose semantic `Button*` and `Label*` variations rather than setting per-node font-size overrides. Keep form control heights aligned in their scenes.
 
 ### Font ideas by theme type
 
@@ -51,21 +51,22 @@ Only use fonts that already have a `.import` file in `assets/fonts/` — otherwi
 | File | uid | Usage |
 |---|---|---|
 | `Nunito-Regular.ttf` | `uid://btekor0nv1aus` | Default body font (all themes) |
-| `Nunito-Bold.ttf` | `uid://buxf5ymsb4qhq` | Bold display font (licorne theme) |
-| `Bangers-Regular.ttf` | auto-imported | Display font (lego theme) |
-| `PressStart2P-Regular.ttf` | auto-imported | Pixel font (minecraft theme) — tailles réduites (~14px max) |
-| `Righteous-Regular.ttf` | auto-imported | Bold rounded display font (pokemon theme) |
-| `Pacifico-Regular.ttf` | auto-imported | Flowing cursive display font (barbie theme) |
-| `Comfortaa-Regular.ttf` | auto-imported | Rounded soft display font (reine-des-neiges theme) |
-| `Boogaloo-Regular.ttf` | auto-imported | Playful tropical display font (vaiana theme) |
-| `DelaGothicOne-Regular.ttf` | auto-imported | Ultra-bold dramatic display font (manga theme) |
+| `Nunito-Bold.ttf` | `uid://buxf5ymsb4qhq` | Bold display font |
+| `Bangers-Regular.ttf` | auto-imported | Display font (brique-1 theme) |
+| `PressStart2P-Regular.ttf` | auto-imported | Pixel font (`pixel` theme) — reduced sizes (~14px max) |
+| `Righteous-Regular.ttf` | auto-imported | Bold rounded display font (pixel-2 and pixel-noel themes) |
+| `Pacifico-Regular.ttf` | auto-imported | Flowing cursive display font |
+| `Comfortaa-Regular.ttf` | auto-imported | Rounded soft display font (princesse theme) |
+| `Boogaloo-Regular.ttf` | auto-imported | Playful rounded display font |
+| `DelaGothicOne-Regular.ttf` | auto-imported | Ultra-bold dramatic display font |
+| `BubblegumSans-Regular.ttf` | auto-imported | Playful, rounded display font (seasonal themes) |
 
 To add a new font: drop the `.ttf` in `assets/fonts/`, open the project in Godot editor once (auto-imports it and creates the `.import` file), then reference it in your `.tres` with its uid.
 
 ## Adding a theme
 
 1. Copy an existing `.tres` as a base: `cp kids.tres <name>.tres`
-2. Add a background image: `assets/images/backgrounds/<name>.png`
+2. Add a background image under `assets/images/backgrounds/`. Use PNG for pixel-perfect art or WebP for smaller high-resolution illustrations.
 3. Register in `autoload/ThemeManager.gd`:
 
 ```gdscript
@@ -73,11 +74,17 @@ To add a new font: drop the `.ttf` in `assets/fonts/`, open the project in Godot
     "label_fr": "...",
     "label_en": "...",
     "tres": "res://themes/<name>.tres",
-    "background": "res://assets/images/backgrounds/<name>.png"
+    "background": "res://assets/images/backgrounds/<name>.webp"
 }
 ```
 
 The Settings screen picks up new entries automatically.
+
+## Seasonal themes
+
+The seasonal collection includes `noel-3`, `noel-2`, `noel`, `pixel-noel`, `pixel-printemps`, `halloween`, and `halloween-2`. Their backgrounds are stored as WebP to reduce repository size; pixel-art backgrounds use lossless WebP, while painterly illustrations use high-quality WebP. The illustrated themes use Bubblegum Sans for display and Nunito Regular for text input. `pixel-noel` uses the readable Righteous font, while the classic `pixel` theme keeps the compact Press Start 2P style. The Halloween IDs and asset names use the standard spelling even though the original downloaded files were named `haloween*.png`.
+
+The additional `toys` theme uses `assets/images/backgrounds/toys.webp` and shares its visual style with the existing `jouets` theme.
 
 ## Special theme: `:random`
 
@@ -116,8 +123,8 @@ The `bg` alpha controls how much the background image shows through the screen o
 
 | Value | Effect |
 |---|---|
-| `bg` alpha 0.55 | Image very visible — licorne style |
-| `bg` alpha 0.72 | Balanced — image present but UI readable — lego style |
+| `bg` alpha 0.55 | Image very visible through the overlay |
+| `bg` alpha 0.72 | Balanced — image present but UI readable — colourful-brick style |
 | `bg` alpha 0.92+ | Image barely visible — forest style |
 | Panel alpha 0.88 | Panels slightly transparent, image shows through |
 | Panel alpha 1.0 | Panels fully opaque |

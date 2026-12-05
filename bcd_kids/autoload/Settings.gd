@@ -53,7 +53,11 @@ func _ready() -> void:
 	apply_locale()
 	var theme_manager := _theme_manager()
 	if theme_manager != null:
-		theme_manager.call("set_theme", theme)
+		var requested_theme := theme
+		theme_manager.call("set_theme", requested_theme)
+		theme = str(theme_manager.get("current_theme_name"))
+		if theme != requested_theme:
+			save_settings()
 	# Wait for scene tree to be ready before applying settings
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -120,11 +124,13 @@ func save_settings() -> void:
 		print("[Settings] Failed to save settings: %d" % err)
 
 func set_theme(name: String) -> void:
-	theme = name
-	save_settings()
 	var theme_manager := _theme_manager()
 	if theme_manager != null:
 		theme_manager.call("set_theme", name)
+		theme = str(theme_manager.get("current_theme_name"))
+	else:
+		theme = name
+	save_settings()
 
 func set_language(language: String) -> void:
 	if language not in ["fr", "en"]:

@@ -4,143 +4,29 @@ extends Node
 signal theme_changed
 
 const THEMES := {
-	"forest": {
-		"label_fr": "Forêt enchantée",
-		"label_en": "Enchanted Forest",
-		"tres": "res://themes/forest.tres",
-		"background": "res://assets/images/backgrounds/forest.png"
+	"albums-jeunesse-2": {
+		"label_fr": "Albums illustrés",
+		"label_en": "Picture Books",
+		"tres": "res://themes/albums-jeunesse-2.tres",
+		"background": "res://assets/images/backgrounds/albums-jeunesse-2.png"
 	},
-	"lego": {
-		"label_fr": "LEGO",
-		"label_en": "LEGO",
-		"tres": "res://themes/lego.tres",
-		"background": "res://assets/images/backgrounds/lego.png"
+	"albums-jeunesse": {
+		"label_fr": "Albums jeunesse",
+		"label_en": "Children's Books",
+		"tres": "res://themes/albums-jeunesse.tres",
+		"background": "res://assets/images/backgrounds/albums-jeunesse.png"
 	},
-	"licorne": {
-		"label_fr": "Licorne",
-		"label_en": "Unicorn",
-		"tres": "res://themes/licorne.tres",
-		"background": "res://assets/images/backgrounds/licorne.png"
+	":random": {
+		"label_fr": "Aléatoire",
+		"label_en": "Random",
+		"tres": "",
+		"background": ""
 	},
-	"minecraft": {
-		"label_fr": "Minecraft",
-		"label_en": "Minecraft",
-		"tres": "res://themes/minecraft.tres",
-		"background": "res://assets/images/backgrounds/minecraft.png"
-	},
-	"pokemon": {
-		"label_fr": "Pokémon",
-		"label_en": "Pokemon",
-		"tres": "res://themes/pokemon.tres",
-		"background": "res://assets/images/backgrounds/pokemon.png"
-	},
-	"barbie": {
-		"label_fr": "Barbie",
-		"label_en": "Barbie",
-		"tres": "res://themes/barbie.tres",
-		"background": "res://assets/images/backgrounds/barbie.png"
-	},
-	"manga": {
-		"label_fr": "Manga",
-		"label_en": "Manga",
-		"tres": "res://themes/manga.tres",
-		"background": "res://assets/images/backgrounds/manga.png"
-	},
-	"vaiana": {
-		"label_fr": "Vaiana",
-		"label_en": "Moana",
-		"tres": "res://themes/vaiana.tres",
-		"background": "res://assets/images/backgrounds/vaiana.png"
-	},
-	"reine-des-neiges": {
-		"label_fr": "Reine des Neiges",
-		"label_en": "Frozen",
-		"tres": "res://themes/reine-des-neiges.tres",
-		"background": "res://assets/images/backgrounds/reine-des-neiges.png"
-	},
-	"asterix": {
-		"label_fr": "Astérix",
-		"label_en": "Asterix",
-		"tres": "res://themes/asterix.tres",
-		"background": "res://assets/images/backgrounds/asterix.png"
-	},
-	"one-piece": {
-		"label_fr": "One Piece",
-		"label_en": "One Piece",
-		"tres": "res://themes/one-piece.tres",
-		"background": "res://assets/images/backgrounds/one-piece.png"
-	},
-	"toy-story": {
-		"label_fr": "Toy Story",
-		"label_en": "Toy Story",
-		"tres": "res://themes/toy-story.tres",
-		"background": "res://assets/images/backgrounds/toy-story.png"
-	},
-	"coco": {
-		"label_fr": "Coco",
-		"label_en": "Coco",
-		"tres": "res://themes/coco.tres",
-		"background": "res://assets/images/backgrounds/coco.png"
-	},
-	"mortelle-adele": {
-		"label_fr": "Mortelle Adèle",
-		"label_en": "Mortelle Adele",
-		"tres": "res://themes/mortelle-adele.tres",
-		"background": "res://assets/images/backgrounds/mortelle-adele.png"
-	},
-	"cars": {
-		"label_fr": "Cars",
-		"label_en": "Cars",
-		"tres": "res://themes/cars.tres",
-		"background": "res://assets/images/backgrounds/cars.png"
-	},
-	"ratatouille": {
-		"label_fr": "Ratatouille",
-		"label_en": "Ratatouille",
-		"tres": "res://themes/ratatouille.tres",
-		"background": "res://assets/images/backgrounds/ratatouille.png"
-	},
-	"peter-pan": {
-		"label_fr": "Peter Pan",
-		"label_en": "Peter Pan",
-		"tres": "res://themes/peter-pan.tres",
-		"background": "res://assets/images/backgrounds/peter-pan.png"
-	},
-	"mulan": {
-		"label_fr": "Mulan",
-		"label_en": "Mulan",
-		"tres": "res://themes/mulan.tres",
-		"background": "res://assets/images/backgrounds/mulan.png"
-	},
-	"pirate": {
-		"label_fr": "Pirate",
-		"label_en": "Pirate",
-		"tres": "res://themes/pirate.tres",
-		"background": "res://assets/images/backgrounds/pirate.png"
-	},
-	"belle-et-la-bete": {
-		"label_fr": "Belle et la Bête",
-		"label_en": "Beauty and the Beast",
-		"tres": "res://themes/belle-et-la-bete.tres",
-		"background": "res://assets/images/backgrounds/belle-et-la-bete.png"
-	},
-	"chaperon-rouge": {
-		"label_fr": "Chaperon Rouge",
-		"label_en": "Little Red Riding Hood",
-		"tres": "res://themes/chaperon-rouge.tres",
-		"background": "res://assets/images/backgrounds/chaperon-rouge.png"
-	},
-	"sorciere": {
-		"label_fr": "Sorcière",
-		"label_en": "Witch",
-		"tres": "res://themes/sorciere.tres",
-		"background": "res://assets/images/backgrounds/sorciere.png"
-	},
-	"anatole": {
-		"label_fr": "Anatole",
-		"label_en": "Anatole",
-		"tres": "res://themes/anatole.tres",
-		"background": "res://assets/images/backgrounds/anatole.png"
+	"aventure-imaginaire": {
+		"label_fr": "Aventure imaginaire",
+		"label_en": "Imaginary Adventure",
+		"tres": "res://themes/aventure-imaginaire.tres",
+		"background": "res://assets/images/backgrounds/aventure-imaginaire.png"
 	},
 	"bd": {
 		"label_fr": "Bande dessinée",
@@ -148,71 +34,17 @@ const THEMES := {
 		"tres": "res://themes/bd.tres",
 		"background": "res://assets/images/backgrounds/bd.png"
 	},
-	"chiens-pirates": {
-		"label_fr": "Chiens Pirates",
-		"label_en": "Pirate Dogs",
-		"tres": "res://themes/chiens-pirates.tres",
-		"background": "res://assets/images/backgrounds/chiens-pirates.png"
+	"bd-humour-3": {
+		"label_fr": "BD déjantée",
+		"label_en": "Wacky Comics",
+		"tres": "res://themes/bd-humour-3.tres",
+		"background": "res://assets/images/backgrounds/bd-humour-3.png"
 	},
-	"chi": {
-		"label_fr": "Chi",
-		"label_en": "Chi",
-		"tres": "res://themes/chi.tres",
-		"background": "res://assets/images/backgrounds/chi.png"
-	},
-	"cornebidouille": {
-		"label_fr": "Cornebidouille",
-		"label_en": "Cornebidouille",
-		"tres": "res://themes/cornebidouille.tres",
-		"background": "res://assets/images/backgrounds/cornebidouille.png"
-	},
-	"duplo": {
-		"label_fr": "LEGO Duplo",
-		"label_en": "LEGO Duplo",
-		"tres": "res://themes/duplo.tres",
-		"background": "res://assets/images/backgrounds/duplo.png"
-	},
-	"lego2": {
-		"label_fr": "LEGO 2",
-		"label_en": "LEGO 2",
-		"tres": "res://themes/lego2.tres",
-		"background": "res://assets/images/backgrounds/lego2.png"
-	},
-	"les-sisters": {
-		"label_fr": "Les Sisters",
-		"label_en": "Les Sisters",
-		"tres": "res://themes/les-sisters.tres",
-		"background": "res://assets/images/backgrounds/les-sisters.png"
-	},
-	"mortelle-adele2": {
-		"label_fr": "Mortelle Adèle 2",
-		"label_en": "Mortelle Adele 2",
-		"tres": "res://themes/mortelle-adele2.tres",
-		"background": "res://assets/images/backgrounds/mortelle-adele2.png"
-	},
-	"ponti": {
-		"label_fr": "Ponti",
-		"label_en": "Ponti",
-		"tres": "res://themes/ponti.tres",
-		"background": "res://assets/images/backgrounds/ponti.png"
-	},
-	"ponti2": {
-		"label_fr": "Ponti 2",
-		"label_en": "Ponti 2",
-		"tres": "res://themes/ponti2.tres",
-		"background": "res://assets/images/backgrounds/ponti2.png"
-	},
-	"toto": {
-		"label_fr": "Toto",
-		"label_en": "Toto",
-		"tres": "res://themes/toto.tres",
-		"background": "res://assets/images/backgrounds/toto.png"
-	},
-	"popup": {
-		"label_fr": "Livres Pop-Up",
-		"label_en": "Pop-Up Books",
-		"tres": "res://themes/popup.tres",
-		"background": "res://assets/images/backgrounds/popup.png"
+	"bd-humour-1": {
+		"label_fr": "BD rigolote",
+		"label_en": "Funny Comics",
+		"tres": "res://themes/bd-humour-1.tres",
+		"background": "res://assets/images/backgrounds/bd-humour-1.webp"
 	},
 	"bcd": {
 		"label_fr": "Bibliothèque",
@@ -221,20 +53,184 @@ const THEMES := {
 		"background": "res://assets/images/backgrounds/bcd.png"
 	},
 	"bcd2": {
-		"label_fr": "Bibliothèque 2",
-		"label_en": "Library 2",
+		"label_fr": "Bibliothèque bleue",
+		"label_en": "Blue Library",
 		"tres": "res://themes/bcd2.tres",
 		"background": "res://assets/images/backgrounds/bcd2.png"
 	},
-	":random": {
-		"label_fr": "Aleatoire",
-		"label_en": "Random",
-		"tres": "",
-		"background": ""
-	}
+	"toys": {
+		"label_fr": "Bibliothèque de jouets",
+		"label_en": "Toy Library",
+		"tres": "res://themes/toys.tres",
+		"background": "res://assets/images/backgrounds/toys.webp"
+	},
+	"brique-3": {
+		"label_fr": "Briques arc-en-ciel",
+		"label_en": "Rainbow Bricks",
+		"tres": "res://themes/brique-3.tres",
+		"background": "res://assets/images/backgrounds/brique-3.png"
+	},
+	"brique-2": {
+		"label_fr": "Briques pastel",
+		"label_en": "Pastel Bricks",
+		"tres": "res://themes/brique-2.tres",
+		"background": "res://assets/images/backgrounds/brique-2.png"
+	},
+	"brique-1": {
+		"label_fr": "Briques vives",
+		"label_en": "Bright Bricks",
+		"tres": "res://themes/brique-1.tres",
+		"background": "res://assets/images/backgrounds/brique-1.png"
+	},
+	"chaton": {
+		"label_fr": "Chaton",
+		"label_en": "Kitten",
+		"tres": "res://themes/chaton.tres",
+		"background": "res://assets/images/backgrounds/chaton.png"
+	},
+	"anatole": {
+		"label_fr": "Classe BD",
+		"label_en": "Comic Classroom",
+		"tres": "res://themes/anatole.tres",
+		"background": "res://assets/images/backgrounds/anatole.png"
+	},
+	"conte": {
+		"label_fr": "Conte",
+		"label_en": "Fairy Tale",
+		"tres": "res://themes/conte.tres",
+		"background": "res://assets/images/backgrounds/conte.png"
+	},
+	"toto": {
+		"label_fr": "École des lecteurs",
+		"label_en": "Young Readers",
+		"tres": "res://themes/toto.tres",
+		"background": "res://assets/images/backgrounds/toto.png"
+	},
+	"forest": {
+		"label_fr": "Forêt enchantée",
+		"label_en": "Enchanted Forest",
+		"tres": "res://themes/forest.tres",
+		"background": "res://assets/images/backgrounds/forest.png"
+	},
+	"gaulois": {
+		"label_fr": "Gaulois",
+		"label_en": "Gauls",
+		"tres": "res://themes/gaulois.tres",
+		"background": "res://assets/images/backgrounds/gaulois.png"
+	},
+	"halloween": {
+		"label_fr": "Halloween à la bibliothèque",
+		"label_en": "Halloween Library",
+		"tres": "res://themes/halloween.tres",
+		"background": "res://assets/images/backgrounds/halloween.webp"
+	},
+	"halloween-2": {
+		"label_fr": "Halloween pixel",
+		"label_en": "Pixel Halloween",
+		"tres": "res://themes/halloween-2.tres",
+		"background": "res://assets/images/backgrounds/halloween-2.webp"
+	},
+	"jouets": {
+		"label_fr": "Jouets",
+		"label_en": "Toys",
+		"tres": "res://themes/jouets.tres",
+		"background": "res://assets/images/backgrounds/jouets.png"
+	},
+	"legende": {
+		"label_fr": "Légende",
+		"label_en": "Legend",
+		"tres": "res://themes/legende.tres",
+		"background": "res://assets/images/backgrounds/legende.png"
+	},
+	"popup": {
+		"label_fr": "Livres Pop-Up",
+		"label_en": "Pop-Up Books",
+		"tres": "res://themes/popup.tres",
+		"background": "res://assets/images/backgrounds/popup.webp"
+	},
+	"mexique": {
+		"label_fr": "Mexique",
+		"label_en": "Mexico",
+		"tres": "res://themes/mexique.tres",
+		"background": "res://assets/images/backgrounds/mexique.png"
+	},
+	"noel-2": {
+		"label_fr": "Noël à la bibliothèque",
+		"label_en": "Christmas Library",
+		"tres": "res://themes/noel-2.tres",
+		"background": "res://assets/images/backgrounds/noel-2.webp"
+	},
+	"noel": {
+		"label_fr": "Noël au coin du feu",
+		"label_en": "Christmas Reading Nook",
+		"tres": "res://themes/noel.tres",
+		"background": "res://assets/images/backgrounds/noel.webp"
+	},
+	"noel-3": {
+		"label_fr": "Noël en couleurs",
+		"label_en": "Christmas in Color",
+		"tres": "res://themes/noel-3.tres",
+		"background": "res://assets/images/backgrounds/noel-3.webp"
+	},
+	"pixel-noel": {
+		"label_fr": "Noël Pixel",
+		"label_en": "Pixel Christmas",
+		"tres": "res://themes/pixel-noel.tres",
+		"background": "res://assets/images/backgrounds/pixel-noel.webp"
+	},
+	"pirate": {
+		"label_fr": "Pirate",
+		"label_en": "Pirate",
+		"tres": "res://themes/pirate.tres",
+		"background": "res://assets/images/backgrounds/pirate.png"
+	},
+	"pirates": {
+		"label_fr": "Pirates",
+		"label_en": "Pirates",
+		"tres": "res://themes/pirates.tres",
+		"background": "res://assets/images/backgrounds/pirates.png"
+	},
+	"pixel": {
+		"label_fr": "Pixel",
+		"label_en": "Pixel",
+		"tres": "res://themes/pixel.tres",
+		"background": "res://assets/images/backgrounds/pixel.png"
+	},
+	"pixel-2": {
+		"label_fr": "Pixel Pop",
+		"label_en": "Pixel Pop",
+		"tres": "res://themes/pixel-2.tres",
+		"background": "res://assets/images/backgrounds/pixel-2.png"
+	},
+	"pixel-printemps": {
+		"label_fr": "Pixel Printemps",
+		"label_en": "Spring Pixel",
+		"tres": "res://themes/pixel-printemps.tres",
+		"background": "res://assets/images/backgrounds/pixel-printemps.webp"
+	},
+	"princesse": {
+		"label_fr": "Princesse",
+		"label_en": "Princess",
+		"tres": "res://themes/princesse.tres",
+		"background": "res://assets/images/backgrounds/princesse.png"
+	},
+	"sorciere": {
+		"label_fr": "Sorcière",
+		"label_en": "Witch",
+		"tres": "res://themes/sorciere.tres",
+		"background": "res://assets/images/backgrounds/sorciere.png"
+	},
+	"sorciere-2": {
+		"label_fr": "Sorcière lunaire",
+		"label_en": "Moon Witch",
+		"tres": "res://themes/sorciere-2.tres",
+		"background": "res://assets/images/backgrounds/sorciere-2.png"
+	},
 }
 
-var current_theme_name: String = "forest"
+const DEFAULT_THEME := "forest"
+
+var current_theme_name: String = DEFAULT_THEME
 var background_texture: Texture2D = null
 
 # Color palette (fallback placeholders - actual values loaded from theme)
@@ -262,15 +258,15 @@ var NEUTRAL         := Color.BLACK
 var BORDER          := Color.BLACK
 
 func _ready() -> void:
-	set_theme("forest")
+	set_theme(DEFAULT_THEME)
 
 func set_theme(name: String) -> void:
 	if name == ":random":
 		var real_keys := THEMES.keys().filter(func(k): return k != ":random")
 		name = real_keys[randi() % real_keys.size()]
 	if not THEMES.has(name):
-		push_error("ThemeManager: unknown theme: " + name)
-		return
+		push_warning("ThemeManager: unknown theme '%s'; falling back to '%s'" % [name, DEFAULT_THEME])
+		name = DEFAULT_THEME
 	current_theme_name = name
 	var cfg: Dictionary = THEMES[name]
 	var t := load(cfg["tres"]) as Theme

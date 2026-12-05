@@ -87,7 +87,7 @@ Click **⚙️** on the class selection screen.
 
 ### Visual theme
 
-Choose from over thirty themes: Minecraft, Pokémon, Barbie, Enchanted Forest, LEGO, Manga, Moana… Students love picking their favourite.
+Choose from over thirty themes: pixel art, colourful bricks, fantasy, nature, Christmas, Halloween, and toy libraries. Students love picking their favourite.
 
 > Settings are **saved automatically**.
 

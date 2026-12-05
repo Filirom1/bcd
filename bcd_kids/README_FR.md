@@ -92,7 +92,7 @@ Cliquer sur **⚙️** depuis l'écran de sélection de classe.
 
 ### Thème visuel
 
-Une trentaine de thèmes sont disponibles : Minecraft, Pokémon, Barbie, Forêt enchantée, LEGO, Manga, Vaiana… Les élèves peuvent choisir leur thème.
+Plus de trente thèmes sont disponibles : pixel art, briques colorées, univers fantastiques, nature, Noël, Halloween, bibliothèque de jouets et bien d'autres. Les élèves peuvent choisir leur thème.
 
 > Les réglages sont **sauvegardés automatiquement**.
 

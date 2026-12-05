@@ -248,17 +248,16 @@ func _test_theme_manager() -> void:
 		_test.expect(manager.get("background_texture") != null, "Theme has a background texture: " + theme_name)
 		var theme_data: Dictionary = THEME_MANAGER_SCRIPT.THEMES[theme_name]
 		var theme_resource := load(str(theme_data["tres"])) as Theme
-		if theme_name == "minecraft":
-			_test.equal(theme_resource.get_font_size("font_size", "Button"), 13, "Minecraft keeps its compact pixel typography")
+		if theme_name == "pixel":
+			_test.equal(theme_resource.get_font_size("font_size", "Button"), 13, "Pixel theme keeps its compact typography")
 		else:
 			_test.equal(theme_resource.get_font_size("font_size", "Button"), 18, "Theme buttons share a consistent base size: " + theme_name)
 			_test.equal(theme_resource.get_font_size("font_size", "LineEdit"), 18, "Theme text fields share a consistent size: " + theme_name)
 			_test.equal(theme_resource.get_font_size("font_size", "OptionButton"), 16, "Theme dropdowns share a consistent size: " + theme_name)
 			_test.equal(theme_resource.get_font_size("font_size", "CheckBox"), 16, "Theme checkboxes share a consistent size: " + theme_name)
 
-	var before_invalid: String = str(manager.get("current_theme_name"))
-	manager.call("set_theme", "does-not-exist")
-	_test.equal(str(manager.get("current_theme_name")), before_invalid, "Theme manager ignores an unknown theme")
+	manager.call("set_theme", "removed-theme-id")
+	_test.equal(str(manager.get("current_theme_name")), "forest", "Unknown theme IDs fall back to the default theme")
 	manager.call("set_theme", ":random")
 	_test.expect(str(manager.get("current_theme_name")) != ":random", "Theme manager resolves the random theme key")
 	manager.call("set_theme", previous_name)
@@ -339,6 +338,8 @@ func _test_settings() -> void:
 	_test.equal(str(settings.get("auth_username")), "", "Settings clears saved authentication")
 	_test.equal(str(settings.get("auth_password")), "", "Settings clears the saved password")
 
+	settings.call("set_theme", "removed-theme-id")
+	_test.equal(str(settings.get("theme")), "forest", "Settings stores the default after an unknown theme ID")
 	settings.set("theme", "forest")
 	settings.call("save_settings")
 	var reloaded = SETTINGS_SCRIPT.new()

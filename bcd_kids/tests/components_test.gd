@@ -285,7 +285,7 @@ func _test_book_card() -> void:
 func _test_book_action_feedback() -> void:
 	var theme_manager: Node = get_root().get_node("ThemeManager")
 	var previous_theme: String = theme_manager.get("current_theme_name")
-	theme_manager.call("set_theme", "lego")
+	theme_manager.call("set_theme", "brique-1")
 	var feedback = load("res://src/components/BookActionFeedback.tscn").instantiate()
 	get_root().add_child(feedback)
 	await _test.wait_frames(self)
