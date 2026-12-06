@@ -247,6 +247,7 @@ export default defineComponent({
             :centered="true"
             :scrollable="true"
             size="lg"
+            content-class="merge-records-modal"
             @close="handleClose"
         >
             <template #header>
@@ -268,7 +269,10 @@ export default defineComponent({
                         v-for="record in selectedRecords"
                         :key="record.id"
                         class="list-group-item list-group-item-action d-flex align-items-start"
-                        :class="{ active: targetId === record.id }"
+                        :class="{
+                            active: targetId === record.id,
+                            'merge-record-target': targetId === record.id
+                        }"
                     >
                         <input
                             v-model="targetId"
@@ -279,10 +283,10 @@ export default defineComponent({
                         >
                         <span class="flex-grow-1">
                             <strong>{{ record.title }}</strong>
-                            <span class="badge ms-2" :class="targetId === record.id ? 'bg-light text-dark' : 'bg-secondary'">
+                            <span class="badge ms-2" :class="targetId === record.id ? 'merge-record-target-badge' : 'merge-record-neutral-badge'">
                                 #{{ record.id }}
                             </span>
-                            <div class="small" :class="targetId === record.id ? 'text-white-50' : 'text-muted'">
+                            <div class="small" :class="targetId === record.id ? 'merge-record-target-details' : 'text-muted'">
                                 <span>{{ record.total_items || record.total_copies || 0 }} {{ t('catalog.copies').toLowerCase() }}</span>
                                 <span v-if="recordIdentifier(record)" class="ms-2">{{ recordIdentifier(record) }}</span>
                                 <span v-if="record.authors" class="ms-2">{{ formatAuthors(record.authors) }}</span>
@@ -300,9 +304,9 @@ export default defineComponent({
                     <li v-for="record in sourceRecords" :key="record.id" class="list-group-item d-flex justify-content-between align-items-center">
                         <span>
                             <strong>{{ record.title }}</strong>
-                            <span class="small text-muted ms-2">#{{ record.id }}</span>
+                            <span class="badge merge-record-neutral-badge ms-2">#{{ record.id }}</span>
                         </span>
-                        <span class="badge bg-secondary">
+                        <span class="badge merge-record-neutral-badge">
                             {{ record.total_items || record.total_copies || 0 }}
                         </span>
                     </li>

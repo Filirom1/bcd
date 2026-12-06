@@ -1262,6 +1262,20 @@
   },
   "settings": {
     "title": "Paramètres",
+    "appearance": "Apparence de l’interface",
+    "theme": "Thème visuel",
+    "theme_help": "Ce choix est enregistré uniquement dans ce navigateur.",
+    "theme_auto_help": "Calendrier local par mois : Carnaval en février ; Printemps en avril ; Grandes vacances de juin à août ; Rentrée en septembre ; Halloween en octobre ; Noël en décembre. Le thème classique s’applique en janvier, mars, mai et novembre.",
+    "themes": {
+      "auto": "Automatique (selon la date)",
+      "default": "Classique",
+      "noel": "Noël",
+      "halloween": "Halloween",
+      "spring": "Printemps",
+      "carnival": "Carnaval",
+      "backToSchool": "Rentrée des classes",
+      "summerHolidays": "Grandes vacances d’été"
+    },
     "tabs": {
       "general": "Général",
       "catalog": "Catalogue",

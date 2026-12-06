@@ -10,11 +10,12 @@ const { useI18n } = VueI18n;
 import { DEWEY_DEFAULT_COLORS, parseCsv } from '../../utils/domain.js';
 import GeneralSettingsForm from './GeneralSettingsForm.js';
 import CatalogSettingsForm from './CatalogSettingsForm.js';
+import ThemeSelector from './ThemeSelector.js';
 
 export default defineComponent({
     name: 'SettingsForm',
 
-    components: { GeneralSettingsForm, CatalogSettingsForm },
+    components: { GeneralSettingsForm, CatalogSettingsForm, ThemeSelector },
 
     props: {
         loading: Boolean,
@@ -119,6 +120,7 @@ export default defineComponent({
                 :settings="localSettings"
                 :field-max-length="fieldMaxLength"
             />
+            <theme-selector v-if="section === 'all' || section === 'general'" />
             <catalog-settings-form
                 v-if="section === 'all' || section === 'catalog'"
                 :settings="localSettings"

@@ -1,0 +1,540 @@
+/*
+ * Theme variants are root-level token overrides. Keep page components unaware of
+ * theme IDs so new themes do not create branches in Vue templates or base CSS.
+ */
+
+/* Classic Noël: winter mint, a pixel-art winter vignette, and drifting snow. */
+html[data-bcd-theme="noel"] {
+    color-scheme: light;
+
+    --bcd-primary-rgb: 22, 89, 55;
+    --bcd-primary: rgb(var(--bcd-primary-rgb));
+    --bcd-primary-subtle: #e4f1e8;
+    --bcd-primary-hover: #16452e;
+    --bcd-theme-accent: #b42332;
+    --bcd-info-rgb: var(--bcd-primary-rgb);
+    --bcd-info: var(--bcd-primary);
+    --bcd-info-subtle: #e4f1e8;
+    --bcd-info-text: #16452e;
+
+    --bcd-bg: #eef6ef;
+    --bcd-sidebar: #fffdf7;
+    --bcd-surface: #ffffff;
+    --bcd-surface-soft: #f4f7f2;
+    --bcd-table-stripe: #d8e8dc;
+    --bcd-border: #dce6dd;
+    --bcd-border-strong: #b9cabb;
+    --bcd-selection: #e4f1e8;
+    --bcd-text-main: #26342b;
+    --bcd-text-muted: #65736a;
+    --bcd-text-light: #89968d;
+
+    --bcd-shadow-sm: 0 2px 6px rgba(31, 66, 45, 0.06);
+    --bcd-panel-shadow: var(--bcd-shadow-sm);
+    --bcd-shadow-md: 0 6px 18px rgba(31, 66, 45, 0.09);
+    --bcd-shadow-primary: 0 3px 9px rgba(22, 89, 55, 0.16);
+
+    --bs-primary: var(--bcd-primary);
+    --bs-primary-rgb: var(--bcd-primary-rgb);
+    --bs-info: var(--bcd-info);
+    --bs-info-rgb: var(--bcd-info-rgb);
+    --bs-body-color: var(--bcd-text-main);
+    --bs-body-bg: var(--bcd-bg);
+    --bs-border-color: var(--bcd-border);
+    --bs-link-color: var(--bcd-primary);
+    --bs-link-hover-color: var(--bcd-primary-hover);
+}
+
+html[data-bcd-theme="noel"] .sidebar {
+    border-top: 4px solid var(--bcd-theme-accent);
+}
+
+html[data-bcd-theme="noel"] .sidebar-brand-icon {
+    color: var(--bcd-theme-accent);
+}
+
+html[data-bcd-theme="noel"] .main-content {
+    background-color: var(--bcd-bg);
+    background-image:
+        url("../assets/themes/pixel-winter-village.svg"),
+        radial-gradient(circle at 18px 24px, #ffffff 0 2.5px, #b8cec0 3px 3.7px, transparent 4.2px),
+        radial-gradient(circle at 63px 72px, #ffffff 0 3px, #aec6b6 3.5px 4.5px, transparent 5px),
+        radial-gradient(circle at 122px 34px, #ffffff 0 2px, #b8cec0 2.5px 3.2px, transparent 3.8px);
+    background-position:
+        center top,
+        0 -120px,
+        35px -80px,
+        70px -200px;
+    background-size: 100% auto, 120px 120px, 160px 160px, 240px 240px;
+    background-repeat: no-repeat, repeat, repeat, repeat;
+    animation: bcd-noel-snowfall 29s linear infinite;
+}
+
+@keyframes bcd-noel-snowfall {
+    0% {
+        background-position: center top, 0 -120px, 35px -80px, 70px -200px;
+    }
+    18% {
+        background-position: center top, 14px 60px, 10px 100px, 87px -20px;
+    }
+    42% {
+        background-position: center top, -7px 270px, 51px 275px, 48px 155px;
+    }
+    68% {
+        background-position: center top, 10px 485px, 12px 515px, 93px 360px;
+    }
+    84% {
+        background-position: center top, 20px 650px, 4px 690px, 58px 540px;
+    }
+    100% {
+        background-position: center top, 0 840px, 35px 880px, 70px 760px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-bcd-theme="noel"] .main-content {
+        animation: none;
+    }
+}
+
+html[data-bcd-theme="noel"] .card {
+    border-color: var(--bcd-border);
+}
+
+html[data-bcd-theme="noel"] .card-header {
+    background-color: color-mix(in srgb, var(--bcd-primary-subtle) 30%, var(--bcd-surface));
+}
+
+/* Halloween: warm pumpkin surfaces with vivid violet and orange accents. */
+html[data-bcd-theme="halloween"] {
+    color-scheme: light;
+
+    --bcd-primary-rgb: 89, 55, 116;
+    --bcd-primary: rgb(var(--bcd-primary-rgb));
+    --bcd-primary-subtle: #eee5f5;
+    --bcd-primary-hover: #432653;
+    --bcd-theme-accent: #ff9a3c;
+    --bcd-info-rgb: var(--bcd-primary-rgb);
+    --bcd-info: var(--bcd-primary);
+    --bcd-info-subtle: #eee5f5;
+    --bcd-info-text: #432653;
+
+    --bcd-bg: #fbf1e9;
+    --bcd-sidebar: var(--bcd-primary);
+    --bcd-surface: #ffffff;
+    --bcd-surface-soft: #fbf7fc;
+    --bcd-table-stripe: #f3ded0;
+    --bcd-border: #ead8cd;
+    --bcd-border-strong: #d0b3a4;
+    --bcd-selection: #eee5f5;
+    --bcd-text-main: #342a3c;
+    --bcd-text-muted: #665872;
+    --bcd-text-light: #82788a;
+
+    --bcd-shadow-sm: 0 2px 6px rgba(61, 38, 78, 0.07);
+    --bcd-panel-shadow: var(--bcd-shadow-sm);
+    --bcd-shadow-md: 0 6px 18px rgba(61, 38, 78, 0.1);
+    --bcd-shadow-primary: 0 3px 9px rgba(89, 55, 116, 0.18);
+
+    --bs-primary: var(--bcd-primary);
+    --bs-primary-rgb: var(--bcd-primary-rgb);
+    --bs-info: var(--bcd-info);
+    --bs-info-rgb: var(--bcd-info-rgb);
+    --bs-body-color: var(--bcd-text-main);
+    --bs-body-bg: var(--bcd-bg);
+    --bs-border-color: var(--bcd-border);
+    --bs-link-color: var(--bcd-primary);
+    --bs-link-hover-color: var(--bcd-primary-hover);
+}
+
+html[data-bcd-theme="halloween"] .sidebar {
+    border-top: 4px solid var(--bcd-theme-accent);
+    border-right-color: color-mix(in srgb, var(--bcd-white) 24%, transparent);
+}
+
+html[data-bcd-theme="halloween"] .sidebar-brand-icon {
+    color: var(--bcd-theme-accent);
+}
+
+html[data-bcd-theme="halloween"] .sidebar .text-primary {
+    color: var(--bcd-white) !important;
+}
+
+html[data-bcd-theme="halloween"] .sidebar .text-muted {
+    color: #e2d5eb !important;
+}
+
+html[data-bcd-theme="halloween"] .sidebar .border-bottom,
+html[data-bcd-theme="halloween"] .sidebar .border-top,
+html[data-bcd-theme="halloween"] .sidebar .language-switcher {
+    border-color: color-mix(in srgb, var(--bcd-white) 24%, transparent) !important;
+}
+
+html[data-bcd-theme="halloween"] .sidebar .nav-link:not(.active) {
+    color: #f6effa;
+}
+
+html[data-bcd-theme="halloween"] .sidebar .nav-link:not(.active) i {
+    color: #d8c8e3;
+}
+
+html[data-bcd-theme="halloween"] .sidebar .nav-link:not(.active):hover {
+    color: var(--bcd-primary-hover);
+}
+
+html[data-bcd-theme="halloween"] .sidebar .nav-link:not(.active):hover i {
+    color: var(--bcd-primary-hover);
+}
+
+html[data-bcd-theme="halloween"] .sidebar .nav-link.active {
+    border-left-color: var(--bcd-theme-accent);
+}
+
+html[data-bcd-theme="halloween"] .sidebar .submenu .nav-link:not(.active) {
+    color: var(--bcd-text-muted);
+}
+
+html[data-bcd-theme="halloween"] .sidebar .submenu .nav-link:not(.active) i {
+    color: var(--bcd-text-light);
+}
+
+html[data-bcd-theme="halloween"] .sidebar .language-switcher .btn-primary {
+    background-color: var(--bcd-surface);
+    border-color: var(--bcd-surface);
+    color: var(--bcd-primary);
+}
+
+html[data-bcd-theme="halloween"] .sidebar .language-switcher .btn-outline-secondary {
+    color: #f6effa;
+    border-color: color-mix(in srgb, var(--bcd-white) 48%, transparent);
+}
+
+html[data-bcd-theme="halloween"] .sidebar .language-switcher .btn-outline-secondary:hover {
+    background-color: var(--bcd-primary-subtle);
+    border-color: var(--bcd-primary-subtle);
+    color: var(--bcd-primary-hover);
+}
+
+html[data-bcd-theme="halloween"] .main-content {
+    background-color: var(--bcd-bg);
+    background-image: url("../assets/themes/pixel-halloween-scene.svg");
+    background-position: center top;
+    background-size: 100% auto;
+    background-repeat: no-repeat;
+}
+
+html[data-bcd-theme="halloween"] .admin-dropdown-button {
+    background-color: var(--bcd-primary);
+    border-color: var(--bcd-primary);
+    color: var(--bcd-white);
+}
+
+html[data-bcd-theme="halloween"] .admin-dropdown-button:hover,
+html[data-bcd-theme="halloween"] .admin-dropdown-button:focus-visible,
+html[data-bcd-theme="halloween"] .admin-dropdown-button:active {
+    background-color: var(--bcd-primary-hover);
+    border-color: var(--bcd-primary-hover);
+    color: var(--bcd-white);
+}
+
+html[data-bcd-theme="halloween"] .card {
+    border-color: var(--bcd-border);
+}
+
+html[data-bcd-theme="halloween"] .card-header {
+    background-color: color-mix(in srgb, var(--bcd-primary-subtle) 40%, var(--bcd-surface));
+}
+
+/* Spring: fresh greens, blossom accents, and a pixel-art meadow. */
+html[data-bcd-theme="spring"] {
+    color-scheme: light;
+
+    --bcd-primary-rgb: 39, 105, 69;
+    --bcd-primary: rgb(var(--bcd-primary-rgb));
+    --bcd-primary-subtle: #e2f0e6;
+    --bcd-primary-hover: #1d5235;
+    --bcd-theme-accent: #b45168;
+    --bcd-info-rgb: var(--bcd-primary-rgb);
+    --bcd-info: var(--bcd-primary);
+    --bcd-info-subtle: #e2f0e6;
+    --bcd-info-text: #1d5235;
+
+    --bcd-bg: #f1f8f2;
+    --bcd-sidebar: #fffdf7;
+    --bcd-surface: #ffffff;
+    --bcd-surface-soft: #f6faf6;
+    --bcd-table-stripe: #d9eadc;
+    --bcd-border: #d5e4d8;
+    --bcd-border-strong: #acc7b2;
+    --bcd-selection: #e2f0e6;
+    --bcd-text-main: #27382c;
+    --bcd-text-muted: #5f7164;
+    --bcd-text-light: #849188;
+
+    --bcd-shadow-sm: 0 2px 6px rgba(35, 78, 48, 0.06);
+    --bcd-panel-shadow: var(--bcd-shadow-sm);
+    --bcd-shadow-md: 0 6px 18px rgba(35, 78, 48, 0.09);
+    --bcd-shadow-primary: 0 3px 9px rgba(39, 105, 69, 0.17);
+
+    --bs-primary: var(--bcd-primary);
+    --bs-primary-rgb: var(--bcd-primary-rgb);
+    --bs-info: var(--bcd-info);
+    --bs-info-rgb: var(--bcd-info-rgb);
+    --bs-body-color: var(--bcd-text-main);
+    --bs-body-bg: var(--bcd-bg);
+    --bs-border-color: var(--bcd-border);
+    --bs-link-color: var(--bcd-primary);
+    --bs-link-hover-color: var(--bcd-primary-hover);
+}
+
+html[data-bcd-theme="spring"] .sidebar {
+    border-top: 4px solid var(--bcd-theme-accent);
+}
+
+html[data-bcd-theme="spring"] .sidebar-brand-icon {
+    color: var(--bcd-theme-accent);
+}
+
+html[data-bcd-theme="spring"] .main-content {
+    background-color: var(--bcd-bg);
+    background-image: url("../assets/themes/pixel-spring-scene.svg");
+    background-position: center top;
+    background-size: 100% auto;
+    background-repeat: no-repeat;
+}
+
+html[data-bcd-theme="spring"] .admin-dropdown-button {
+    background-color: var(--bcd-primary);
+    border-color: var(--bcd-primary);
+    color: var(--bcd-white);
+}
+
+html[data-bcd-theme="spring"] .admin-dropdown-button:hover,
+html[data-bcd-theme="spring"] .admin-dropdown-button:focus-visible,
+html[data-bcd-theme="spring"] .admin-dropdown-button:active {
+    background-color: var(--bcd-primary-hover);
+    border-color: var(--bcd-primary-hover);
+    color: var(--bcd-white);
+}
+
+html[data-bcd-theme="spring"] .card {
+    border-color: var(--bcd-border);
+}
+
+html[data-bcd-theme="spring"] .card-header {
+    background-color: color-mix(in srgb, var(--bcd-primary-subtle) 40%, var(--bcd-surface));
+}
+
+/* Carnival: joyful violet and fuchsia with gold highlights. */
+html[data-bcd-theme="carnival"] {
+    color-scheme: light;
+
+    --bcd-primary-rgb: 93, 52, 126;
+    --bcd-primary: rgb(var(--bcd-primary-rgb));
+    --bcd-primary-subtle: #efe3f5;
+    --bcd-primary-hover: #47285f;
+    --bcd-theme-accent: #cc4379;
+    --bcd-info-rgb: var(--bcd-primary-rgb);
+    --bcd-info: var(--bcd-primary);
+    --bcd-info-subtle: #efe3f5;
+    --bcd-info-text: #47285f;
+
+    --bcd-bg: #f6f0fa;
+    --bcd-sidebar: #fffafc;
+    --bcd-surface: #ffffff;
+    --bcd-surface-soft: #faf6fc;
+    --bcd-table-stripe: #e8ddec;
+    --bcd-border: #e2d7e8;
+    --bcd-border-strong: #c2afca;
+    --bcd-selection: #efe3f5;
+    --bcd-text-main: #362a3c;
+    --bcd-text-muted: #675b70;
+    --bcd-text-light: #887e90;
+
+    --bcd-shadow-sm: 0 2px 6px rgba(65, 34, 82, 0.07);
+    --bcd-panel-shadow: var(--bcd-shadow-sm);
+    --bcd-shadow-md: 0 6px 18px rgba(65, 34, 82, 0.1);
+    --bcd-shadow-primary: 0 3px 9px rgba(93, 52, 126, 0.18);
+
+    --bs-primary: var(--bcd-primary);
+    --bs-primary-rgb: var(--bcd-primary-rgb);
+    --bs-info: var(--bcd-info);
+    --bs-info-rgb: var(--bcd-info-rgb);
+    --bs-body-color: var(--bcd-text-main);
+    --bs-body-bg: var(--bcd-bg);
+    --bs-border-color: var(--bcd-border);
+    --bs-link-color: var(--bcd-primary);
+    --bs-link-hover-color: var(--bcd-primary-hover);
+}
+
+/* Back to school: clear bookish blue with a warm pencil accent. */
+html[data-bcd-theme="back-to-school"] {
+    color-scheme: light;
+
+    --bcd-primary-rgb: 37, 91, 132;
+    --bcd-primary: rgb(var(--bcd-primary-rgb));
+    --bcd-primary-subtle: #e1edf6;
+    --bcd-primary-hover: #183f5c;
+    --bcd-theme-accent: #d47738;
+    --bcd-info-rgb: var(--bcd-primary-rgb);
+    --bcd-info: var(--bcd-primary);
+    --bcd-info-subtle: #e1edf6;
+    --bcd-info-text: #183f5c;
+
+    --bcd-bg: #eff6fb;
+    --bcd-sidebar: #fffdf6;
+    --bcd-surface: #ffffff;
+    --bcd-surface-soft: #f6f9fc;
+    --bcd-table-stripe: #dbe8f1;
+    --bcd-border: #d4e2ec;
+    --bcd-border-strong: #aec3d3;
+    --bcd-selection: #e1edf6;
+    --bcd-text-main: #293642;
+    --bcd-text-muted: #5f6f7a;
+    --bcd-text-light: #84929c;
+
+    --bcd-shadow-sm: 0 2px 6px rgba(34, 66, 91, 0.06);
+    --bcd-panel-shadow: var(--bcd-shadow-sm);
+    --bcd-shadow-md: 0 6px 18px rgba(34, 66, 91, 0.09);
+    --bcd-shadow-primary: 0 3px 9px rgba(37, 91, 132, 0.17);
+
+    --bs-primary: var(--bcd-primary);
+    --bs-primary-rgb: var(--bcd-primary-rgb);
+    --bs-info: var(--bcd-info);
+    --bs-info-rgb: var(--bcd-info-rgb);
+    --bs-body-color: var(--bcd-text-main);
+    --bs-body-bg: var(--bcd-bg);
+    --bs-border-color: var(--bcd-border);
+    --bs-link-color: var(--bcd-primary);
+    --bs-link-hover-color: var(--bcd-primary-hover);
+}
+
+/* Summer holidays: sunny sand with reversed turquoise accents. */
+html[data-bcd-theme="summer-holidays"] {
+    color-scheme: light;
+
+    --bcd-primary-rgb: 148, 89, 11;
+    --bcd-primary: rgb(var(--bcd-primary-rgb));
+    --bcd-primary-subtle: #f6ebd4;
+    --bcd-primary-hover: #6c4009;
+    --bcd-theme-accent: #207a87;
+    --bcd-info-rgb: var(--bcd-primary-rgb);
+    --bcd-info: var(--bcd-primary);
+    --bcd-info-subtle: #f6ebd4;
+    --bcd-info-text: #6c4009;
+
+    --bcd-bg: #fff8ea;
+    --bcd-sidebar: #fffdf5;
+    --bcd-surface: #ffffff;
+    --bcd-surface-soft: #fffbf3;
+    --bcd-table-stripe: #f1e6cd;
+    --bcd-border: #e8deca;
+    --bcd-border-strong: #cbbd9e;
+    --bcd-selection: #f6ebd4;
+    --bcd-text-main: #3c3325;
+    --bcd-text-muted: #6e6047;
+    --bcd-text-light: #796d53;
+
+    --bcd-shadow-sm: 0 2px 6px rgba(86, 63, 25, 0.06);
+    --bcd-panel-shadow: var(--bcd-shadow-sm);
+    --bcd-shadow-md: 0 6px 18px rgba(86, 63, 25, 0.09);
+    --bcd-shadow-primary: 0 3px 9px rgba(148, 89, 11, 0.17);
+
+    --bs-primary: var(--bcd-primary);
+    --bs-primary-rgb: var(--bcd-primary-rgb);
+    --bs-info: var(--bcd-info);
+    --bs-info-rgb: var(--bcd-info-rgb);
+    --bs-body-color: var(--bcd-text-main);
+    --bs-body-bg: var(--bcd-bg);
+    --bs-border-color: var(--bcd-border);
+    --bs-link-color: var(--bcd-primary);
+    --bs-link-hover-color: var(--bcd-primary-hover);
+}
+
+html[data-bcd-theme="carnival"] .main-content {
+    background-color: var(--bcd-bg);
+    background-image: url("../assets/themes/pixel-carnival-scene.svg");
+    background-position: center top;
+    background-size: 100% auto;
+    background-repeat: no-repeat;
+}
+
+html[data-bcd-theme="back-to-school"] .main-content {
+    background-color: var(--bcd-bg);
+    background-image: url("../assets/themes/pixel-back-to-school-scene.svg");
+    background-position: center top;
+    background-size: 100% auto;
+    background-repeat: no-repeat;
+}
+
+html[data-bcd-theme="summer-holidays"] .main-content {
+    background-color: var(--bcd-bg);
+    background-image: url("../assets/themes/pixel-summer-holidays-scene.svg");
+    background-position: center top;
+    background-size: 100% auto;
+    background-repeat: no-repeat;
+}
+
+html[data-bcd-theme="carnival"] .sidebar,
+html[data-bcd-theme="back-to-school"] .sidebar,
+html[data-bcd-theme="summer-holidays"] .sidebar {
+    border-top: 4px solid var(--bcd-theme-accent);
+}
+
+html[data-bcd-theme="carnival"] .sidebar-brand-icon,
+html[data-bcd-theme="back-to-school"] .sidebar-brand-icon,
+html[data-bcd-theme="summer-holidays"] .sidebar-brand-icon {
+    color: var(--bcd-theme-accent);
+}
+
+html[data-bcd-theme="carnival"] .admin-dropdown-button,
+html[data-bcd-theme="back-to-school"] .admin-dropdown-button,
+html[data-bcd-theme="summer-holidays"] .admin-dropdown-button {
+    background-color: var(--bcd-primary);
+    border-color: var(--bcd-primary);
+    color: var(--bcd-white);
+}
+
+html[data-bcd-theme="carnival"] .admin-dropdown-button:hover,
+html[data-bcd-theme="carnival"] .admin-dropdown-button:focus-visible,
+html[data-bcd-theme="carnival"] .admin-dropdown-button:active,
+html[data-bcd-theme="back-to-school"] .admin-dropdown-button:hover,
+html[data-bcd-theme="back-to-school"] .admin-dropdown-button:focus-visible,
+html[data-bcd-theme="back-to-school"] .admin-dropdown-button:active,
+html[data-bcd-theme="summer-holidays"] .admin-dropdown-button:hover,
+html[data-bcd-theme="summer-holidays"] .admin-dropdown-button:focus-visible,
+html[data-bcd-theme="summer-holidays"] .admin-dropdown-button:active {
+    background-color: var(--bcd-primary-hover);
+    border-color: var(--bcd-primary-hover);
+    color: var(--bcd-white);
+}
+
+html[data-bcd-theme="carnival"] .card,
+html[data-bcd-theme="back-to-school"] .card,
+html[data-bcd-theme="summer-holidays"] .card {
+    border-color: var(--bcd-border);
+}
+
+html[data-bcd-theme="carnival"] .card-header,
+html[data-bcd-theme="back-to-school"] .card-header,
+html[data-bcd-theme="summer-holidays"] .card-header {
+    background-color: color-mix(in srgb, var(--bcd-primary-subtle) 40%, var(--bcd-surface));
+}
+
+/* Keep the urgent hold-ready cue, but tint its card with the selected theme. */
+html[data-bcd-theme]:not([data-bcd-theme="default"]) .hold-ready-modal .hold-ready-book-card {
+    background-color: color-mix(in srgb, var(--bcd-primary-subtle) 58%, var(--bcd-warning-subtle));
+    border-color: color-mix(in srgb, var(--bcd-primary) 55%, var(--bcd-warning));
+}
+
+/* The backup status is informational as well as semantic success; blend it with the chosen palette. */
+html[data-bcd-theme]:not([data-bcd-theme="default"]) .backup-status-alert.alert-success {
+    background-color: color-mix(in srgb, var(--bcd-primary-subtle) 72%, var(--bcd-success-subtle));
+    border-color: color-mix(in srgb, var(--bcd-primary) 55%, var(--bcd-success));
+    color: color-mix(in srgb, var(--bcd-primary) 35%, var(--bcd-success-text));
+}
+
+/* Theme success toasts with the active palette; keep other success UI semantic green. */
+html[data-bcd-theme]:not([data-bcd-theme="default"]) .toast.bg-success {
+    background-color: var(--bcd-primary) !important;
+}

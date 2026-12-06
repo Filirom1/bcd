@@ -7,6 +7,8 @@ const { createApp } = Vue;
 const { createI18n } = VueI18n;
 
 import { createAppRouter } from './router.js';
+// Apply the browser-local theme before Vue and page routes mount.
+import './composables/useTheme.js';
 import { useAppState } from './composables/useAppState.js';
 import { getItem } from './utils/storage.js';
 import { apiClient } from './api/client.js';

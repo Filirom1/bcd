@@ -36,9 +36,9 @@ export default defineComponent({
     template: `
         <aside class="sidebar d-flex flex-column">
             <!-- Logo/Brand -->
-            <div class="p-3 border-bottom">
+            <div class="sidebar-brand p-3 border-bottom">
                 <div class="d-flex align-items-center">
-                    <i class="bi bi-book text-primary fs-3 me-2"></i>
+                    <i class="bi bi-book sidebar-brand-icon fs-3 me-2" aria-hidden="true"></i>
                     <h1 class="h4 mb-0 fw-bold text-primary">{{ brandName }}</h1>
                 </div>
             </div>

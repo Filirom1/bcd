@@ -20,6 +20,12 @@ function mountDropdown(selectedCount, page = 'borrowers', translate = key => key
 afterEach(() => { altHeld.value = false; });
 
 describe('AdminDropdown', () => {
+    it('exposes a theme-aware class hook on the admin action button', () => {
+        const wrapper = mountDropdown(0);
+
+        expect(wrapper.get('[data-testid="admin-dropdown-button"]').classes()).toContain('admin-dropdown-button');
+    });
+
     it('disables edit and bulk edit when no records are selected', async () => {
         const wrapper = mountDropdown(0);
 

@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 1536" shape-rendering="crispEdges" opacity="0.2">
+  <!-- Original seasonal scene, centered at the top and kept at native proportions -->
+  <g transform="translate(18 180)">
+
+  <!-- Warm spring sun and soft clouds -->
+  <path fill="#f5c94f" d="M122 8h10v5h6v6h-6v6h-10v-5h-5v-7h5z"/>
+  <path fill="#fff2bd" d="M123 9h6v4h5v5h-5v4h-6v-4h-4v-5h4z"/>
+  <path fill="#ffffff" d="M20 25h8v-5h13v5h7v7h-6v4H25v-4h-5zM83 17h8v-4h11v4h8v6h-5v4H87v-4h-4z"/>
+  <path fill="#d7e8ed" d="M20 31h22v3H25v2h-5zM83 23h24v3H87v1h-4z"/>
+
+  <!-- Butterflies -->
+  <path fill="#9a62b5" d="M60 34h4v5h4v-4h5v8h-5v5h-4v-5h-4z"/>
+  <path fill="#ef8da8" d="M58 35h4v4h-4zM68 35h4v4h-4zM58 43h4v4h-4zM68 43h4v4h-4z"/>
+  <path fill="#3985a1" d="M119 43h3v4h4v-3h4v7h-4v4h-4v-4h-3z"/>
+  <path fill="#f4c94f" d="M118 44h3v3h-3zM126 44h3v3h-3zM118 51h3v3h-3zM126 51h3v3h-3z"/>
+
+  <!-- Rolling green meadow -->
+  <path fill="#74b877" d="M12 74h10v-5h16v3h19v-5h17v4h20v-3h17v4h18v-4h16v5h13v4h4v7h-9v3h-15v-2h-19v3h-22v-2H83v3H62v-3H43v2H27v-3H16v2h-4z"/>
+  <path fill="#4d965d" d="M25 83h17v-3h18v3h18v-2h18v3h20v-4h17v4h10v5h-16v-2h-18v3H83v-2H62v2H39v-2H25z"/>
+  <path fill="#b5d98e" d="M12 74h10v-5h13v4h-8v5H12zM55 71h15v-5h13v5h-8v4H55zM117 72h15v-4h12v5h-7v4h-20z"/>
+
+  <!-- Tall flowers -->
+  <path fill="#347b4c" d="M35 67h4v-9h-4zM77 66h4V55h-4zM126 68h4V57h-4z"/>
+  <path fill="#347b4c" d="M35 63h-7v-4h7zM80 62h7v-4h-7zM129 63h7v-4h-7z"/>
+  <path fill="#ef8da8" d="M29 50h5v-4h5v4h5v5h-5v5h-5v-5h-5z"/>
+  <path fill="#f4c94f" d="M34 51h5v5h-5z"/>
+  <path fill="#f5c94f" d="M72 48h5v-4h5v4h5v5h-5v5h-5v-5h-5z"/>
+  <path fill="#fff2bd" d="M77 49h5v5h-5z"/>
+  <path fill="#9a62b5" d="M120 50h5v-4h5v4h5v5h-5v5h-5v-5h-5z"/>
+  <path fill="#f5c94f" d="M125 51h5v5h-5z"/>
+
+  <!-- Small foreground blooms -->
+  <path fill="#ffffff" d="M14 78h4v-4h4v4h4v4h-4v4h-4v-4h-4zM97 82h4v-4h4v4h4v4h-4v4h-4v-4h-4zM143 76h4v-4h4v4h4v4h-4v4h-4v-4h-4z"/>
+  <path fill="#f4c94f" d="M18 79h4v4h-4zM101 83h4v4h-4zM147 77h4v4h-4z"/>
+  <path fill="#ef8da8" d="M53 83h4v-4h4v4h4v4h-4v4h-4v-4h-4z"/>
+  <path fill="#fff2bd" d="M57 84h4v4h-4z"/>
+
+  </g>
+<!-- Spring flowers, butterflies, and garden details across the page -->
+  <path fill="#347b4c" d="M28 81h4V65h-4zM426 82h4V62h-4zM450 83h4V70h-4z"/>
+  <path fill="#9a62b5" d="M23 61h5v-4h5v4h5v5h-5v5h-5v-5h-5zM421 58h5v-4h5v4h5v5h-5v5h-5v-5h-5z"/>
+  <path fill="#f4c94f" d="M28 62h5v5h-5zM426 59h5v5h-5z"/>
+  <path fill="#ef8da8" d="M447 74h5v-4h5v4h5v5h-5v5h-5v-5h-5zM112 117h4v-4h4v4h4v4h-4v4h-4v-4h-4z"/>
+  <path fill="#fff2bd" d="M451 75h5v5h-5zM115 118h4v4h-4z"/>
+  <path fill="#74b877" d="M31 222h18v-6h14v6h22v12H31zM390 248h20v-7h16v7h25v11h-61z"/>
+  <path fill="#347b4c" d="M69 226h4v-23h4v23zM412 252h4v-25h4v25z"/>
+  <path fill="#ef8da8" d="M66 201h5v-5h5v5h5v6h-5v5h-5v-5h-5zM409 223h5v-5h5v5h5v6h-5v5h-5v-5h-5z"/>
+  <path fill="#f4c94f" d="M71 202h5v5h-5zM414 224h5v5h-5z"/>
+  <path fill="#3985a1" d="M100 415h4v-4h4v4h4v4h-4v4h-4v-4h-4zM385 452h4v-4h4v4h4v4h-4v4h-4v-4h-4z"/>
+  <path fill="#f4c94f" d="M104 416h4v4h-4zM389 453h4v4h-4z"/>
+  <path fill="#347b4c" d="M40 655h5v-23h5v23h8v5H34v-5zM442 688h5v-25h5v25h8v5h-26v-5z"/>
+  <path fill="#fff2bd" d="M35 649h6v-6h6v6h6v6h-6v6h-6v-6h-6zM437 680h6v-6h6v6h6v6h-6v6h-6v-6h-6z"/>
+  <path fill="#ef8da8" d="M41 650h6v6h-6zM443 681h6v6h-6z"/>
+  <path fill="#74b877" d="M55 904h16v-5h16v5h24v12H55zM375 932h20v-5h17v5h27v12h-64z"/>
+  <path fill="#ffffff" d="M132 1042h6v-6h6v6h6v6h-6v6h-6v-6h-6zM357 1100h6v-6h6v6h6v6h-6v6h-6v-6h-6z"/>
+  <path fill="#f4c94f" d="M138 1043h6v6h-6zM363 1101h6v6h-6z"/>
+  <path fill="#9a62b5" d="M34 1276h5v-5h5v5h5v6h-5v5h-5v-5h-5zM455 1320h5v-5h5v5h5v6h-5v5h-5v-5h-5z"/>
+  <path fill="#f4c94f" d="M39 1277h5v5h-5zM460 1321h5v5h-5z"/>
+  <path fill="#347b4c" d="M207 1468h5v-25h5v25h9v5h-28v-5zM213 1438h5v-5h5v5h5v6h-5v5h-5v-5h-5z"/>
+
+  <!-- Bees and a garden watering can -->
+  <path fill="#f4c94f" d="M92 292h12v5h5v11h-5v5H92v-5h-5v-11h5zM419 314h12v5h5v11h-5v5h-12v-5h-5v-11h5z"/>
+  <path fill="#32253d" d="M95 296h3v13h-3zM102 296h3v13h-3zM422 318h3v13h-3zM429 318h3v13h-3z"/>
+  <path fill="#ffffff" d="M86 296h6v5h-6zM104 296h6v5h-6zM413 318h6v5h-6zM431 318h6v5h-6z"/>
+  <path fill="#3985a1" d="M177 346h25v20h-25zM168 350h9v5h-9zM199 351h11v4h-11z"/>
+  <path fill="#d7e8ed" d="M182 351h14v10h-14z"/>
+  <path fill="#f4c94f" d="M197 350h4v13h-4z"/>
+  <!-- Tulip patch -->
+  <path fill="#347b4c" d="M59 516h4v-27h4v27zM70 516h4v-20h4v20zM84 516h4v-30h4v30zM429 549h4v-28h4v28zM442 549h4v-20h4v20z"/>
+  <path fill="#ef8da8" d="M55 488h5v-6h5v6h5v7h-5v6h-5v-6h-5zM80 484h5v-6h5v6h5v7h-5v6h-5v-6h-5zM425 518h5v-6h5v6h5v7h-5v6h-5v-6h-5z"/>
+  <path fill="#f4c94f" d="M60 489h5v5h-5zM85 485h5v5h-5zM430 519h5v5h-5z"/>
+  <path fill="#9a62b5" d="M69 491h5v-5h5v5h5v6h-5v5h-5v-5h-5zM438 525h5v-5h5v5h5v6h-5v5h-5v-5h-5z"/>
+  <path fill="#f4c94f" d="M74 492h5v5h-5zM443 526h5v5h-5z"/>
+  <!-- Birdhouse and little mushrooms -->
+  <g transform="translate(170 0)">
+  <path fill="#8b5a35" d="M244 731h34v33h-34zM238 731h46v-7h-46z"/>
+  <path fill="#d64d4d" d="M249 731v-12h23v12z"/>
+  <path fill="#fff2bd" d="M256 741h10v10h-10z"/>
+  <path fill="#32253d" d="M259 744h4v4h-4z"/>
+  </g>
+  <path fill="#ef8da8" d="M81 808h9v-5h12v5h5v8H76v-8zM409 831h9v-5h12v5h5v8h-31v-8z"/>
+  <path fill="#fff2bd" d="M88 808h5v5h-5zM416 831h5v5h-5z"/>
+  <path fill="#347b4c" d="M86 816h4v10h-4zM414 839h4v10h-4z"/>
+  <!-- Butterfly trail and watering flowers -->
+  <path fill="#9a62b5" d="M124 1008h5v-7h5v6h5v-6h5v7h5v7h-5v7h-5v-5h-5v5h-5v-7h-5zM386 1038h5v-7h5v6h5v-6h5v7h5v7h-5v7h-5v-5h-5v5h-5v-7h-5z"/>
+  <path fill="#ef8da8" d="M130 1010h5v5h-5zM392 1040h5v5h-5z"/>
+  <path fill="#3985a1" d="M212 1115h23v18h-23zM206 1120h6v5h-6zM235 1118h8v4h-8z"/>
+  <path fill="#d7e8ed" d="M217 1120h13v8h-13z"/>
+  <path fill="#347b4c" d="M66 1268h4v-24h4v24zM76 1268h4v-19h4v19zM86 1268h4v-27h4v27z"/>
+  <path fill="#fff2bd" d="M61 1242h5v-5h5v5h5v6h-5v5h-5v-5h-5zM81 1238h5v-5h5v5h5v6h-5v5h-5v-5h-5z"/>
+  <path fill="#f4c94f" d="M66 1243h5v5h-5zM86 1239h5v5h-5z"/>
+  <path fill="#74b877" d="M373 1388h21v-5h17v5h22v10h-60zM75 1462h18v-5h15v5h21v9H75z"/>
+  <path fill="#ffffff" d="M105 1450h5v-5h5v5h5v5h-5v5h-5v-5h-5zM405 1440h5v-5h5v5h5v5h-5v5h-5v-5h-5z"/>
+  <path fill="#f4c94f" d="M110 1451h5v5h-5zM410 1441h5v5h-5z"/>
+
+  <!-- Dragonfly wings and a tiny ladybird -->
+  <path fill="#3985a1" d="M225 575h4v18h-4zM216 579h9v4h-9zM229 579h10v4h-10zM218 572h7v4h-7zM229 586h7v4h-7z"/>
+  <path fill="#ffffff" d="M214 576h8v3h-8zM230 583h8v3h-8z"/>
+  <path fill="#d64d4d" d="M74 1110h13v4h4v13h-4v4H74v-4h-4v-13h4z"/>
+  <path fill="#32253d" d="M78 1114h3v3h-3zM84 1119h3v3h-3zM77 1125h3v3h-3z"/>
+  <path fill="#347b4c" d="M78 1105h4v5h-4z"/>
+  <path fill="#f4c94f" d="M276 1321h3v8h-3zM273 1324h9v3h-9zM464 884h3v8h-3zM461 887h9v3h-9z"/>
+  <path fill="#74b877" d="M134 1435h19v-5h13v5h15v8h-47zM359 678h17v-5h13v5h15v8h-45z"/>
+
+  <!-- Dragonflies and a leafy garden arch -->
+  <path fill="#3985a1" d="M225 844h4v18h-4zM215 848h10v4h-10zM229 848h11v4h-11zM217 841h8v4h-8zM230 856h8v4h-8z"/>
+  <path fill="#ffffff" d="M214 844h8v3h-8zM231 853h8v3h-8z"/>
+  <path fill="#347b4c" d="M396 1170h5v-30h5v30h9v5h-28v-5zM104 1184h5v-25h5v25h8v5H96v-5z"/>
+  <path fill="#74b877" d="M387 1144h10v-8h7v8h10v7h-10v7h-7v-7h-10zM95 1154h10v-8h7v8h10v7h-10v7h-7v-7H95z"/>
+  <path fill="#f4c94f" d="M397 1145h7v7h-7zM105 1155h7v7h-7z"/>
+  <path fill="#ef8da8" d="M144 700h5v-5h5v5h5v6h-5v5h-5v-5h-5zM350 780h5v-5h5v5h5v6h-5v5h-5v-5h-5z"/>
+  <path fill="#f4c94f" d="M149 701h5v5h-5zM355 781h5v5h-5z"/>
+</svg>

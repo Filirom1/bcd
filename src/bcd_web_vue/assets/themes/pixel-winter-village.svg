@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 1536" shape-rendering="crispEdges">
+  <g opacity="0.2">
+  <!-- Original seasonal scene, centered at the top and kept at native proportions -->
+  <g transform="translate(342 330)">
+
+  <g opacity="0.96">
+    <!-- Snowy ground -->
+    <path fill="#fffdf7" d="M0 81h12v-4h15v3h18v-5h13v5h14v-3h16v2h18v-4h15v5h17v-3h22v19H0z"/>
+    <path fill="#d8e9df" d="M0 90h17v-3h16v3h27v-2h14v2h22v-4h16v4h19v-2h29v8H0z"/>
+
+    <!-- Pixel fir tree -->
+    <path fill="#17613a" d="M38 15h10v5h6v6h5v7h5v8h5v9h5v10h-7v5H33v-5h-7V50h5v-9h5v-8h5v-7h5v-6h-8z"/>
+    <path fill="#2c8551" d="M38 20h7v7h-5v7h-5v8h-5v9h-5v5h11v5h25v-5h8v-9h-5v-8h-5v-8h-5v-7h-5v-6h-6z"/>
+    <path fill="#dceee2" d="M38 20h7v3h-5v6h-5v7h-5v8h-5v4h5v-3h5v-7h5v-7h5v-6h5v-3h-4v-2h-5v-2z"/>
+    <path fill="#8b5a35" d="M39 64h8v13h-8z"/>
+    <path fill="#f4c542" d="M41 8h4v3h3v4h-3v3h-4v-3h-3v-4h3z"/>
+    <path fill="#d64145" d="M33 39h4v4h-4zM52 49h4v4h-4zM40 57h4v4h-4z"/>
+    <path fill="#f4c542" d="M46 32h4v4h-4zM59 42h4v4h-4z"/>
+    <path fill="#82c7d8" d="M38 48h4v4h-4zM52 37h4v4h-4z"/>
+
+    <!-- Warm little cabin -->
+    <path fill="#6f2932" d="M82 43h7v-5h7v-5h29v5h7v5h7v7h-57z"/>
+    <path fill="#fffdf7" d="M82 43h7v-5h7v-5h29v4h-26v5h-7v5h-10zM132 39h4v5h5v4h-5v-3h-4z"/>
+    <path fill="#b63d49" d="M88 49h46v28H88z"/>
+    <path fill="#8f303d" d="M88 49h7v28h-7zM127 49h7v28h-7z"/>
+    <path fill="#f4c542" d="M98 54h9v11h-9zM116 54h9v11h-9z"/>
+    <path fill="#6f2932" d="M102 54h2v11h-2zM98 58h9v2h-9zM120 54h2v11h-2zM116 58h9v2h-9z"/>
+    <path fill="#713c2d" d="M108 64h9v13h-9z"/>
+    <path fill="#edbd3e" d="M114 69h2v2h-2z"/>
+    <path fill="#6f2932" d="M119 22h7v12h-7z"/>
+    <path fill="#d8e9df" d="M117 20h11v3h-11z"/>
+    <path fill="#d64145" d="M111 45h4v4h-4z"/>
+
+    <!-- Wrapped gifts -->
+    <path fill="#2c8551" d="M70 70h14v10H70z"/>
+    <path fill="#f4c542" d="M75 70h3v10h-3zM70 73h14v2H70zM73 67h4v3h-4zM77 67h4v3h-4z"/>
+    <path fill="#d64145" d="M137 72h13v9h-13z"/>
+    <path fill="#fffdf7" d="M142 72h3v9h-3zM137 75h13v2h-13zM140 69h3v3h-3zM144 69h3v3h-3z"/>
+
+    <!-- Sparkling snowflakes -->
+    <path fill="#a8c8b5" d="M12 22h2v8h-2zM9 25h8v2H9zM68 13h2v8h-2zM65 16h8v2h-8zM148 30h2v8h-2zM145 33h8v2h-8z"/>
+    <path fill="#fffdf7" d="M13 23h1v6h-1zM10 26h6v1h-6zM69 14h1v6h-1zM66 17h6v1h-6zM149 31h1v6h-1zM146 34h6v1h-6z"/>
+  </g>
+
+  </g>
+<!-- Snowy side details and a long, varied winter walk -->
+  <path fill="#f4c542" d="M44 18h5v4h4v5h-4v4h-5v-4h-4v-5h4zM420 42h4v6h-4zM418 44h8v3h-8z"/>
+  <path fill="#17613a" d="M27 78h8v-8h6v-8h7v8h6v8h8v5h-35zM417 80h8v-9h7v-8h7v8h6v9h8v5h-36z"/>
+  <path fill="#d8e9df" d="M39 66h4v6h-4zM431 66h4v6h-4z"/>
+  <path fill="#d64145" d="M54 76h5v5h-5zM440 75h5v5h-5z"/>
+  <path fill="#a8c8b5" d="M59 180h3v10h-3zM55 184h11v3H55zM247 153h3v9h-3zM243 156h11v3h-11zM456 196h3v10h-3zM452 200h11v3h-11z"/>
+  <path fill="#fffdf7" d="M101 224h8v-7h7v7h7v8h-7v7h-8v-7h-7zM383 244h8v-7h7v7h7v8h-7v7h-8v-7h-7z"/>
+  <path fill="#d64145" d="M77 438h24v4h5v18h-5v5H77v-5h-5v-18h5zM428 462h23v4h5v17h-5v5h-23v-5h-5v-17h5z"/>
+  <path fill="#f4c542" d="M85 438h5v27h-5zM72 445h35v4H72zM436 462h5v26h-5zM423 469h35v4h-35z"/>
+  <path fill="#6f2932" d="M196 622h7v-8h7v8h7v8h-7v8h-7v-8h-7zM333 704h7v-8h7v8h7v8h-7v8h-7v-8h-7z"/>
+  <path fill="#8b5a35" d="M57 814h54v4h-54zM64 806h7v8h-7zM98 806h7v8h-7zM406 844h52v4h-52zM413 836h7v8h-7zM445 836h7v8h-7z"/>
+  <path fill="#2c8551" d="M41 1010h9v-9h8v-9h8v9h8v9h9v5H41zM419 1084h9v-9h8v-9h8v9h8v9h9v5h-42z"/>
+  <path fill="#dceee2" d="M54 992h5v8h-5zM432 1067h5v8h-5z"/>
+  <path fill="#f4c542" d="M286 1203h5v4h4v5h-4v4h-5v-4h-4v-5h4zM74 1360h4v8h-4zM72 362h4v8h-4zM452 1260h4v8h-4z"/>
+  <path fill="#b8d5c4" d="M146 1452h3v10h-3zM142 1456h11v3h-11zM363 1501h3v10h-3zM359 1505h11v3h-11z"/>
+
+  <!-- Snowman and a little sled -->
+  <path fill="#fffdf7" d="M91 292h18v5h5v14h-5v5H91v-5h-5v-14h5zM95 274h11v5h4v12H91v-12h4z"/>
+  <path fill="#6f2932" d="M97 268h8v5h-8zM94 299h3v3h-3zM103 299h3v3h-3zM97 307h8v2h-8z"/>
+  <path fill="#edbd3e" d="M92 290h16v4H92zM107 302h13v3h-13z"/>
+  <path fill="#d64145" d="M167 317h39v5h-39zM174 309h5v8h-5zM193 309h5v8h-5z"/>
+  <!-- Bells, ornaments, and a second fir -->
+  <path fill="#f4c542" d="M385 520h11v5h4v12h-4v4h-11v-4h-4v-12h4zM404 544h8v4h3v9h-3v3h-8v-3h-3v-9h3z"/>
+  <path fill="#d64145" d="M390 515h4v5h-4zM407 540h3v4h-3z"/>
+  <path fill="#17613a" d="M424 590h10v-11h8v11h8v10h8v12h-8v10h-8v10h-18v-10h-8v-10h-8v-12h8v-10z"/>
+  <path fill="#dceee2" d="M431 582h5v8h-5zM418 603h8v4h-8zM443 620h8v4h-8z"/>
+  <path fill="#f4c542" d="M435 596h5v5h-5zM422 612h5v5h-5z"/>
+  <!-- Mittens and a stocking -->
+  <path fill="#d64145" d="M78 752h9v-7h7v6h6v13h-5v10H78v-5h-5v-10h5zM93 747h5v7h-5z"/>
+  <path fill="#fffdf7" d="M78 752h16v4H78z"/>
+  <path fill="#2c8551" d="M402 774h8v-15h6v15h8v4h-5v16h-5v6h-6v-6h-6z"/>
+  <path fill="#f4c542" d="M402 774h22v4h-22zM409 783h5v6h-5z"/>
+  <!-- Cozy window and wrapped parcels -->
+  <path fill="#6f2932" d="M253 986h49v5h6v6h-61v-6h6z"/>
+  <path fill="#b63d49" d="M260 997h38v27h-38z"/>
+  <path fill="#f4c542" d="M267 1003h9v11h-9zM283 1003h9v11h-9z"/>
+  <path fill="#6f2932" d="M271 1003h2v11h-2zM267 1007h9v2h-9zM287 1003h2v11h-2zM283 1007h9v2h-9z"/>
+  <path fill="#2c8551" d="M321 1034h20v15h-20zM345 1040h17v12h-17z"/>
+  <path fill="#f4c542" d="M329 1034h4v15h-4zM321 1040h20v3h-20zM351 1040h4v12h-4z"/>
+  <!-- Snowy pine cones and little stars -->
+  <path fill="#8b5a35" d="M81 1212h5v5h-5zM78 1217h11v5H78zM81 1222h5v5h-5zM415 1283h5v5h-5zM412 1288h11v5h-11zM415 1293h5v5h-5z"/>
+  <path fill="#f4c542" d="M148 1160h4v8h-4zM146 1162h8v4h-8zM360 1408h4v8h-4zM358 1410h8v4h-8zM242 1332h4v8h-4zM240 1334h8v4h-8z"/>
+  <path fill="#d8e9df" d="M184 1480h23v4h-23zM189 1475h13v4h-13zM350 1443h25v4h-25zM356 1438h13v4h-13z"/>
+
+  <!-- A little toy train and extra icy sparkles -->
+  <path fill="#254f78" d="M219 1160h32v18h-32zM212 1178h48v5h-48z"/>
+  <path fill="#d64145" d="M224 1166h10v7h-10zM239 1166h7v7h-7z"/>
+  <path fill="#f4c542" d="M226 1162h5v4h-5zM241 1162h4v4h-4z"/>
+  <path fill="#6f2932" d="M220 1183h8v6h-8zM243 1183h8v6h-8z"/>
+  <path fill="#a8c8b5" d="M117 536h3v9h-3zM113 539h11v3h-11zM298 780h3v9h-3zM294 783h11v3h-11zM463 1174h3v9h-3zM459 1177h11v3h-11z"/>
+  <path fill="#dceee2" d="M98 1372h12v3H98zM102 1368h4v11h-4zM390 965h12v3h-12zM394 961h4v11h-4z"/>
+
+  <!-- Reindeer, sleigh, and a brass bell -->
+  <path fill="#8b5a35" d="M326 356h22v6h5v13h-5v6h-22v-6h-5v-13h5zM322 359h-8v-7h4v4h4zM347 359h8v-7h-4v4h-4z"/>
+  <path fill="#6f2932" d="M326 352h4v-7h3v7h4v-6h3v9h-3v4h-3v-4h-7z"/>
+  <path fill="#d64145" d="M347 364h5v5h-5z"/>
+  <path fill="#f4c542" d="M318 381h39v4h-39zM323 377h4v4h-4zM348 377h4v4h-4z"/>
+  <path fill="#fffdf7" d="M330 370h3v3h-3zM341 370h3v3h-3z"/>
+  <path fill="#f4c542" d="M275 525h4v8h-4zM273 527h8v4h-8zM238 1270h4v8h-4zM236 1272h8v4h-8z"/>
+
+  <!-- Snow globe, holly, and hanging glass ornaments -->
+  <path fill="#82c7d8" d="M399 1336h30v5h5v27h-5v5h-30v-5h-5v-27h5z"/>
+  <path fill="#fffdf7" d="M404 1342h20v3h-20zM402 1357h24v4h-24z"/>
+  <path fill="#17613a" d="M410 1351h5v-5h5v5h5v4h-5v5h-5v-5h-5z"/>
+  <path fill="#f4c542" d="M409 1342h4v4h-4zM415 1347h4v4h-4zM408 1358h4v4h-4z"/>
+  <path fill="#6f2932" d="M401 1373h26v5h-26zM405 1378h18v4h-18z"/>
+  <path fill="#d64145" d="M117 1096h12v5h4v12h-4v4h-12v-4h-4v-12h4zM394 705h10v5h4v10h-4v4h-10v-4h-4v-10h4z"/>
+  <path fill="#f4c542" d="M122 1117h4v5h-4zM398 723h3v4h-3z"/>
+
+  </g>
+
+  <g opacity="0.55" transform="translate(-300 180)">
+  <!-- Santa Claus in a red sleigh with three wrapped presents -->
+  <path fill="#d8e9df" d="M331 84h90v4h-90z"/>
+  <path fill="#6f2932" d="M336 69h67v5h16v8h-7v6h-59v-5h-12v-5h-5z"/>
+  <path fill="#d64145" d="M341 69h62v5h12v6h-7v4h-54v-4h-10v-5h-3z"/>
+  <path fill="#f4c542" d="M332 87h84v4h-84zM339 83h5v5h-5zM405 83h5v5h-5z"/>
+  <path fill="#6f2932" d="M330 67h8v5h-4v7h-4v-5h-3v-4h3zM411 66h7v6h-4v6h-4v-8h-3v-3h4z"/>
+  <!-- Three distinct gifts in the sleigh -->
+  <path fill="#2c8551" d="M386 54h15v15h-15z"/>
+  <path fill="#f4c542" d="M391 54h4v15h-4zM386 59h15v3h-15zM389 50h4v4h-4zM394 50h4v4h-4z"/>
+  <path fill="#82c7d8" d="M402 58h14v12h-14z"/>
+  <path fill="#fffdf7" d="M407 58h3v12h-3zM402 62h14v3h-14zM405 54h4v4h-4zM410 54h4v4h-4z"/>
+  <path fill="#d64145" d="M377 62h10v8h-10z"/>
+  <path fill="#fffdf7" d="M380 62h3v8h-3zM377 65h10v2h-10z"/>
+  <!-- Santa's coat, boots, face, beard, and hat -->
+  <path fill="#d64145" d="M350 49h8v-4h18v4h7v9h-4v14h-5v5h-19v-5h-5V58h-4v-5h4z"/>
+  <path fill="#fffdf7" d="M355 48h17v4h-17zM354 58h28v4h-28zM360 74h8v5h-8zM374 74h8v5h-8z"/>
+  <path fill="#6f2932" d="M359 63h20v5h-20z"/>
+  <path fill="#f4c542" d="M367 62h6v7h-6z"/>
+  <path fill="#f2c7a5" d="M358 34h17v4h5v11h-5v5h-17v-5h-4V38h4z"/>
+  <path fill="#fffdf7" d="M355 45h23v5h-4v5h-5v4h-9v-4h-5v-5h-4v-3h4zM356 50h7v4h-7zM370 50h8v4h-8z"/>
+  <path fill="#d64145" d="M355 37h5v-8h16v4h7v8h-5v4h-23z"/>
+  <path fill="#fffdf7" d="M355 41h28v4h-28zM371 28h8v7h-8z"/>
+  <path fill="#392744" d="M360 41h3v4h-3zM371 41h3v4h-3z"/>
+  <path fill="#f4c542" d="M366 46h4v3h-4z"/>
+  <!-- Snow sparkles frame the Christmas delivery -->
+  <path fill="#a8c8b5" d="M337 32h3v8h-3zM334 35h9v3h-9zM397 34h3v8h-3zM394 37h9v3h-9z"/>
+  </g>
+</svg>

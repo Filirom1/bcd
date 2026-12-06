@@ -80,8 +80,8 @@ export default defineComponent({
             </page-header>
 
             <!-- This Collection (Local) -->
-            <div class="card mb-4 border-success">
-                <div class="card-header bg-success text-white">
+            <div class="card mb-4 collections-local-card">
+                <div class="card-header collections-local-header">
                     <i class="bi bi-check-circle me-2"></i>
                     {{ t('collections.this_collection') }}
                 </div>

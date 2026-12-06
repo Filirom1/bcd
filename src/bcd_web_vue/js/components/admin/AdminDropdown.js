@@ -174,7 +174,7 @@ export default defineComponent({
     template: `
         <div class="dropdown">
             <button
-                class="btn btn-danger dropdown-toggle"
+                class="btn btn-danger dropdown-toggle admin-dropdown-button"
                 type="button"
                 id="adminDropdown"
                 data-bs-toggle="dropdown"

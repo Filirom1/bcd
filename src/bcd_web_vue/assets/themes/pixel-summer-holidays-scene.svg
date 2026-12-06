@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 1536" shape-rendering="crispEdges" opacity="0.2">
+  <!-- Original seasonal scene, centered at the top and kept at native proportions -->
+  <g transform="translate(342 320)">
+
+  <!-- Bright sun, breeze, and tiny cloud -->
+  <path fill="#f4c74f" d="M118 8h10v5h6v7h-6v6h-10v-5h-5v-8h5z"/>
+  <path fill="#fff2bd" d="M119 9h6v4h5v5h-5v5h-6v-4h-4v-6h4z"/>
+  <path fill="#ffffff" d="M22 21h8v-4h14v4h6v7h-6v3H27v-3h-5z"/>
+  <path fill="#d8edf1" d="M22 28h23v3H27v2h-5z"/>
+  <path fill="#53a8bb" d="M77 18h16v2H77zM84 23h19v2H84z"/>
+
+  <!-- Palm tree -->
+  <path fill="#9c6540" d="M36 43h8v28h-8zM33 50h8v5h-8zM39 58h7v5h-7z"/>
+  <path fill="#347b55" d="M40 42h-7v-5h-9v-5h12v4h8v-7h7v8h9v-5h11v5h-9v5H52v4h-9z"/>
+  <path fill="#4e9b62" d="M40 39h-9v-5h-7v-3h15v4h7v-7h4v9h11v-4h9v3h-7v5H52v3h-9v-4h-3z"/>
+  <path fill="#b9d877" d="M26 31h9v3h-9zM54 31h11v3H54zM47 29h3v8h-3z"/>
+
+  <!-- Striped beach umbrella -->
+  <path fill="#d95859" d="M83 50h7v-6h11v-5h18v5h11v6h7v8h-12v-5h-12v5h-13v-5H88v5h-5z"/>
+  <path fill="#fff1cf" d="M101 39h18v5h-18zM90 45h11v6H90zM119 45h11v6h-11z"/>
+  <path fill="#ef8e56" d="M101 45h18v6h-18zM83 51h7v7h-7zM131 51h7v7h-7z"/>
+  <path fill="#8d5b45" d="M108 51h5v25h-5zM104 76h13v3h-13z"/>
+
+  <!-- Sea and sunny sand, contained as soft pixel shapes -->
+  <path fill="#58b4c3" d="M15 72h18v-4h20v4h17v-3h16v5h-9v4H51v-3H33v3H15z"/>
+  <path fill="#378da4" d="M15 79h16v-3h19v3h20v-2h16v5H69v3H47v-3H30v3H15z"/>
+  <path fill="#f4d887" d="M78 77h17v-3h20v3h18v-3h16v10h-10v3h-18v-3h-20v3H78z"/>
+  <path fill="#fff1cf" d="M83 77h13v-2h12v2H96v3H83zM134 77h12v-2h7v3h-8v3h-11z"/>
+
+  <!-- Beach ball -->
+  <path fill="#f1f5f0" d="M63 65h10v3h5v10h-5v4H63v-4h-5V68h5z"/>
+  <path fill="#e76e63" d="M63 65h5v8h-5zM63 73h10v5H63z"/>
+  <path fill="#f0bd3f" d="M68 65h5v3h5v5h-5v5h-5z"/>
+
+  </g>
+<!-- Beach details, sea life, and sunshine along the long page -->
+  <path fill="#f4c74f" d="M34 19h10v5h6v8h-6v6H34v-5h-5v-9h5zM439 52h4v8h-4zM437 54h8v4h-8z"/>
+  <path fill="#fff2bd" d="M39 20h5v5h5v5h-5v5h-5v-4h-4v-7h4z"/>
+  <path fill="#58b4c3" d="M11 78h25v-4h20v4h19v5H56v3H33v-3H11zM405 85h23v-4h19v4h19v5h-18v3h-21v-3h-22z"/>
+  <path fill="#378da4" d="M15 88h18v-3h23v3h20v5H58v3H36v-3H15zM403 96h23v-3h20v3h19v5h-18v3h-21v-3h-23z"/>
+  <path fill="#f1f5f0" d="M66 150h12v4h5v12h-5v5H66v-5h-5v-12h5zM425 163h12v4h5v12h-5v5h-12v-5h-5v-12h5z"/>
+  <path fill="#e76e63" d="M66 150h6v10h-6zM66 160h12v5H66zM425 163h6v10h-6zM425 173h12v5h-12z"/>
+  <path fill="#f0bd3f" d="M72 150h6v4h5v6h-5v6h-6zM431 163h6v4h5v6h-5v6h-6z"/>
+  <path fill="#347b55" d="M30 340h8v-19h6v-8h7v9h7v-8h6v10h8v4h-9v5H51v4h-8v-4h-6v8h-7zM421 371h8v-19h6v-8h7v9h7v-8h6v10h8v4h-9v5h-12v4h-8v-4h-6v8h-7z"/>
+  <path fill="#9c6540" d="M41 344h7v30h-7zM432 375h7v30h-7z"/>
+  <path fill="#b9d877" d="M34 324h8v3h-8zM60 322h10v3H60zM425 355h8v3h-8zM451 353h10v3h-10z"/>
+  <path fill="#58b4c3" d="M80 546h18v-4h23v4h17v5h-17v3H98v-3H80zM372 584h18v-4h23v4h17v5h-17v3h-23v-3h-18z"/>
+  <path fill="#378da4" d="M88 556h16v-3h20v3h17v5h-17v3h-20v-3H88zM380 594h16v-3h20v3h17v5h-17v3h-20v-3h-16z"/>
+  <path fill="#f4d887" d="M49 711h15v-7h12v7h8v14H49zM414 736h15v-7h12v7h8v14h-35z"/>
+  <path fill="#d95859" d="M48 704h11v-6h20v6h8v8H76v-4H61v4H48zM414 729h11v-6h20v6h8v8h-11v-4h-15v4h-13z"/>
+  <path fill="#fff1cf" d="M59 704h8v6h-8zM425 729h8v6h-8z"/>
+  <path fill="#8d5b45" d="M66 712h4v20h-4zM62 732h12v3H62zM432 737h4v20h-4zM428 757h12v3h-12z"/>
+  <path fill="#f1f5f0" d="M367 965h10v3h5v10h-5v5h-10v-5h-4v-10h4zM95 1020h10v3h5v10h-5v5H95v-5h-4v-10h4z"/>
+  <path fill="#e76e63" d="M367 965h5v8h-5zM367 973h10v4h-10zM95 1020h5v8h-5zM95 1028h10v4H95z"/>
+  <path fill="#f0bd3f" d="M372 965h5v3h5v5h-5v5h-5zM100 1020h5v3h5v5h-5v5h-5z"/>
+  <path fill="#53a8bb" d="M54 1220h44v4H54zM63 1209h4v11h-4zM84 1209h4v11h-4zM399 1263h44v4h-44zM408 1252h4v11h-4zM429 1252h4v11h-4z"/>
+  <path fill="#f4c74f" d="M218 1430h10v5h6v8h-6v6h-10v-5h-5v-9h5z"/>
+  <path fill="#fff2bd" d="M223 1431h5v5h5v5h-5v5h-5v-4h-4v-7h4z"/>
+  <path fill="#d8edf1" d="M36 1490h28v3H36zM402 1510h28v3h-28z"/>
+
+  <!-- Seashells and little fish -->
+  <path fill="#f4d887" d="M72 255h24v7h6v14h-6v7H72v-7h-6v-14h6zM414 279h24v7h6v14h-6v7h-24v-7h-6v-14h6z"/>
+  <path fill="#fff1cf" d="M78 258h3v16h-3zM85 258h3v16h-3zM92 258h3v16h-3zM420 282h3v16h-3zM427 282h3v16h-3zM434 282h3v16h-3z"/>
+  <path fill="#58b4c3" d="M214 290h24v13h-24zM238 294l12-10v10l-12 9zM238 299l12 9v-10l-12-8z"/>
+  <path fill="#fff1cf" d="M219 294h4v4h-4z"/>
+  <path fill="#f4c74f" d="M224 332h20v11h-20zM244 335l10-8v8l-10 8z"/>
+  <path fill="#378da4" d="M229 335h4v4h-4z"/>
+  <!-- Beach chair and sandals -->
+  <path fill="#d95859" d="M73 466h34v7H73zM78 473l-9 31h5l11-28zM101 473l10 31h-5l-12-28z"/>
+  <path fill="#fff1cf" d="M81 466h7v7h-7zM95 466h7v7h-7z"/>
+  <path fill="#8d5b45" d="M389 494h31v6h-31zM394 500l-8 29h5l10-27zM414 500l9 29h-5l-9-27z"/>
+  <path fill="#f4c74f" d="M396 494h7v6h-7zM407 494h7v6h-7z"/>
+  <!-- Lighthouse and sea birds -->
+  <g transform="translate(-195 0)">
+  <path fill="#fff1cf" d="M217 576h24v70h-24zM212 571h34v7h-34zM213 646h32v6h-32z"/>
+  <path fill="#d95859" d="M217 590h24v9h-24zM217 611h24v9h-24z"/>
+  <path fill="#f4c74f" d="M223 580h12v9h-12z"/>
+  <path fill="#58b4c3" d="M204 588h13v4h-13zM241 588h14v4h-14z"/>
+  </g>
+  <path fill="#378da4" d="M60 594h7v-5h7v5h7v3h-7v5h-7v-5h-7zM420 626h7v-5h7v5h7v3h-7v5h-7v-5h-7z"/>
+  <!-- Colorful kites -->
+  <path fill="#d95859" d="M91 811h20l10 17-10 17H91l-10-17z"/>
+  <path fill="#fff1cf" d="M91 811l10 17-10 17zM111 811l-10 17 10 17z"/>
+  <path fill="#8d5b45" d="M101 845h4v15h-4zM105 856l8 7-3 3-7-7zM101 860l-8 8-3-3 11-10z"/>
+  <path fill="#58b4c3" d="M396 866h20l10 17-10 17h-20l-10-17z"/>
+  <path fill="#fff1cf" d="M396 866l10 17-10 17zM416 866l-10 17 10 17z"/>
+  <path fill="#8d5b45" d="M406 900h4v15h-4zM410 911l8 7-3 3-7-7zM406 915l-8 8-3-3 11-10z"/>
+  <!-- Sandcastle buckets and tiny flags -->
+  <path fill="#f4d887" d="M72 1050h31v28H72zM79 1042h17v8H79zM414 1083h31v28h-31zM421 1075h17v8h-17z"/>
+  <path fill="#ef8e56" d="M77 1056h21v5H77zM419 1089h21v5h-21z"/>
+  <path fill="#d95859" d="M84 1028h4v14h-4zM419 1061h4v14h-4zM88 1028h13v8H88zM423 1061h13v8h-13z"/>
+  <path fill="#fff1cf" d="M80 1066h5v8h-5zM90 1066h5v8h-5zM422 1099h5v8h-5zM432 1099h5v8h-5z"/>
+  <!-- Surfboards, shells, and another beach ball -->
+  <path fill="#378da4" d="M47 1250h12v-8h12v8h-5v74h-12v-8h-7zM439 1305h12v-8h12v8h-5v74h-12v-8h-7z"/>
+  <path fill="#f4c74f" d="M57 1251h4v65h-4zM449 1306h4v65h-4z"/>
+  <path fill="#f1f5f0" d="M386 1434h13v4h6v13h-6v6h-13v-6h-5v-13h5zM100 1473h13v4h6v13h-6v6h-13v-6h-5v-13h5z"/>
+  <path fill="#e76e63" d="M386 1434h6v10h-6zM386 1444h13v5h-13zM100 1473h6v10h-6zM100 1483h13v5h-13z"/>
+  <path fill="#f0bd3f" d="M392 1434h7v4h6v6h-6v7h-7zM106 1473h7v4h6v6h-6v7h-7z"/>
+
+  <!-- A little red crab and beach sunglasses -->
+  <path fill="#e76e63" d="M221 1074h22v5h5v15h-5v5h-22v-5h-5v-15h5zM216 1080h-8v-5h-5v9h12zM248 1080h8v-5h5v9h-13z"/>
+  <path fill="#fff1cf" d="M225 1080h4v4h-4zM235 1080h4v4h-4z"/>
+  <path fill="#8d5b45" d="M226 1092h12v3h-12zM220 1099l-8 7 3 3 8-7zM244 1099l8 7-3 3-8-7z"/>
+  <path fill="#378da4" d="M83 1343h21v4h5v10h-5v4H83v-4h-5v-10h5zM407 1380h21v4h5v10h-5v4h-21v-4h-5v-10h5z"/>
+  <path fill="#f4c74f" d="M88 1347h12v4H88zM412 1384h12v4h-12z"/>
+  <path fill="#d95859" d="M87 1359h4v8h-4zM99 1359h4v8h-4zM411 1396h4v8h-4zM423 1396h4v8h-4z"/>
+
+  <!-- A sailboat and a school of tiny fish -->
+  <path fill="#8d5b45" d="M218 758h42v6h-42zM224 764h30l-7 9h-17z"/>
+  <path fill="#fff1cf" d="M232 718h4v40h-4zM228 722h4v27l-14-10zM238 725h15l-15 19z"/>
+  <path fill="#d95859" d="M221 739l8 6h-8z"/>
+  <path fill="#58b4c3" d="M80 1180h17v9H80zM97 1183l9-7v7l-9 6zM414 1135h17v9h-17zM431 1138l9-7v7l-9 6z"/>
+  <path fill="#fff1cf" d="M84 1182h3v3h-3zM418 1137h3v3h-3z"/>
+  <path fill="#378da4" d="M86 1202h17v9H86zM103 1205l9-7v7l-9 6zM397 1162h17v9h-17zM414 1165l9-7v7l-9 6z"/>
+  <path fill="#f4c74f" d="M90 1204h3v3h-3zM401 1164h3v3h-3z"/>
+</svg>

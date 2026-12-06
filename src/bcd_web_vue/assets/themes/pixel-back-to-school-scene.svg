@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 1536" shape-rendering="crispEdges" opacity="0.2">
+  <!-- Original seasonal scene, centered at the top and kept at native proportions -->
+  <g transform="translate(18 400)">
+
+  <!-- Morning sun and cloud -->
+  <path fill="#f3c64e" d="M126 8h9v5h6v8h-6v5h-9v-4h-5v-9h5z"/>
+  <path fill="#fff0b8" d="M127 9h5v4h5v6h-5v5h-5v-4h-4v-7h4z"/>
+  <path fill="#ffffff" d="M20 21h7v-4h13v4h6v6h-5v4H25v-4h-5z"/>
+  <path fill="#d9e9f1" d="M20 27h20v2H25v2h-5z"/>
+
+  <!-- Stack of colorful books -->
+  <path fill="#254f78" d="M18 60h42v8H18z"/>
+  <path fill="#3d7ca4" d="M22 61h34v5H22z"/>
+  <path fill="#fff0b8" d="M25 61h3v5h-3zM48 61h3v5h-3z"/>
+  <path fill="#dc7651" d="M22 50h39v9H22z"/>
+  <path fill="#f2a16f" d="M26 51h31v6H26z"/>
+  <path fill="#fff0b8" d="M29 51h3v6h-3zM51 51h3v6h-3z"/>
+  <path fill="#457d58" d="M17 41h43v8H17z"/>
+  <path fill="#72a86d" d="M21 42h35v5H21z"/>
+  <path fill="#fff0b8" d="M24 42h3v5h-3zM49 42h3v5h-3z"/>
+
+  <!-- School backpack -->
+  <path fill="#245b84" d="M73 39h9v-7h24v7h9v8h5v28h-6v7H73v-7h-6V47h6z"/>
+  <path fill="#3e83aa" d="M79 40h26v6h6v24h-6v7H77v-7h-5V47h7z"/>
+  <path fill="#f3c64e" d="M84 48h15v3H84zM83 58h18v12H83z"/>
+  <path fill="#dc7651" d="M88 60h8v8h-8z"/>
+  <path fill="#fff0b8" d="M89 61h6v2h-6z"/>
+  <path fill="#183d5b" d="M75 48h4v18h-4zM104 48h4v18h-4z"/>
+
+  <!-- Pencil and apple -->
+  <path fill="#edbd3e" d="M125 39h8v34h-8z"/>
+  <path fill="#e77b4c" d="M125 39h8v6h-8zM125 69h8v5h-8z"/>
+  <path fill="#f7df9b" d="M127 45h4v22h-4z"/>
+  <path fill="#3f7f4d" d="M139 57h6v-4h7v4h5v9h-5v6h-12v-5h-4v-7h4z"/>
+  <path fill="#d64d4d" d="M139 59h6v-4h5v4h5v7h-5v5h-10v-4h-4v-5h3z"/>
+  <path fill="#f5a15d" d="M142 59h3v8h-3z"/>
+  <path fill="#fff0b8" d="M146 60h3v3h-3z"/>
+
+  <!-- Grounded pixel shadow -->
+  <path fill="#dceaf2" d="M14 79h15v-3h25v3h13v3H14zM70 82h45v3H70zM121 79h20v-3h18v4h-8v4h-30z"/>
+
+  </g>
+<!-- Classroom supplies scattered down the page -->
+  <path fill="#edbd3e" d="M27 27h7v-5h6v5h7v35h-7v6h-6v-6h-7z"/>
+  <path fill="#f7df9b" d="M32 32h3v25h-3z"/>
+  <path fill="#e77b4c" d="M420 29h8v-6h6v6h8v30h-8v6h-6v-6h-8z"/>
+  <path fill="#f7df9b" d="M426 34h3v20h-3z"/>
+  <path fill="#254f78" d="M73 108h51v9H73zM82 98h43v8H82zM389 118h49v9h-49zM395 108h47v8h-47z"/>
+  <path fill="#dc7651" d="M78 119h45v8H78zM395 129h48v8h-48z"/>
+  <path fill="#fff0b8" d="M86 99h4v8h-4zM111 99h4v8h-4zM83 110h4v8h-4zM418 109h4v8h-4z"/>
+  <path fill="#3f7f4d" d="M33 250h8v-5h8v5h6v10h-6v12H35v-7h-5v-10h3z"/>
+  <path fill="#d64d4d" d="M35 252h8v-4h5v4h6v8h-5v8H37v-6h-4v-7h2z"/>
+  <path fill="#f5a15d" d="M40 253h3v10h-3z"/>
+  <path fill="#254f78" d="M406 244h48v7h-48zM412 251h7v35h-7zM443 251h7v35h-7zM400 286h61v7h-61z"/>
+  <path fill="#f3c64e" d="M400 243h61v4h-61zM423 251h15v4h-15z"/>
+  <path fill="#dc7651" d="M72 452h59v9H72zM78 441h52v9H78zM386 477h59v9h-59zM393 466h52v9h-52z"/>
+  <path fill="#457d58" d="M79 463h44v7H79zM393 488h44v7h-44z"/>
+  <path fill="#fff0b8" d="M87 442h4v8h-4zM113 442h4v8h-4zM401 467h4v8h-4zM428 467h4v8h-4z"/>
+  <path fill="#edbd3e" d="M38 693h9v-5h7v5h9v43h-9v5h-7v-5h-9zM425 712h9v-5h7v5h9v40h-9v5h-7v-5h-9z"/>
+  <path fill="#f7df9b" d="M45 700h3v31h-3zM432 719h3v28h-3z"/>
+  <path fill="#245b84" d="M372 927h9v-7h25v7h8v9h5v31h-6v7h-37v-7h-6v-31h5z"/>
+  <path fill="#3e83aa" d="M381 929h25v7h6v24h-6v7h-28v-7h-5v-24h8z"/>
+  <path fill="#f3c64e" d="M384 940h17v4h-17zM383 951h20v11h-20z"/>
+  <path fill="#dc7651" d="M389 953h8v7h-8z"/>
+  <path fill="#254f78" d="M45 1150h52v8H45zM53 1138h7v12h-7zM83 1138h7v12h-7zM404 1191h52v8h-52zM412 1179h7v12h-7zM442 1179h7v12h-7z"/>
+  <path fill="#d64d4d" d="M228 1372h8v-6h7v6h8v18h-8v7h-7v-7h-8z"/>
+  <path fill="#3f7f4d" d="M235 1368h5v6h-5z"/>
+  <path fill="#fff0b8" d="M234 1375h5v7h-5z"/>
+
+  <!-- Open notebooks and loose sheets -->
+  <path fill="#fff0b8" d="M69 172h30v38H69zM99 172h30v38H99z"/>
+  <path fill="#254f78" d="M96 172h5v38h-5zM75 180h15v2H75zM75 187h15v2H75zM75 194h15v2H75zM105 180h18v2h-18zM105 187h18v2h-18zM105 194h18v2h-18z"/>
+  <path fill="#dc7651" d="M73 176h4v30h-4zM121 176h4v30h-4z"/>
+  <path fill="#f3c64e" d="M397 202h34v26h-34zM403 196h34v26h-34z"/>
+  <path fill="#fff0b8" d="M407 201h21v2h-21zM401 208h27v2h-27zM411 215h17v2h-17z"/>
+  <!-- Globe and stand -->
+  <g transform="translate(230 0)">
+  <path fill="#3d7ca4" d="M218 338h39v39h-39z"/>
+  <path fill="#72a86d" d="M225 344h11v9h-11zM241 355h10v11h-10zM224 363h9v8h-9z"/>
+  <path fill="#fff0b8" d="M235 377h5v16h-5zM225 392h26v5h-26z"/>
+  <path fill="#254f78" d="M212 343h5v28h-5z"/>
+  </g>
+  <!-- Colorful pencil cup -->
+  <path fill="#dc7651" d="M407 420h42v34h-42zM402 416h52v6h-52z"/>
+  <path fill="#edbd3e" d="M411 395h6v22h-6zM423 387h6v30h-6zM436 398h6v19h-6z"/>
+  <path fill="#254f78" d="M411 395h6v5h-6zM423 387h6v5h-6zM436 398h6v5h-6z"/>
+  <path fill="#f7df9b" d="M411 400h6v13h-6zM423 392h6v20h-6zM436 403h6v10h-6z"/>
+  <!-- A calculator and ruler -->
+  <path fill="#254f78" d="M67 571h34v48H67z"/>
+  <path fill="#fff0b8" d="M73 578h22v9H73z"/>
+  <path fill="#f3c64e" d="M73 592h7v7h-7zM85 592h7v7h-7zM73 604h7v7h-7zM85 604h7v7h-7z"/>
+  <path fill="#dc7651" d="M386 635h59v8h-59zM392 643v-5h3v5M402 643v-5h3v5M412 643v-5h3v5M422 643v-5h3v5M432 643v-5h3v5"/>
+  <!-- Paper planes -->
+  <path fill="#d9e9f1" d="M93 786h39l-28 21-4-12z"/>
+  <path fill="#3d7ca4" d="M100 795l32-9-28 21 2-11z"/>
+  <path fill="#d9e9f1" d="M380 822h39l-28 21-4-12z"/>
+  <path fill="#3d7ca4" d="M387 831l32-9-28 21 2-11z"/>
+  <!-- School bell and little stars -->
+  <path fill="#f3c64e" d="M231 1005h27v5h5v24h-5v5h-27v-5h-5v-24h5zM236 997h17v8h-17zM238 1040h13v5h-13z"/>
+  <path fill="#dc7651" d="M241 1039h7v7h-7z"/>
+  <path fill="#fff0b8" d="M84 1112h4v8h-4zM82 1114h8v4h-8zM428 1080h4v8h-4zM426 1082h8v4h-8zM299 1160h4v8h-4zM297 1162h8v4h-8z"/>
+  <!-- More stacked books and an apple -->
+  <path fill="#457d58" d="M53 1324h45v9H53zM61 1314h42v8H61zM69 1304h38v8H69z"/>
+  <path fill="#fff0b8" d="M60 1325h4v7h-4zM68 1315h4v6h-4zM77 1305h4v6h-4z"/>
+  <path fill="#3f7f4d" d="M410 1402h8v-5h8v5h6v10h-6v12h-14v-7h-5v-10h3z"/>
+  <path fill="#d64d4d" d="M412 1404h8v-4h5v4h6v8h-5v8h-12v-6h-4v-7h2z"/>
+  <path fill="#f5a15d" d="M417 1405h3v9h-3z"/>
+
+  <!-- Tiny school badges and a bright ruler mark -->
+  <path fill="#f3c64e" d="M267 1450h4v8h-4zM265 1452h8v4h-8z"/>
+  <path fill="#254f78" d="M455 1030h35v7h-35zM462 1037v-5h3v5M472 1037v-5h3v5M482 1037v-5h3v5"/>
+  <path fill="#dc7651" d="M86 925h32v5H86zM91 920h4v5h-4zM102 920h4v5h-4zM113 920h4v5h-4z"/>
+
+  <!-- A chalkboard and a small golden school badge -->
+  <path fill="#254f78" d="M214 1250h63v42h-63zM208 1245h75v6h-75zM225 1292h5v12h-5zM260 1292h5v12h-5zM219 1304h52v5h-52z"/>
+  <path fill="#72a86d" d="M222 1260h46v3h-46zM224 1270h32v3h-32zM222 1280h40v3h-40z"/>
+  <path fill="#f3c64e" d="M266 1260h4v4h-4zM276 1418h4v8h-4zM274 1420h8v4h-8z"/>
+</svg>

@@ -1262,6 +1262,20 @@
   },
   "settings": {
     "title": "Settings",
+    "appearance": "Interface appearance",
+    "theme": "Visual theme",
+    "theme_help": "This choice is saved only in this browser.",
+    "theme_auto_help": "Local calendar by month: Carnival in February; Spring in April; Summer holidays June–August; Back to school in September; Halloween in October; Christmas in December. Classic applies in January, March, May, and November.",
+    "themes": {
+      "auto": "Automatic (by date)",
+      "default": "Classic",
+      "noel": "Christmas",
+      "halloween": "Halloween",
+      "spring": "Spring",
+      "carnival": "Carnival",
+      "backToSchool": "Back to school",
+      "summerHolidays": "Summer holidays"
+    },
     "tabs": {
       "general": "General",
       "catalog": "Catalog",

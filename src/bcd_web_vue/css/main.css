@@ -410,6 +410,10 @@ h6 { font-size: var(--bcd-font-size-base); }
 }
 
 /* Brand Logo */
+.sidebar-brand-icon {
+    color: var(--bcd-primary);
+}
+
 .brand-logo {
     padding: 1.5rem 1rem;
     display: flex;
@@ -670,6 +674,8 @@ h6 { font-size: var(--bcd-font-size-base); }
 
 .form-control:focus,
 .form-select:focus {
+    background-color: var(--bcd-surface);
+    color: var(--bcd-text-main);
     border-color: var(--bcd-border-focus);
     box-shadow: var(--bcd-shadow-focus);
     outline: none;
@@ -683,6 +689,56 @@ h6 { font-size: var(--bcd-font-size-base); }
 .form-control[readonly] {
     background-color: var(--bcd-surface-soft);
     color: var(--bcd-text-muted);
+}
+
+/* Bootstrap's range thumb is hard-coded blue; bind it to the active BCD theme. */
+.form-range {
+    accent-color: var(--bcd-primary);
+}
+
+.form-range::-webkit-slider-runnable-track {
+    background-color: var(--bcd-border-strong);
+}
+
+.form-range::-moz-range-track {
+    background-color: var(--bcd-border-strong);
+}
+
+.form-range::-webkit-slider-thumb {
+    background-color: var(--bcd-primary);
+}
+
+.form-range::-moz-range-thumb {
+    background-color: var(--bcd-primary);
+}
+
+.form-range:focus::-webkit-slider-thumb {
+    background-color: var(--bcd-primary);
+    box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--bcd-primary) 25%, transparent);
+}
+
+.form-range:focus::-moz-range-thumb {
+    background-color: var(--bcd-primary);
+    box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--bcd-primary) 25%, transparent);
+}
+
+.form-range::-moz-range-progress {
+    background-color: var(--bcd-primary);
+}
+
+/* Field-value selections use one consistent accent rather than Bootstrap's fixed blue/green utilities. */
+.notice-enrichment-review .enrichment-choice-selected {
+    border-color: var(--bcd-primary) !important;
+    background-color: var(--bcd-primary-subtle);
+}
+
+.notice-enrichment-review .enrichment-choice-unselected {
+    border-color: var(--bcd-border) !important;
+    background-color: var(--bcd-surface);
+}
+
+.notice-enrichment-review .enrichment-choice-value-selected {
+    color: var(--bcd-primary) !important;
 }
 
 /* Form Check (Checkboxes & Radios) */
@@ -805,10 +861,48 @@ h6 { font-size: var(--bcd-font-size-base); }
     color: var(--bcd-white);
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled),
+.btn-primary:focus-visible,
+.btn-primary:active:not(:disabled),
+.btn-primary.active,
+.show > .btn-primary.dropdown-toggle {
     background-color: var(--bcd-primary-hover);
     border-color: var(--bcd-primary-hover);
+    color: var(--bcd-white);
     box-shadow: var(--bcd-shadow-primary);
+}
+
+/* Bootstrap's info button uses a fixed cyan; follow the BCD info/theme token. */
+.btn-info {
+    background-color: var(--bcd-info);
+    border-color: var(--bcd-info);
+    color: var(--bcd-white);
+}
+
+.btn-info:hover,
+.btn-info:focus-visible {
+    background-color: color-mix(in srgb, var(--bcd-info) 88%, #000);
+    border-color: color-mix(in srgb, var(--bcd-info) 88%, #000);
+    color: var(--bcd-white);
+}
+
+.btn-info:focus-visible {
+    box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--bcd-info) 25%, transparent);
+}
+
+.btn-info:active:not(:disabled),
+.btn-info.active {
+    background-color: color-mix(in srgb, var(--bcd-info) 78%, #000);
+    border-color: color-mix(in srgb, var(--bcd-info) 78%, #000);
+    color: var(--bcd-white);
+}
+
+.btn-info:disabled,
+.btn-info.disabled {
+    background-color: var(--bcd-info);
+    border-color: var(--bcd-info);
+    color: var(--bcd-white);
+    opacity: 0.65;
 }
 
 .btn-outline-primary {
@@ -817,14 +911,31 @@ h6 { font-size: var(--bcd-font-size-base); }
     color: var(--bcd-primary);
 }
 
-.btn-outline-primary:hover {
+.btn-outline-primary:hover,
+.btn-outline-primary:active:not(:disabled),
+.btn-outline-primary.active,
+.show > .btn-outline-primary.dropdown-toggle {
     background-color: var(--bcd-primary);
     border-color: var(--bcd-primary);
     color: var(--bcd-white);
 }
 
-.btn-outline-primary:hover i {
+.btn-outline-primary:hover i,
+.btn-outline-primary:active:not(:disabled) i,
+.btn-outline-primary.active i,
+.show > .btn-outline-primary.dropdown-toggle i {
     color: var(--bcd-white);
+}
+
+.btn-outline-primary:focus,
+.btn-outline-primary:focus-visible {
+    border-color: var(--bcd-primary);
+    box-shadow: var(--bcd-shadow-focus);
+}
+
+.btn-outline-primary:focus-visible:not(:hover):not(:active) {
+    background-color: var(--bcd-primary-subtle);
+    color: var(--bcd-primary);
 }
 
 .btn-outline-secondary {
@@ -871,8 +982,89 @@ h6 { font-size: var(--bcd-font-size-base); }
     color: var(--bcd-white);
 }
 
+.btn-outline-success {
+    background-color: transparent;
+    border-color: var(--bcd-success);
+    color: var(--bcd-success);
+}
+
+.btn-outline-success:hover,
+.btn-outline-success:focus-visible,
+.btn-outline-success:active:not(:disabled),
+.btn-outline-success.active,
+.show > .btn-outline-success.dropdown-toggle {
+    background-color: var(--bcd-success);
+    border-color: var(--bcd-success);
+    color: var(--bcd-white);
+}
+
+.btn-outline-success:focus-visible {
+    box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--bcd-success) 25%, transparent);
+}
+
 .btn {
     font-size: var(--bcd-font-size-base);
+}
+
+/* Keep keyboard focus rings consistent with the active theme on every button. */
+.btn:focus-visible {
+    outline: none;
+    box-shadow: var(--bcd-shadow-focus);
+}
+
+/* Override Bootstrap's static pressed colors for the remaining themed variants. */
+.btn-success:hover:not(:disabled),
+.btn-success:focus-visible,
+.btn-success:active:not(:disabled),
+.btn-success.active,
+.show > .btn-success.dropdown-toggle {
+    background-color: color-mix(in srgb, var(--bcd-success) 88%, #000);
+    border-color: color-mix(in srgb, var(--bcd-success) 88%, #000);
+    color: var(--bcd-white);
+}
+
+.btn-danger:hover:not(:disabled),
+.btn-danger:focus-visible,
+.btn-danger:active:not(:disabled),
+.btn-danger.active,
+.show > .btn-danger.dropdown-toggle {
+    background-color: color-mix(in srgb, var(--bcd-danger) 88%, #000);
+    border-color: color-mix(in srgb, var(--bcd-danger) 88%, #000);
+    color: var(--bcd-white);
+}
+
+.btn-warning {
+    background-color: var(--bcd-warning);
+    border-color: var(--bcd-warning);
+    color: var(--bcd-text-main);
+}
+
+.btn-warning:hover:not(:disabled),
+.btn-warning:focus-visible,
+.btn-warning:active:not(:disabled),
+.btn-warning.active,
+.show > .btn-warning.dropdown-toggle {
+    background-color: color-mix(in srgb, var(--bcd-warning) 88%, #000);
+    border-color: color-mix(in srgb, var(--bcd-warning) 88%, #000);
+    color: var(--bcd-text-main);
+}
+
+.btn-outline-secondary:focus-visible,
+.btn-outline-secondary:active:not(:disabled),
+.btn-outline-secondary.active,
+.show > .btn-outline-secondary.dropdown-toggle {
+    background-color: var(--bcd-primary);
+    border-color: var(--bcd-primary);
+    color: var(--bcd-white);
+}
+
+.btn-outline-danger:focus-visible,
+.btn-outline-danger:active:not(:disabled),
+.btn-outline-danger.active,
+.show > .btn-outline-danger.dropdown-toggle {
+    background-color: var(--bcd-danger);
+    border-color: var(--bcd-danger);
+    color: var(--bcd-white);
 }
 
 .btn-sm {
@@ -993,6 +1185,9 @@ h6 { font-size: var(--bcd-font-size-base); }
 }
 
 .table {
+    --bs-table-bg: var(--bcd-surface);
+    --bs-table-striped-bg: var(--bcd-table-stripe);
+
     font-size: var(--bcd-font-size-base);
     border-collapse: separate;
     border-spacing: 0;
@@ -1078,6 +1273,54 @@ h6 { font-size: var(--bcd-font-size-base); }
     background-color: var(--bcd-info-subtle);
     border-color: var(--bcd-info);
     color: var(--bcd-info-text);
+}
+
+.backup-status-filename {
+    color: inherit;
+    opacity: 0.8;
+}
+
+/* Highlight the local collection with the active primary palette, not Bootstrap green. */
+html[data-bcd-theme] .collections-local-card {
+    border-color: var(--bcd-primary);
+}
+
+html[data-bcd-theme] .collections-local-card .collections-local-header {
+    background-color: var(--bcd-primary);
+    border-bottom-color: var(--bcd-primary);
+    color: var(--bcd-white);
+}
+
+.collections-local-header i {
+    color: inherit;
+}
+
+/* Theme-aware selection and neutral labels in the catalog merge modal. */
+.merge-records-modal .list-group-item.merge-record-target.active {
+    background-color: var(--bcd-primary-subtle);
+    border-color: var(--bcd-border);
+    color: var(--bcd-primary);
+}
+
+.merge-records-modal .list-group-item.merge-record-target.active:hover,
+.merge-records-modal .list-group-item.merge-record-target.active:focus {
+    background-color: color-mix(in srgb, var(--bcd-primary-subtle) 72%, var(--bcd-surface));
+    color: var(--bcd-primary);
+}
+
+.merge-record-target-details {
+    color: var(--bcd-text-muted);
+}
+
+.merge-record-target-badge {
+    background-color: var(--bcd-primary-subtle);
+    color: var(--bcd-primary);
+}
+
+.merge-record-neutral-badge {
+    background-color: var(--bcd-surface-soft);
+    border: 1px solid var(--bcd-border);
+    color: var(--bcd-text-muted);
 }
 
 /* ============================================================
@@ -1456,6 +1699,52 @@ h6 { font-size: var(--bcd-font-size-base); }
     border-color: var(--bcd-border) var(--bcd-border) var(--bcd-surface);
     color: var(--bcd-primary);
     font-weight: 650;
+}
+
+/* Bootstrap's built-in nav-pills color is static; use the current BCD theme. */
+.inventory-page .nav-pills .nav-link {
+    color: var(--bcd-text-muted);
+}
+
+.inventory-page .nav-pills .nav-link:hover,
+.inventory-page .nav-pills .nav-link:focus-visible {
+    color: var(--bcd-primary);
+}
+
+.inventory-page .nav-pills .nav-link.active {
+    background-color: var(--bcd-primary);
+    color: var(--bcd-white);
+}
+
+/* Theme-aware Bootstrap pagination controls and current-page state. */
+.page-link {
+    background-color: var(--bcd-surface);
+    border-color: var(--bcd-border);
+    color: var(--bcd-primary);
+}
+
+.page-link:hover,
+.page-link:focus-visible {
+    background-color: var(--bcd-primary-subtle);
+    border-color: var(--bcd-border-strong);
+    color: var(--bcd-primary-hover);
+}
+
+.page-link:focus-visible {
+    box-shadow: var(--bcd-shadow-focus);
+}
+
+.page-item.active .page-link {
+    background-color: var(--bcd-primary);
+    border-color: var(--bcd-primary);
+    color: var(--bcd-white);
+}
+
+.page-item.disabled .page-link,
+.page-link:disabled {
+    background-color: var(--bcd-surface-soft);
+    border-color: var(--bcd-border);
+    color: var(--bcd-text-light);
 }
 
 /* List transitions (for search results) */

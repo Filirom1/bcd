@@ -375,10 +375,10 @@ export default defineComponent({
                                 <div class="col-12 col-md-2 fw-semibold small">{{ t('catalog.notice_enrichment.fields.' + change.field) }}</div>
                                 <div v-if="!isCataloging || hasCurrentFieldValue(change.current)"
                                     class="col-12 col-md-5" data-testid="current-field-value">
-                                    <div :class="['border rounded p-2 h-100', change.choice === 'keep_current' ? 'border-primary bg-primary-subtle' : 'border-light']">
+                                    <div :class="['border rounded p-2 h-100', change.choice === 'keep_current' ? 'enrichment-choice-selected' : 'enrichment-choice-unselected']">
                                         <div class="small text-muted mb-1">{{ t('catalog.notice_enrichment.current_value') }}</div>
                                         <button v-if="editingFieldKey !== change.currentEditKey" type="button"
-                                            :class="['btn btn-sm w-100 text-start text-break p-0', change.choice === 'keep_current' ? 'text-primary fw-semibold' : 'text-body']"
+                                            :class="['btn btn-sm w-100 text-start text-break p-0', change.choice === 'keep_current' ? 'enrichment-choice-value-selected fw-semibold' : 'text-body']"
                                             :disabled="busy"
                                             :aria-pressed="change.choice === 'keep_current'"
                                             @click="selectFieldValue(change, 'keep_current')">
@@ -423,10 +423,10 @@ export default defineComponent({
                                 </div>
                                 <div :class="['col-12', !isCataloging || hasCurrentFieldValue(change.current) ? 'col-md-5' : 'col-md-10']"
                                     data-testid="proposed-field-value">
-                                    <div :class="['border rounded p-2 h-100', change.choice === 'use_proposed' ? 'border-success bg-success-subtle' : 'border-light']">
+                                    <div :class="['border rounded p-2 h-100', change.choice === 'use_proposed' ? 'enrichment-choice-selected' : 'enrichment-choice-unselected']">
                                         <div class="small text-muted mb-1">{{ t('catalog.notice_enrichment.proposed_value') }}</div>
                                         <button v-if="editingFieldKey !== change.proposedEditKey" type="button"
-                                            :class="['btn btn-sm w-100 text-start text-break p-0', change.choice === 'use_proposed' ? 'text-success fw-semibold' : 'text-body']"
+                                            :class="['btn btn-sm w-100 text-start text-break p-0', change.choice === 'use_proposed' ? 'enrichment-choice-value-selected fw-semibold' : 'text-body']"
                                             :disabled="busy"
                                             :aria-pressed="change.choice === 'use_proposed'"
                                             @click="selectFieldValue(change, 'use_proposed')">

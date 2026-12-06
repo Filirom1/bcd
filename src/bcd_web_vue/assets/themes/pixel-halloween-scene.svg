@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 1536" shape-rendering="crispEdges" opacity="0.2">
+  <title>Halloween pixel-art panorama</title>
+
+  <!-- Soft, separated ground shadows on either side of the central scene -->
+  <path fill="#ded3e8" d="M7 86h22v-3h13v3h22v-2h16v2h27v-3h14v3h28v-2h17v12H7zM337 87h17v-3h15v3h25v-2h16v2h24v-3h15v3h22v-2h17v11H337z"/>
+  <path fill="#c7b6d7" d="M14 92h27v-3h17v3h32v-2h16v2h26v-3h17v3h19v4H14zM348 92h20v-3h17v3h27v-2h15v2h32v-3h17v3h20v4H348z"/>
+
+  <!-- Left: little haunted house -->
+  <path fill="#392744" d="M18 61h6v-6h6v-6h6v-6h7v7h6v5h6v6h7v27H18z"/>
+  <path fill="#4d3b62" d="M24 61h6v-5h6v-6h6v6h6v5h7v22H24z"/>
+  <path fill="#f4c95d" d="M29 65h7v8h-7zM46 65h7v8h-7zM36 78h7v10h-7z"/>
+  <path fill="#392744" d="M31 67h3v4h-3zM48 67h3v4h-3z"/>
+  <path fill="#ef7a24" d="M39 80h3v3h-3z"/>
+  <path fill="#392744" d="M49 50h5v-8h7v12h-5v-5h-7z"/>
+
+  <!-- Left: cemetery markers -->
+  <path fill="#b8a7c8" d="M77 76v-8h3v-4h8v4h3v8h3v11H74V76zM101 76v-6h3v-4h7v4h3v6h3v11H98V76z"/>
+  <path fill="#76538d" d="M83 70h2v9h-2zM80 73h8v2h-8zM106 72h2v8h-2zM103 75h8v2h-8z"/>
+
+  <!-- Left: pumpkin and autumn leaves -->
+  <path fill="#5b783d" d="M143 71h7v-6h7v6h5v6h-5v4h-8v-4h-6z"/>
+  <path fill="#ef7a24" d="M137 76h6v-4h8v-3h11v3h7v4h5v11h-5v4h-27v-4h-5z"/>
+  <path fill="#ff9a35" d="M145 74h4v17h-4zM158 73h4v18h-4z"/>
+  <path fill="#d85a1d" d="M137 78h4v8h-4zM170 78h4v8h-4z"/>
+  <path fill="#392744" d="M144 79h7l-3 5zM160 79h7l-3 5zM151 86h9v2h-2v2h-5v-2h-2z"/>
+  <path fill="#a84636" d="M9 78h5v-4h5v5h-4v5H9zM115 69h4v-4h5v5h-4v5h-5z"/>
+
+  <!-- Left sky: stars and a flying bat -->
+  <path fill="#f4c95d" d="M21 21h3v6h-3zM19 23h7v3h-7zM67 31h3v6h-3zM65 33h7v3h-7zM157 24h3v6h-3zM155 26h7v3h-7z"/>
+  <path fill="#4d3b62" d="M45 29h4v4h4v4h-4v4h-4v-3h-4v3h-4v-4h-4v-4h4v-4h4v3h4zM111 30h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5z"/>
+
+  <!-- Right: black cat watching the moon -->
+  <path fill="#392744" d="M367 68h5v-7h5v-9h5v-5h5v6h5v4h5v-5h5v10h6v17h-5v7h-27v-6h-4z"/>
+  <path fill="#392744" d="M369 77h-6v-7h4v4h5v5zM395 83h5v6h-5zM376 83h5v6h-5z"/>
+  <path fill="#f4c95d" d="M378 64h3v4h-3zM393 64h3v4h-3z"/>
+  <path fill="#ef7a24" d="M383 72h7v2h-7z"/>
+
+  <!-- Right: little witch hat and jack-o'-lantern -->
+  <path fill="#4d3b62" d="M445 62h10v-5h5v-5h4v-5h4v-6h5v7h4v8h5v5h7v4h-34v-3h-10z"/>
+  <path fill="#76538d" d="M467 47h4v7h-4zM462 58h19v2h-19z"/>
+  <path fill="#5b783d" d="M465 75h6v-5h7v5h5v5h-5v4h-8v-4h-5z"/>
+  <path fill="#ef7a24" d="M460 80h6v-4h8v-3h11v3h7v4h5v10h-5v4h-27v-4h-5z"/>
+  <path fill="#ff9a35" d="M469 78h4v17h-4zM482 77h4v18h-4z"/>
+  <path fill="#d85a1d" d="M460 82h4v7h-4zM493 82h4v7h-4z"/>
+  <path fill="#392744" d="M467 83h7l-3 5zM483 83h7l-3 5zM474 89h9v2h-2v2h-5v-2h-2z"/>
+
+  <!-- Right: small tombstone and falling leaves -->
+  <path fill="#b8a7c8" d="M426 78v-8h3v-4h8v4h3v8h3v9h-20v-9z"/>
+  <path fill="#76538d" d="M432 71h2v8h-2zM429 74h8v2h-8z"/>
+  <path fill="#d89a3d" d="M342 75h3v5h-3zM345 72h5v3h-5zM410 48h3v5h-3zM413 45h5v3h-5z"/>
+
+  <!-- Right sky: web, stars, and a flying bat -->
+  <path fill="none" stroke="#76538d" stroke-width="1" d="M487 7h24M511 7v24M495 7l16 16M511 7 495 23M503 7v16M511 15h-8"/>
+  <path fill="#4d3b62" d="M350 32h4v-4h4v4h4v-4h4v4h4v5h-4v4h-4v-3h-4v3h-4v-4h-4zM427 28h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5z"/>
+  <path fill="#f4c95d" d="M383 18h3v6h-3zM381 20h7v3h-7zM461 25h3v6h-3zM459 27h7v3h-7zM477 36h3v6h-3zM475 38h7v3h-7z"/>
+
+  <!-- Original central Halloween scene, kept at its original scale -->
+  <g transform="translate(350 150)">
+    <!-- Moonlit sky details -->
+    <path fill="#f4c95d" d="M91 8h8v4h5v5h-4v5h-5v4h-8v-4h-5v-5h5v-5h4z"/>
+    <path fill="#fff1bd" d="M91 8h4v4h4v5h-4v5h-4v-4h-4v-5h4z"/>
+    <path fill="#4d3b62" d="M24 16h4v4h4v4h-4v4h-4v-4h-4v-4h4zM113 34h3v5h5v3h-5v5h-3v-5h-5v-3h5z"/>
+    <path fill="#f4c95d" d="M45 9h3v6h-3zM43 11h7v3h-7zM12 40h3v6h-3zM10 42h7v3h-7z"/>
+
+    <!-- Tiny flying bats -->
+    <path fill="#392744" d="M49 27h4v-4h4v4h4v-4h4v4h4v5h-4v4h-4v-3h-4v3h-4v-4h-4zM87 39h4v-4h4v4h4v-4h4v4h4v5h-4v4h-4v-3h-4v3h-4v-4h-4z"/>
+
+    <!-- Soft pixel ground and shadow -->
+    <path fill="#ded3e8" d="M9 83h16v-4h12v4h17v-3h14v3h18v-5h14v5h15v-3h9v16H9z"/>
+    <path fill="#c7b6d7" d="M18 91h19v-3h17v3h24v-4h15v4h21v-3h11v8H18z"/>
+
+    <!-- Friendly little ghost -->
+    <path fill="#d9cbe5" d="M67 42h5v-5h18v5h5v22h-5v5h-6v-5h-6v5h-5v-5h-6z"/>
+    <path fill="#fff8ec" d="M70 41h5v-4h12v4h5v21h-5v4h-5v-4h-5v4h-5v-4h-2z"/>
+    <path fill="#4d3b62" d="M75 48h3v5h-3zM85 48h3v5h-3zM78 57h7v2h-7z"/>
+
+    <!-- Jack-o'-lantern -->
+    <path fill="#5b783d" d="M31 59h7v-6h8v6h5v7h-5v5h-8v-5h-7z"/>
+    <path fill="#ef7a24" d="M27 65h7v-5h8v-3h12v3h8v5h6v16h-6v5H34v-5h-7z"/>
+    <path fill="#ff9a35" d="M36 61h6v24h-6zM51 60h6v25h-6z"/>
+    <path fill="#d85a1d" d="M27 68h5v12h-5zM62 68h6v12h-6z"/>
+    <path fill="#392744" d="M35 68h8l-4 7zM52 68h8l-4 7zM41 77h12v3h-3v3h-6v-3h-3z"/>
+    <path fill="#fff0bd" d="M31 64h3v3h-3zM58 64h4v3h-4z"/>
+
+    <!-- A couple of autumn leaves -->
+    <path fill="#a84636" d="M18 77h5v-4h5v5h-4v5h-6zM105 79h5v-4h5v5h-4v5h-6z"/>
+    <path fill="#d89a3d" d="M21 76h3v5h-3zM108 78h3v5h-3z"/>
+  </g>
+
+  <!-- Lower, one-off details continue the illustration down the page -->
+  <path fill="#f4c95d" d="M56 132h9v-5h12v5h7v11h-4v9h-8v5H59v-5h-7v-9h4z"/>
+  <path fill="#fff1bd" d="M64 133h6v-5h5v8h5v7h-4v6h-6v4h-6v-4h-4v-7h5v-5z"/>
+  <path fill="#4d3b62" d="M128 142h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5zM279 128h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5zM448 157h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5z"/>
+  <path fill="#d9cbe5" d="M202 143h5v-5h17v5h5v22h-5v6h-6v-5h-6v5h-5v-5h-5z"/>
+  <path fill="#fff8ec" d="M205 142h5v-4h11v4h5v20h-5v5h-5v-4h-5v4h-5v-4h-1z"/>
+  <path fill="#4d3b62" d="M210 149h3v5h-3zM220 149h3v5h-3zM213 158h7v2h-7z"/>
+  <path fill="#d89a3d" d="M351 164h36v3h-36zM360 159h5v5h-5zM372 156h5v8h-5zM385 159h5v5h-5z"/>
+  <path fill="#392744" d="M363 157h5v-7h4v-5h4v7h5v-5h4v8h5v5h-27z"/>
+
+  <!-- A small pumpkin and a crooked tree -->
+  <path fill="#392744" d="M293 244h5v-9h4v-8h4v-7h5v9h5v-6h4v9h6v5h-6v5h-5v-5h-4v10h-5v-5h-4v12h-5v-9h-4z"/>
+  <path fill="#5b783d" d="M81 273h7v-6h7v6h5v6h-5v4h-8v-4h-6z"/>
+  <path fill="#ef7a24" d="M75 279h6v-4h8v-3h11v3h7v4h5v11h-5v4H81v-4h-6z"/>
+  <path fill="#ff9a35" d="M83 277h4v18h-4zM96 276h4v19h-4z"/>
+  <path fill="#392744" d="M82 282h7l-3 5zM98 282h7l-3 5zM89 289h9v2h-2v2h-5v-2h-2z"/>
+  <path fill="#f4c95d" d="M42 239h3v6h-3zM40 241h7v3h-7zM156 220h3v6h-3zM154 222h7v3h-7zM438 250h3v6h-3zM436 252h7v3h-7z"/>
+  <path fill="#4d3b62" d="M178 236h4v-4h4v4h4v-4h4v4h4v5h-4v4h-4v-3h-4v3h-4v-4h-4zM398 224h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5z"/>
+
+  <!-- Graveyard and a sleepy black cat -->
+  <path fill="#b8a7c8" d="M126 340v-9h4v-5h10v5h4v9h4v12h-26v-12zM158 344v-7h4v-5h8v5h4v7h4v9h-24v-9z"/>
+  <path fill="#76538d" d="M135 332h2v10h-2zM131 336h10v2h-10zM164 340h2v8h-2zM161 343h8v2h-8z"/>
+  <path fill="#392744" d="M341 335h6v-11h5v-6h5v7h5v-5h5v9h7v17h-5v7h-28v-6h-5zM344 345h-7v-7h4v4h5v5zM352 355h5v6h-5zM371 355h5v6h-5z"/>
+  <path fill="#f4c95d" d="M353 332h3v4h-3zM368 332h3v4h-3z"/>
+  <path fill="#4d3b62" d="M52 324h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5zM226 314h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5zM454 362h4v-4h4v4h4v-4h4v4h4v5h-4v4h-4v-3h-4v3h-4v-4h-4z"/>
+
+  <!-- A tiny haunted tower with glowing windows -->
+  <g transform="translate(-195 0)">
+  <path fill="#392744" d="M213 408h6v-17h6v-12h7v-12h8v10h7v8h6v23h7v43h-47z"/>
+  <path fill="#4d3b62" d="M220 410h10v-17h7v-11h5v13h7v17h6v35h-35z"/>
+  <path fill="#f4c95d" d="M226 417h6v8h-6zM245 417h6v8h-6zM236 433h7v12h-7z"/>
+  <path fill="#392744" d="M228 419h2v4h-2zM247 419h2v4h-2z"/>
+  <path fill="#76538d" d="M231 375h15v3h-15zM236 369h5v6h-5z"/>
+  </g>
+  <path fill="none" stroke="#76538d" stroke-width="1" d="M480 382h27M507 382v28M488 382l19 19M507 382l-19 19M497 382v19M507 392h-10"/>
+  <path fill="#f4c95d" d="M86 412h3v6h-3zM84 414h7v3h-7zM166 454h3v6h-3zM164 456h7v3h-7zM424 431h3v6h-3zM422 433h7v3h-7z"/>
+  <path fill="#d89a3d" d="M29 462h5v-4h5v5h-4v5h-6zM111 397h5v-4h5v5h-4v5h-6zM390 453h5v-4h5v5h-4v5h-6z"/>
+  <path fill="#4d3b62" d="M65 483h4v-4h4v4h4v-4h4v4h4v5h-4v4h-4v-3h-4v3h-4v-4h-4zM316 478h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5zM465 488h4v-4h4v4h4v-4h4v4h4v5h-4v4h-4v-3h-4v3h-4v-4h-4z"/>
+
+  <!-- A unique lower stretch of night sky, kept sparse behind the interface -->
+  <path fill="#f4c95d" d="M68 562h12v5h6v13h-5v8h-7v4H62v-5h-6v-9h5v-8h7z"/>
+  <path fill="#fff1bd" d="M77 564h5v9h5v6h-4v6h-7v4h-6v-5h-4v-8h6v-6h5z"/>
+  <path fill="#392744" d="M218 585h6v-6h6v5h6v-5h6v6h6v6h-6v5h-6v-4h-6v4h-6v-5h-6zM429 548h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5z"/>
+  <path fill="#f4c95d" d="M146 622h3v7h-3zM144 624h7v3h-7zM347 600h3v7h-3zM345 602h7v3h-7zM481 631h3v7h-3zM479 633h7v3h-7z"/>
+  <path fill="#d9cbe5" d="M304 614h5v-5h17v5h5v23h-5v5h-6v-4h-5v4h-6v-5h-5z"/>
+  <path fill="#fff8ec" d="M307 613h5v-4h11v4h5v21h-5v4h-5v-4h-5v4h-5v-4h-1z"/>
+  <path fill="#4d3b62" d="M312 620h3v5h-3zM322 620h3v5h-3zM315 629h7v2h-7z"/>
+
+  <!-- A crooked lantern trail and scattered gravestones -->
+  <path fill="#b8a7c8" d="M57 739v-8h3v-5h9v5h3v8h4v11H53v-11zM83 744v-7h3v-4h8v4h3v7h3v9H80v-9z"/>
+  <path fill="#76538d" d="M64 733h2v9h-2zM61 736h8v2h-8zM88 740h2v7h-2zM85 743h8v2h-8z"/>
+  <path fill="#5b783d" d="M205 765h7v-6h7v6h5v6h-5v4h-8v-4h-6z"/>
+  <path fill="#ef7a24" d="M199 771h6v-4h8v-3h11v3h7v4h5v11h-5v4h-27v-4h-5z"/>
+  <path fill="#ff9a35" d="M207 769h4v18h-4zM220 768h4v19h-4z"/>
+  <path fill="#392744" d="M206 774h7l-3 5zM222 774h7l-3 5zM213 781h9v2h-2v2h-5v-2h-2z"/>
+  <path fill="#d89a3d" d="M125 704h5v-4h5v5h-4v5h-6zM367 749h5v-4h5v5h-4v5h-6zM453 688h5v-4h5v5h-4v5h-6z"/>
+  <path fill="#4d3b62" d="M384 704h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5zM137 778h4v-4h4v4h4v-4h4v4h4v5h-4v4h-4v-3h-4v3h-4v-4h-4z"/>
+
+  <!-- A tall haunted tower and a web between its distant branches -->
+  <g transform="translate(-220 0)">
+  <path fill="#392744" d="M275 907h8v-29h6v-14h8v-17h7v14h8v11h7v35h9v56h-53z"/>
+  <path fill="#4d3b62" d="M285 910h13v-31h7v-17h5v18h8v29h7v45h-40z"/>
+  <path fill="#f4c95d" d="M292 919h6v9h-6zM315 919h6v9h-6zM302 942h9v13h-9z"/>
+  <path fill="#392744" d="M294 922h2v4h-2zM317 922h2v4h-2z"/>
+  <path fill="#76538d" d="M291 863h25v3h-25zM299 855h7v8h-7z"/>
+  </g>
+  <path fill="none" stroke="#76538d" stroke-width="1" d="M447 878h37M484 878v38M457 878l27 27M484 878l-27 27M470 878v27M484 892h-14"/>
+  <path fill="#f4c95d" d="M114 864h3v7h-3zM112 866h7v3h-7zM190 933h3v7h-3zM188 935h7v3h-7zM409 849h3v7h-3zM407 851h7v3h-7z"/>
+  <path fill="#4d3b62" d="M72 893h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5zM360 957h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5z"/>
+
+  <!-- A ghost drifting past a bare tree and autumn leaves -->
+  <path fill="#392744" d="M135 1110h5v-17h4v-15h6v-11h6v10h6v9h6v-5h5v8h7v-6h5v12h-8v6h-6v-5h-5v14h-6v-7h-5v18h-6v-12h-5v10h-7z"/>
+  <path fill="#d9cbe5" d="M329 1092h5v-5h19v5h5v25h-5v6h-7v-5h-6v5h-6v-5h-5z"/>
+  <path fill="#fff8ec" d="M332 1091h5v-4h13v4h5v22h-5v5h-6v-4h-5v4h-5v-4h-2z"/>
+  <path fill="#4d3b62" d="M338 1099h3v5h-3zM348 1099h3v5h-3zM341 1108h7v2h-7z"/>
+  <path fill="#a84636" d="M53 1150h6v-5h6v6h-5v6h-7zM237 1072h5v-4h6v5h-5v6h-6zM450 1142h6v-5h6v6h-5v6h-7z"/>
+  <path fill="#d89a3d" d="M57 1149h3v6h-3zM241 1071h3v6h-3zM454 1141h3v6h-3z"/>
+  <path fill="#4d3b62" d="M74 1050h4v-4h4v4h4v-4h4v4h4v5h-4v4h-4v-3h-4v3h-4v-4h-4zM395 1078h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5z"/>
+
+  <!-- Final band: open lavender shadows, a few tiny stars, no repeated strip -->
+  <path fill="#ded3e8" d="M18 1461h23v-3h17v3h27v-2h14v2h19v8H18zM354 1491h21v-3h15v3h24v-2h16v2h28v8H354z"/>
+  <path fill="#c7b6d7" d="M31 1492h19v-3h15v3h23v5H31zM387 1514h17v-3h15v3h24v5h-56z"/>
+  <path fill="#f4c95d" d="M92 1358h3v7h-3zM90 1360h7v3h-7zM183 1450h3v7h-3zM181 1452h7v3h-7zM305 1332h3v7h-3zM303 1334h7v3h-7zM466 1412h3v7h-3zM464 1414h7v3h-7z"/>
+  <path fill="#4d3b62" d="M274 1402h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5zM116 1490h4v-4h4v4h4v-4h4v4h4v5h-4v4h-4v-3h-4v3h-4v-4h-4zM427 1298h5v-5h5v4h5v-4h5v5h5v5h-5v4h-5v-3h-5v3h-5v-4h-5z"/>
+</svg>

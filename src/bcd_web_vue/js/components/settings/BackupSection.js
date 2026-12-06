@@ -218,10 +218,10 @@ export default defineComponent({
                     <div class="spinner-border spinner-border-sm" role="status"></div>
                     <span>...</span>
                 </div>
-                <div v-else :class="['alert', statusAlertClass, 'd-flex align-items-center gap-2']">
+                <div v-else :class="['alert', statusAlertClass, 'backup-status-alert', 'd-flex align-items-center gap-2']">
                     <i :class="['bi', statusIcon]"></i>
                     <span>{{ statusText }}</span>
-                    <span v-if="newestBackup" class="text-muted ms-2 small">— {{ newestBackup.filename }}</span>
+                    <span v-if="newestBackup" class="backup-status-filename ms-2 small">— {{ newestBackup.filename }}</span>
                 </div>
                 <small class="text-muted">
                     <i class="bi bi-info-circle"></i>

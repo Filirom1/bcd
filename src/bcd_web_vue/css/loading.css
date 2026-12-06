@@ -7,7 +7,10 @@
     left: 0;
     width: 100%;
     height: 100%;
-    background: linear-gradient(135deg, var(--bcd-primary) 0%, var(--bcd-primary-hover) 100%);
+    /* Keep a stable first-paint color; the active theme is layered in below. */
+    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+    isolation: isolate;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -15,7 +18,30 @@
     animation: fadeIn 0.3s ease-in;
 }
 
+/* The theme is applied after the splash can render; crossfade its colors in. */
+.bcd-loading::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: linear-gradient(135deg, var(--bcd-primary) 0%, var(--bcd-primary-hover) 100%);
+    opacity: 0;
+    transition: opacity 0.7s ease;
+}
+
+html[data-bcd-theme] .bcd-loading::before {
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bcd-loading::before {
+        transition: none;
+    }
+}
+
 .bcd-loading-content {
+    position: relative;
+    z-index: 1;
     text-align: center;
     color: var(--bcd-white);
 }

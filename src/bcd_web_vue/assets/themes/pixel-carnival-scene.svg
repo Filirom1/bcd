@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 1536" shape-rendering="crispEdges" opacity="0.2">
+  <!-- Original seasonal scene, centered at the top and kept at native proportions -->
+  <g transform="translate(342 260)">
+
+  <!-- Confetti and curled ribbons -->
+  <path fill="#f2bf3d" d="M19 13h5v9h-5zM16 16h11v4H16zM44 10h4v8h-4zM42 12h8v4h-8zM119 12h5v9h-5zM116 15h11v4h-11zM143 32h4v8h-4zM141 34h8v4h-8z"/>
+  <path fill="#d64580" d="M31 31h5v8h-5zM29 33h9v4h-9zM133 54h5v8h-5zM131 56h9v4h-9z"/>
+  <path fill="#328c91" d="M18 51h4v8h-4zM16 53h8v4h-8zM105 11h4v8h-4zM103 13h8v4h-8z"/>
+
+  <!-- Feathered masquerade mask -->
+  <path fill="#583477" d="M48 39h10v-7h8v-6h8v8h8v-7h7v6h8v8h7v11h-7v8h-8v7h-8v-7h-7v-8h-7v8h-8v7h-8v-7h-8v-8h-7V42h7z"/>
+  <path fill="#8a4fa0" d="M48 39h10v-7h8v-6h5v9h-7v8h-8v7h-8v-7h-7v-2h7z"/>
+  <path fill="#d64580" d="M80 35h7v-8h6v7h8v8h7v10h-7v8h-8v7h-6v-8h-7v-7h-7v7h-8v8h-6v-7h-8v-8h-7V42h7v-3h8v7h8v7h7z"/>
+  <path fill="#f2bf3d" d="M45 42h16l10 7-10 7H45l7-7zM84 49l10-7h16l-7 7 7 7H94z"/>
+  <path fill="#fff8e8" d="M54 45h9l5 4-5 4h-9l4-4zM95 49l5-4h9l-4 4 4 4h-9z"/>
+  <path fill="#32253d" d="M58 47h7l3 2-3 2h-7zM98 49l3-2h7l-3 2 3 2h-7z"/>
+  <path fill="#398c91" d="M69 29h7v-8h5v10h6v6h-6v5h-5v-5h-7z"/>
+  <path fill="#ef8da8" d="M57 25h5v-7h5v7h6v5h-6v5h-5v-5h-5zM88 24h5v-8h5v8h6v5h-6v5h-5v-5h-5z"/>
+  <path fill="#f2bf3d" d="M47 66h7v4h-7zM106 66h7v4h-7zM55 72h8v3h-8zM98 72h8v3h-8z"/>
+
+  </g>
+<!-- Carnival bunting, ribbons, and bright side details -->
+  <path fill="#f2bf3d" d="M25 22h12v4h-4v10h-4V26h-4zM455 49h12v4h-4v10h-4V53h-4z"/>
+  <path fill="#d64580" d="M29 71h4v-8h5v8h5v5h-5v6h-5v-6h-4zM431 76h4v-8h5v8h5v5h-5v6h-5v-6h-4z"/>
+  <path fill="#398c91" d="M83 91h4v8h-4zM81 94h8v4h-8zM402 18h4v8h-4zM400 21h8v4h-8z"/>
+  <path fill="#f2bf3d" d="M74 150h11v-8h8v8h8v11h-8v8h-8v-8h-11zM419 157h11v-8h8v8h8v11h-8v8h-8v-8h-11z"/>
+  <path fill="#d64580" d="M82 153h8v8h-8zM427 160h8v8h-8z"/>
+  <path fill="#398c91" d="M45 323h12v-5h12v5h12v7H45zM411 351h12v-5h12v5h12v7h-36z"/>
+  <path fill="#f2bf3d" d="M52 330h7v9h-7zM431 358h7v9h-7z"/>
+  <path fill="#d64580" d="M90 510h6v-14h6v14h8v6h-8v10h-6v-10h-6zM391 535h6v-14h6v14h8v6h-8v10h-6v-10h-6z"/>
+  <path fill="#f2bf3d" d="M96 516h6v8h-6zM397 541h6v8h-6z"/>
+  <path fill="#583477" d="M39 708h14v-7h9v7h10v18h-10v7h-9v-7H39zM423 741h14v-7h9v7h10v18h-10v7h-9v-7h-14z"/>
+  <path fill="#fff8e8" d="M49 715h9l5 5-5 5h-9l4-5zM433 748h9l5 5-5 5h-9l4-5z"/>
+  <path fill="#32253d" d="M53 718h7l3 2-3 2h-7zM437 751h7l3 2-3 2h-7z"/>
+  <path fill="#ef8da8" d="M111 926h5v-5h5v5h5v6h-5v5h-5v-5h-5zM375 965h5v-5h5v5h5v6h-5v5h-5v-5h-5z"/>
+  <path fill="#f2bf3d" d="M115 927h5v5h-5zM379 966h5v5h-5z"/>
+  <path fill="#398c91" d="M45 1138h36v4h-36zM53 1128h5v10h-5zM69 1128h5v10h-5zM412 1177h36v4h-36zM420 1167h5v10h-5zM436 1167h5v10h-5z"/>
+  <path fill="#d64580" d="M204 1325h6v-13h6v13h8v6h-8v9h-6v-9h-6zM301 1478h6v-13h6v13h8v6h-8v9h-6v-9h-6z"/>
+  <path fill="#f2bf3d" d="M210 1331h6v7h-6zM307 1484h6v7h-6z"/>
+
+  <!-- Juggling balls and a clown's bow tie -->
+  <path fill="#f2bf3d" d="M68 254h13v13H68zM90 225h13v13H90zM112 250h13v13h-13zM401 267h13v13h-13zM423 238h13v13h-13zM445 263h13v13h-13z"/>
+  <path fill="#d64580" d="M71 257h7v7h-7zM93 228h7v7h-7zM404 270h7v7h-7zM426 241h7v7h-7z"/>
+  <path fill="#398c91" d="M79 337h14v11H79zM93 341l13-9v9l-13 8zM79 348l14 8v-9l-14-7zM421 371h14v11h-14zM435 375l13-9v9l-13 8zM421 382l14 8v-9l-14-7z"/>
+  <path fill="#fff8e8" d="M86 341h6v4h-6zM428 375h6v4h-6z"/>
+  <!-- Carnival drums -->
+  <path fill="#583477" d="M49 565h33v30H49zM43 560h45v6H43zM43 595h45v6H43zM418 589h33v30h-33zM412 584h45v6h-45zM412 619h45v6h-45z"/>
+  <path fill="#f2bf3d" d="M57 571h6v18h-6zM68 571h6v18h-6zM426 595h6v18h-6zM437 595h6v18h-6z"/>
+  <path fill="#d64580" d="M61 566h4v28h-4zM430 590h4v28h-4z"/>
+  <!-- Paper lanterns and streamers -->
+  <path fill="#d64580" d="M78 822h17v5h5v20h-5v5H78v-5h-5v-20h5zM412 850h17v5h5v20h-5v5h-17v-5h-5v-20h5z"/>
+  <path fill="#f2bf3d" d="M84 827h5v20h-5zM425 855h5v20h-5z"/>
+  <path fill="#398c91" d="M73 818h27v4H73zM407 846h27v4h-27z"/>
+  <path fill="#f2bf3d" d="M120 851h8v-8h5v11h-9v11h-5v-7h-8v-5h9zM389 880h8v-8h5v11h-9v11h-5v-7h-8v-5h9z"/>
+  <path fill="#d64580" d="M115 867h5v14h-5zM384 896h5v14h-5z"/>
+  <!-- Golden stars and a carnival carousel horse -->
+  <path fill="#f2bf3d" d="M92 1084h5v8h7v5h-7v8h-5v-8h-7v-5h7zM416 1118h5v8h7v5h-7v8h-5v-8h-7v-5h7z"/>
+  <path fill="#398c91" d="M216 1192h37v7h8v21h-8v7h-37v-7h-8v-21h8z"/>
+  <path fill="#f2bf3d" d="M220 1198h8v7h-8zM241 1198h8v7h-8zM228 1214h12v8h-12z"/>
+  <path fill="#d64580" d="M226 1185h5v7h-5zM240 1185h5v7h-5z"/>
+  <path fill="#583477" d="M225 1201h4v4h-4zM241 1201h4v4h-4z"/>
+  <!-- More masks, ribbons, and scattered confetti -->
+  <path fill="#583477" d="M62 1308h14v-6h12v6h14v20h-14v7H76v-7H62zM408 1350h14v-6h12v6h14v20h-14v7h-12v-7h-14z"/>
+  <path fill="#fff8e8" d="M73 1316h11l5 4-5 4H73l4-4zM419 1358h11l5 4-5 4h-11l4-4z"/>
+  <path fill="#32253d" d="M78 1318h6l3 2-3 2h-6zM424 1360h6l3 2-3 2h-6z"/>
+  <path fill="#ef8da8" d="M143 1410h5v-5h5v5h5v6h-5v5h-5v-5h-5zM353 1461h5v-5h5v5h5v6h-5v5h-5v-5h-5z"/>
+  <path fill="#f2bf3d" d="M148 1411h5v5h-5zM358 1462h5v5h-5z"/>
+
+  <!-- A parade baton and bright pennants -->
+  <path fill="#f2bf3d" d="M204 231h44v6h-44zM198 227h8v14h-8zM246 227h8v14h-8z"/>
+  <path fill="#d64580" d="M77 434h9v14h-9zM86 438h9v10h-9zM95 434h9v14h-9zM402 462h9v14h-9zM411 466h9v10h-9zM420 462h9v14h-9z"/>
+  <path fill="#398c91" d="M52 642h12v18H52zM64 646h12v14H64zM76 642h12v18H76z"/>
+  <path fill="#f2bf3d" d="M56 646h4v9h-4zM68 650h4v8h-4zM80 646h4v9h-4z"/>
+  <!-- A clown hat with a golden bell -->
+  <path fill="#583477" d="M218 835h18v-15h8v15h18v7h-44z"/>
+  <path fill="#d64580" d="M224 835v-13h6v13zM242 835v-13h6v13z"/>
+  <path fill="#f2bf3d" d="M236 817h8v5h-8zM239 810h3v7h-3z"/>
+  <!-- Confetti trails and more carousel lights -->
+  <path fill="#f2bf3d" d="M60 1016h5v13h-5zM56 1020h13v5H56zM449 1080h5v13h-5zM445 1084h13v5h-13zM133 1220h5v13h-5zM129 1224h13v5h-13z"/>
+  <path fill="#d64580" d="M103 1095h6v6h-6zM118 1111h6v6h-6zM387 1134h6v6h-6zM406 1150h6v6h-6zM281 1263h6v6h-6zM300 1279h6v6h-6z"/>
+  <path fill="#398c91" d="M260 930h8v8h-8zM276 946h8v8h-8zM87 1194h8v8h-8zM430 1311h8v8h-8z"/>
+  <path fill="#ef8da8" d="M154 1360h8v-8h6v8h8v6h-8v8h-6v-8h-8zM354 1408h8v-8h6v8h8v6h-8v8h-6v-8h-8z"/>
+  <path fill="#fff8e8" d="M162 1362h6v6h-6zM362 1410h6v6h-6z"/>
+
+  <!-- A striped big-top tent and festive flags -->
+  <g transform="translate(-180 0)">
+  <path fill="#583477" d="M211 638h39v26h-39zM205 633h51v6h-51zM228 619h5v14h-5z"/>
+  <path fill="#d64580" d="M216 638h9v26h-9zM235 638h9v26h-9zM211 655h39v5h-39z"/>
+  <path fill="#f2bf3d" d="M227 645h7v8h-7zM230 611h3v8h-3z"/>
+  </g>
+  <path fill="#398c91" d="M73 602h12v6h-12zM85 608l-6 11-6-11zM98 602h12v6H98zM110 608l-6 11-6-11z"/>
+  <path fill="#ef8da8" d="M412 652h12v6h-12zM424 658l-6 11-6-11zM437 652h12v6h-12zM449 658l-6 11-6-11z"/>
+  <!-- Bright starbursts around the parade -->
+  <path fill="#f2bf3d" d="M138 573h4v14h-4zM133 578h14v4h-14zM330 747h4v14h-4zM325 752h14v4h-14zM74 959h4v14h-4zM69 964h14v4H69z"/>
+  <path fill="#fff8e8" d="M138 578h4v5h-4zM330 752h4v5h-4zM74 964h4v5h-4z"/>
+  <!-- Rosettes and ribbon tails -->
+  <path fill="#d64580" d="M170 1036h10v10h-10zM175 1046v12h-4v-12zM180 1046v12h-4v-12zM347 1088h10v10h-10zM352 1098v12h-4v-12zM357 1098v12h-4v-12z"/>
+  <path fill="#f2bf3d" d="M173 1039h4v4h-4zM350 1091h4v4h-4z"/>
+
+  <!-- Popcorn boxes and a string of festival lights -->
+  <path fill="#d64580" d="M70 1190h32l-4 28H74zM411 1220h32l-4 28h-24z"/>
+  <path fill="#fff8e8" d="M74 1194h5v19h-5zM84 1193h5v20h-5zM94 1193h5v20h-5zM415 1224h5v19h-5zM425 1223h5v20h-5zM435 1223h5v20h-5z"/>
+  <path fill="#f2bf3d" d="M76 1184h5v8h-5zM84 1182h5v10h-5zM92 1184h5v8h-5zM417 1214h5v8h-5zM425 1212h5v10h-5zM433 1214h5v8h-5z"/>
+  <path fill="#398c91" d="M191 1050h44v4h-44zM197 1054v8h4v-8M212 1054v8h4v-8M227 1054v8h4v-8"/>
+  <path fill="#f2bf3d" d="M196 1062h7v7h-7zM211 1062h7v7h-7zM226 1062h7v7h-7z"/>
+  <path fill="#ef8da8" d="M68 909h4v-4h4v4h4v4h-4v4h-4v-4h-4zM442 1006h4v-4h4v4h4v4h-4v4h-4v-4h-4z"/>
+  <path fill="#fff8e8" d="M72 910h4v4h-4zM446 1007h4v4h-4z"/>
+  <path fill="#f2bf3d" d="M261 1384h4v12h-4zM257 1388h12v4h-12zM125 1480h4v12h-4zM121 1484h12v4h-12z"/>
+</svg>

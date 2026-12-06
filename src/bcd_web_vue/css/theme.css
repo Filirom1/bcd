@@ -32,6 +32,7 @@
     --bcd-sidebar: #ffffff;
     --bcd-surface: #ffffff;
     --bcd-surface-soft: #f8fafc;
+    --bcd-table-stripe: #e2e9f0;
     --bcd-border-strong: #cbd5e1;
     --bcd-selection: var(--bcd-primary-subtle);
     --bcd-chart-grid: var(--bcd-border);
