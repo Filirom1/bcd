@@ -2,6 +2,7 @@
 
 import logging
 import logging.config
+import os
 from pathlib import Path
 
 from .config import settings
@@ -33,13 +34,23 @@ def _get_log_dir() -> Path:
     return Path("logs")
 
 
-def _rotate_log(log_file: Path) -> None:
-    """Rotate log on startup: bcd.log.1 is deleted, bcd.log becomes bcd.log.1."""
+def _rotate_log(log_file: Path) -> Path:
+    """Rotate on startup, falling back to a per-process file if Windows locks it."""
     backup = Path(str(log_file) + ".1")
-    if backup.exists():
-        backup.unlink()
-    if log_file.exists():
-        log_file.rename(backup)
+    try:
+        if backup.exists():
+            backup.unlink()
+        if log_file.exists():
+            log_file.rename(backup)
+    except PermissionError:
+        # Windows may temporarily lock logs held by another BCD process or a
+        # scanner. Logging must not prevent the application from starting.
+        fallback = log_file.with_name(f"{log_file.stem}-{os.getpid()}{log_file.suffix}")
+        logging.getLogger(__name__).warning(
+            "Cannot rotate locked log %s; writing this process to %s", log_file, fallback
+        )
+        return fallback
+    return log_file
 
 
 def setup_logging() -> dict:
@@ -53,8 +64,7 @@ def setup_logging() -> dict:
         # Path occupied by a non-directory (e.g. a stale file) — use sibling
         log_dir = log_dir.with_name("bcd_logs")
     log_dir.mkdir(parents=True, exist_ok=True)
-    log_file = log_dir / "bcd.log"
-    _rotate_log(log_file)
+    log_file = _rotate_log(log_dir / "bcd.log")
     level = settings.log_level.upper()
 
     log_config = {
