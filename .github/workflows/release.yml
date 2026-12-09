@@ -140,9 +140,9 @@ jobs:
   # JOB 3 : Build BCD serveur — Linux (PyInstaller)
   # ═══════════════════════════════════════════════════════════════════════════
   build-bcd-linux:
-    name: Build and test BCD (Ubuntu 22.04)
+    name: Build and test BCD (Ubuntu 24.04)
     needs: [test, build-web]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
