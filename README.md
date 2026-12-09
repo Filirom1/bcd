@@ -77,6 +77,14 @@ Reserve a book for a borrower from the catalog record's **Holds** tab — search
 
 ---
 
+### Activity Timeline
+
+![Activity Timeline](docs/screenshots/13-activity.png)
+
+The Activity Timeline provides a live view of recent checkout and return activity.
+
+---
+
 ### Catalog
 
 ![Catalog](docs/screenshots/03-catalog.png)
@@ -146,6 +154,8 @@ Create, edit, and delete school classes. Each class stores name, grade level, ac
 
 ### Inventory
 
+![Inventory](docs/screenshots/14-inventory.png)
+
 The Inventory page supports physical collection checks (récolement) and weeding (désherbage):
 
 - **Scan tab** — scan item barcodes one by one to mark them as physically verified; the scanner retains focus for rapid successive scans
@@ -160,6 +170,8 @@ The **working table** persists in the browser. From it you can bulk-edit items (
 
 ### Reports
 
+![Reports Overview](docs/screenshots/16-reports-overview.png)
+
 **Overdue** — all overdue books grouped by class, with borrower names and days overdue. Filter by class. Print-ready.
 
 ![Overdue Report](docs/screenshots/07-reports-overdue.png)
@@ -168,9 +180,17 @@ The **working table** persists in the browser. From it you can bulk-edit items (
 
 ![Most Borrowed](docs/screenshots/08-reports-most-borrowed.png)
 
+**Usage report** — explore circulation by title, item, author, collection, or shelf, with date ranges and comparisons.
+
+![Usage Report](docs/screenshots/19-reports-usage.png)
+
 **Active Loans** — full list of all items currently on loan, with borrower, due date, and overdue status. Useful for quick library-wide checks.
 
+![Active Loans](docs/screenshots/17-reports-active-loans.png)
+
 **Holds** — list of all active reservations with their status (waiting / ready for pickup / expired).
+
+![Holds](docs/screenshots/18-reports-holds.png)
 
 **CREW Weeding** — systematic collection evaluation using the CREW method. Six evaluation modes:
 - **Never Borrowed** — items never checked out since acquisition
@@ -192,6 +212,8 @@ All reports have a browser print button for instant printing.
 
 ### Collections (Network Libraries)
 
+![Collections](docs/screenshots/15-collections.png)
+
 The Collections page automatically discovers other BCD libraries running on the same school network (via mDNS — no configuration needed). Each discovered library is shown as a card; click **Open Collection** to browse their catalog in a new tab.
 
 Useful for avoiding duplicate purchases across buildings and for coordinating inter-library loans.
@@ -203,6 +225,10 @@ Useful for avoiding duplicate purchases across buildings and for coordinating in
 ### Settings & Backup
 
 ![Settings](docs/screenshots/10-settings.png)
+
+External catalog source configuration:
+
+![External Catalog Sources](docs/screenshots/21-settings-external-sources.png)
 
 Configure the library system: loan duration, renewal limit, checkout limit (students and teachers), hold expiration, academic year dates, library name, barcode prefixes, language, and date format.
 
@@ -223,6 +249,8 @@ The **Backup** section shows the date of the last backup and lists all existing 
 ![Item Labels](docs/screenshots/12-print-labels.png)
 
 **Borrower reference sheets** (Admin → Print Reference): grouped by class, with each borrower's ID and barcode — useful for teachers to hand out at library visits.
+
+![Borrower Reference](docs/screenshots/20-print-reference.png)
 
 ---
 
