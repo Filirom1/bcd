@@ -197,10 +197,17 @@ def api_server(test_database, api_server_port):
             process.kill()
         log_file.flush()
         log_file.close()
+        server_log_path = PROJECT_ROOT / "test_e2e_server.log"
+        try:
+            server_log = server_log_path.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            server_log = f"Could not read {server_log_path}: {exc}"
+        if len(server_log) > 12_000:
+            server_log = "[... earlier output truncated ...]\n" + server_log[-12_000:]
         pytest.fail(
             "API server failed to start. "
-            f"Process return code: {process.returncode}. "
-            "See test_e2e_server.log for details."
+            f"Process return code: {process.returncode}.\n"
+            f"Server stdout/stderr ({server_log_path}):\n{server_log or '[empty]'}"
         )
 
     yield base_url
