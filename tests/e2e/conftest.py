@@ -101,6 +101,7 @@ def test_database(base_database):
     # Cleanup
     if test_db.exists():
         test_db.unlink()
+    shutil.rmtree(test_db.with_suffix(".logs"), ignore_errors=True)
 
 
 @pytest.fixture(scope="function")
@@ -138,6 +139,9 @@ def api_server(test_database, api_server_port):
     """Start API server with isolated test database."""
     env = os.environ.copy()
     env["DATABASE_URL"] = f"sqlite:///{test_database}"
+    # Packaged builds otherwise write logs beside the executable, where files
+    # can be locked by other Windows processes (e.g. antivirus or --help checks).
+    env["LOG_DIR_PATH"] = str(Path(test_database).with_suffix(".logs"))
     env["VUE_MODE"] = "true"
     env["TESTING"] = "true"
 

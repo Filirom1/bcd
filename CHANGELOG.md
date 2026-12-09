@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ## [1.8.0]
 
 - Linux release builds target Ubuntu 24.04 LTS, matching PrimTux 9.
+- Isolated Windows packaged E2E logs to avoid locked-file startup failures.
 - Unified reports with usage trends and chronological comparisons.
 - Added BCDI/Biblioboost catalog imports and reviewed notice enrichment.
 - Faster accent-insensitive catalog search and smarter field suggestions.
