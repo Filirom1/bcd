@@ -4,13 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-- Reordered periodical copy entry to focus shelf location first, followed by issue number and barcode.
-- Added accent-, case-, and whitespace-insensitive suggestions to catalog and inventory fields; shelf locations are suggested as soon as the field receives focus.
-- Added a class-list shortcut to open borrowers filtered to the selected class.
-- Added reviewed catalog-notice enrichment and explicit selection transfer across Reports, Catalog, and Inventory, with safer cancellation and protection against overwriting newer edits.
-- Replaced full-scan accent-insensitive catalog text search with a synchronized SQLite FTS5 trigram index, preserving `œ`/`æ` transliteration and checking FTS5 support in portable builds.
-- Added collection usage reports with configurable periods, filtered groupings, drill-down, and CSV/print exports.
-- Improved hold workflows.
+## [1.8.0]
+
+- Unified reports with usage trends and chronological comparisons.
+- Added BCDI/Biblioboost catalog imports and reviewed notice enrichment.
+- Faster accent-insensitive catalog search and smarter field suggestions.
+- Streamlined periodical entry; corrected issue and timeout controls.
+- Clearer hold placement, feedback, and workflows.
+- OpenAPI-driven field validation and persistent API error logs.
+- Cover archive import/export.
+- Kids client: 15-second idle prompt, seasonal themes, and refreshed catalog.
+- Full-page seasonal themes in the Web UI.
+- Direct navigation from classes to filtered borrowers.
 
 ## [1.7.0]
 
