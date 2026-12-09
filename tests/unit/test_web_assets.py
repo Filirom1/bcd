@@ -198,7 +198,7 @@ def test_render_spa_html_source(monkeypatch):
 
     # Check that app.js version-busting is added
     assert "app.js?v=1.2.3" in html_out
-    assert '/static/css/themes.css' in html_out
+    assert "/static/css/themes.css" in html_out
 
     # Check that development globals and the browser import map are loaded
     assert "/node_modules/vue/dist/vue.global.prod.js" in html_out
