@@ -137,17 +137,27 @@ export class ApiError extends Error {
     static async fromResponse(response) {
         try {
             const data = await response.json();
-            // Normalize error_code to lowercase for translation keys. The
-            // FastAPI validation handler may provide structured details before
-            // all clients have upgraded to the explicit error_code contract.
-            const errorCode = data.error_code
-                ? String(data.error_code).toLowerCase()
+            // Normalize error codes from both the explicit API error contract
+            // and FastAPI HTTPException detail objects (e.g. { detail: { code,
+            // message, snapshot } }).
+            const detail = data.detail;
+            const detailObject = detail && typeof detail === 'object' && !Array.isArray(detail)
+                ? detail
+                : null;
+            const rawErrorCode = data.error_code || detailObject?.code;
+            const errorCode = rawErrorCode
+                ? String(rawErrorCode).toLowerCase()
                 : (Array.isArray(data.details) ? ERROR_CODES.VALIDATION_ERROR : ERROR_CODES.UNKNOWN_ERROR);
+            const message = data.message
+                || detailObject?.message
+                || (typeof detail === 'string' ? detail : null)
+                || data.error
+                || 'An error occurred';
 
             return new ApiError(
                 errorCode,
-                data.message || data.detail || data.error || 'An error occurred',
-                data.context || data.details || {},
+                message,
+                data.context || data.details || detailObject || {},
                 response.status
             );
         } catch (e) {

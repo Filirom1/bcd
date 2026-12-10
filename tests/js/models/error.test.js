@@ -66,6 +66,38 @@ describe('ApiError', () => {
         });
     });
 
+    it('parses structured FastAPI detail objects and preserves their error code', async () => {
+        const snapshot = {
+            available: false,
+            built_at: null,
+            reference_date: null,
+            state: 'refresh_required',
+            schema_version: 4,
+            row_count: 0,
+            eligible_copy_count: 0,
+            checkout_count: 0
+        };
+        const response = new Response(JSON.stringify({
+            detail: {
+                code: 'analytics_refresh_required',
+                message: 'Actualisez les analyses avant de consulter les rapports.',
+                snapshot
+            }
+        }), {
+            status: 409,
+            headers: { 'Content-Type': 'application/json' }
+        });
+
+        const error = await ApiError.fromResponse(response);
+
+        expect(error).toMatchObject({
+            code: 'analytics_refresh_required',
+            message: 'Actualisez les analyses avant de consulter les rapports.',
+            details: { code: 'analytics_refresh_required', snapshot },
+            statusCode: 409
+        });
+    });
+
     it('creates a useful fallback for a non-JSON HTTP error', async () => {
         const response = new Response('Gateway unavailable', {
             status: 503,

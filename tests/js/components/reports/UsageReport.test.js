@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 
 import UsageReport from '../../../../src/bcd_web_vue/js/components/reports/UsageReport.js';
 import { apiClient } from '../../../../src/bcd_web_vue/js/api/client.js';
+import { ApiError } from '../../../../src/bcd_web_vue/js/models/error.js';
 import {
     consumeSelectionTransfer, storeSelectionTransfer,
 } from '../../../../src/bcd_web_vue/js/composables/useSelectionTransfer.js';
@@ -785,6 +786,21 @@ describe('UsageReport', () => {
         wrapper.unmount();
         globalThis.__testRoute.params = {};
         globalThis.__testRoute.query = {};
+    });
+
+    it('offers an analytics refresh when the initial snapshot is missing', async () => {
+        vi.spyOn(apiClient, 'get').mockRejectedValue(new ApiError(
+            'analytics_refresh_required',
+            'Actualisez les analyses avant de consulter les rapports.',
+            { state: 'refresh_required' },
+            409
+        ));
+        const wrapper = mount(UsageReport, { global: { stubs: { ReportHeader: ReportHeaderActionsStub } } });
+        await flushPromises();
+
+        expect(wrapper.find('[data-testid="usage-refresh-required"]').exists()).toBe(true);
+        expect(wrapper.text()).toContain('reports.usage.snapshotRefreshRequired');
+        wrapper.unmount();
     });
 
     it('offers a retry after the usage report request fails', async () => {
