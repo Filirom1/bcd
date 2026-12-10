@@ -1,7 +1,7 @@
 [gd_resource type="Theme" format=3 uid="uid://bcd4toyst001"]
 
 [ext_resource type="FontFile" uid="uid://btekor0nv1aus" path="res://assets/fonts/Nunito-Regular.ttf" id="1_regular"]
-[ext_resource type="FontFile" path="res://assets/fonts/Righteous-Regular.ttf" id="2_righteous"]
+[ext_resource type="FontFile" path="res://assets/fonts/Fredoka-Variable.ttf" id="2_fredoka"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
 content_margin_left = 10.0
@@ -241,7 +241,7 @@ corner_radius_bottom_right = 14
 corner_radius_bottom_left = 14
 
 [resource]
-default_font = ExtResource("2_righteous")
+default_font = ExtResource("2_fredoka")
 default_font_size = 18
 BCD/colors/accent = Color(0.22, 0.72, 0.22, 1)
 BCD/colors/available = Color(0.22, 0.70, 0.22, 1)

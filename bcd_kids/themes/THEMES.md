@@ -31,16 +31,16 @@ All themes use the same semantic font sizes so switching a display font does not
 | `OptionButton` / `CheckBox` | 16 px |
 | `LineEdit` | 18 px |
 
-`pixel.tres` is the deliberate exception: Press Start 2P needs its smaller pixel scale. `pixel-noel` uses Righteous at the standard sizes for better readability. Screens should choose semantic `Button*` and `Label*` variations rather than setting per-node font-size overrides. Keep form control heights aligned in their scenes.
+`pixel.tres` is the deliberate exception: Press Start 2P needs its smaller pixel scale. `pixel-noel` uses Fredoka at the standard sizes for better readability. Screens should choose semantic `Button*` and `Label*` variations rather than setting per-node font-size overrides. Keep form control heights aligned in their scenes.
 
 ### Font ideas by theme type
 
 | Theme style | Suggested fonts |
 |---|---|
-| Playful / kids | Fredoka One, Baloo 2, Nunito Bold |
+| Playful / kids | Fredoka, Baloo 2, Nunito Bold |
 | Fantasy / magic | MedievalSharp, Cinzel, Uncial Antiqua |
 | Pixel / retro | Press Start 2P, VT323, Silkscreen |
-| Bold / action | Bangers, Boogaloo, Righteous |
+| Bold / action | Bangers, Boogaloo, Fredoka |
 | Soft / dreamy | Pacifico, Comfortaa, Quicksand |
 | Nature / adventure | Josefin Sans, Raleway, Cabin |
 
@@ -54,14 +54,14 @@ Only use fonts that already have a `.import` file in `assets/fonts/` — otherwi
 | `Nunito-Bold.ttf` | `uid://buxf5ymsb4qhq` | Bold display font |
 | `Bangers-Regular.ttf` | auto-imported | Display font (brique-1 theme) |
 | `PressStart2P-Regular.ttf` | auto-imported | Pixel font (`pixel` theme) — reduced sizes (~14px max) |
-| `Righteous-Regular.ttf` | auto-imported | Bold rounded display font (pixel-2 and pixel-noel themes) |
+| `Fredoka-Variable.ttf` | auto-imported | Rounded, legible display font (pixel and illustrated themes) |
 | `Pacifico-Regular.ttf` | auto-imported | Flowing cursive display font |
 | `Comfortaa-Regular.ttf` | auto-imported | Rounded soft display font (princesse theme) |
 | `Boogaloo-Regular.ttf` | auto-imported | Playful rounded display font |
 | `DelaGothicOne-Regular.ttf` | auto-imported | Ultra-bold dramatic display font |
 | `BubblegumSans-Regular.ttf` | auto-imported | Playful, rounded display font (seasonal themes) |
 
-To add a new font: drop the `.ttf` in `assets/fonts/`, open the project in Godot editor once (auto-imports it and creates the `.import` file), then reference it in your `.tres` with its uid.
+To add a new font: drop the `.ttf` and its license in `assets/fonts/`, open the project in Godot editor once (auto-imports it and creates the `.import` file), then reference it in your `.tres` with its uid.
 
 ## Adding a theme
 
@@ -82,7 +82,7 @@ The Settings screen picks up new entries automatically.
 
 ## Seasonal themes
 
-The seasonal collection includes `noel-3`, `noel-2`, `noel`, `pixel-noel`, `pixel-printemps`, `halloween`, and `halloween-2`. Their backgrounds are stored as WebP to reduce repository size; pixel-art backgrounds use lossless WebP, while painterly illustrations use high-quality WebP. The illustrated themes use Bubblegum Sans for display and Nunito Regular for text input. `pixel-noel` uses the readable Righteous font, while the classic `pixel` theme keeps the compact Press Start 2P style. The Halloween IDs and asset names use the standard spelling even though the original downloaded files were named `haloween*.png`.
+The seasonal collection includes `noel-3`, `noel-2`, `noel`, `pixel-noel`, `pixel-printemps`, `halloween`, and `halloween-2`. Their backgrounds are stored as WebP to reduce repository size; pixel-art backgrounds use lossless WebP, while painterly illustrations use high-quality WebP. The illustrated themes use Bubblegum Sans for display and Nunito Regular for text input. `pixel-noel` uses the readable Fredoka font, while the classic `pixel` theme keeps the compact Press Start 2P style. The Halloween IDs and asset names use the standard spelling even though the original downloaded files were named `haloween*.png`.
 
 The additional `toys` theme uses `assets/images/backgrounds/toys.webp` and shares its visual style with the existing `jouets` theme.
 

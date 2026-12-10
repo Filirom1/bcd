@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://k33f1ujq4g2n"
-path="res://.godot/imported/Righteous-Regular.ttf-01cf1709b9b4e12534213c58071be83f.fontdata"
+uid="uid://b355x1ed45kd4"
+path="res://.godot/imported/Fredoka-Variable.ttf-be82ba9dfdb46f07e2455d8b62d90c28.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Righteous-Regular.ttf"
-dest_files=["res://.godot/imported/Righteous-Regular.ttf-01cf1709b9b4e12534213c58071be83f.fontdata"]
+source_file="res://assets/fonts/Fredoka-Variable.ttf"
+dest_files=["res://.godot/imported/Fredoka-Variable.ttf-be82ba9dfdb46f07e2455d8b62d90c28.fontdata"]
 
 [params]
 
@@ -22,7 +22,7 @@ msdf_size=48
 allow_system_fallback=true
 force_autohinter=false
 modulate_color_glyphs=false
-hinting=1
+hinting=3
 subpixel_positioning=4
 keep_rounding_remainders=true
 oversampling=0.0

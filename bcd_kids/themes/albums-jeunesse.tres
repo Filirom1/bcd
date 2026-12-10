@@ -1,7 +1,7 @@
 [gd_resource type="Theme" format=3 uid="uid://bcd4ponti001"]
 
 [ext_resource type="FontFile" uid="uid://btekor0nv1aus" path="res://assets/fonts/Nunito-Regular.ttf" id="1_regular"]
-[ext_resource type="FontFile" path="res://assets/fonts/Righteous-Regular.ttf" id="2_display"]
+[ext_resource type="FontFile" path="res://assets/fonts/Fredoka-Variable.ttf" id="2_display"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
 content_margin_left = 10.0
