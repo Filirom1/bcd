@@ -453,6 +453,7 @@ export default defineComponent({
 
         const selectedCandidateData = (candidate, reviewChoice = {}) => {
             const selectedData = { ...(candidate.cataloging_data || candidate) };
+            delete selectedData._catalog_protocol;
             const reviewedFields = {};
             Object.keys(candidate.fields || {}).forEach(field => {
                 const decision = resolveNoticeEnrichmentField(

@@ -1,8 +1,42 @@
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
 from src.bcd_api.core import startup
+
+
+def test_configure_external_services_uses_z3950_specific_rate_limit(monkeypatch):
+    observed = {}
+    monkeypatch.setattr(startup, "configure_bnf", lambda **kwargs: observed.update(sru=kwargs))
+    monkeypatch.setattr(
+        startup,
+        "configure_bnf_z3950",
+        lambda **kwargs: observed.update(z3950=kwargs),
+    )
+    monkeypatch.setattr(startup, "configure_google_books", lambda **_kwargs: None)
+    monkeypatch.setattr(startup, "configure_covers", lambda **_kwargs: None)
+    monkeypatch.setattr(startup, "configure_sudoc", lambda **_kwargs: None)
+    config = SimpleNamespace(
+        bnf_api_url="https://sru.example.test",
+        bnf_rate_limit=1,
+        bnf_catalog_protocol="z3950-intermarc",
+        bnf_z3950_host="z3950.example.test",
+        bnf_z3950_port=2211,
+        bnf_z3950_database="TOUT-UTF8",
+        bnf_z3950_username="Z3950",
+        bnf_z3950_password="Z3950_BNF",
+        bnf_z3950_rate_limit=2,
+        google_books_api_key="",
+        google_books_rate_limit=1,
+        sudoc_api_url="https://sudoc.example.test",
+        sudoc_rate_limit=1,
+    )
+
+    startup._configure_external_services(config)
+
+    assert observed["sru"]["rate_limit"] == 1
+    assert observed["z3950"]["rate_limit"] == 2
 
 
 @pytest.mark.asyncio

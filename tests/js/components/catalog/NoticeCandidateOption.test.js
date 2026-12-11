@@ -13,6 +13,23 @@ afterEach(() => {
 });
 
 describe('NoticeCandidateOption', () => {
+    it.each([
+        ['catalog_protocol', 'sru', 'cataloging.source_bnf_sru'],
+        ['catalog_protocol', 'z3950-intermarc', 'cataloging.source_bnf_z3950'],
+        ['_catalog_protocol', 'sru', 'cataloging.source_bnf_sru'],
+        ['_catalog_protocol', 'z3950-intermarc', 'cataloging.source_bnf_z3950']
+    ])('labels BnF %s results by their catalog protocol', (protocolField, protocol, labelKey) => {
+        const wrapper = mountOption({
+            candidate_id: `bnf:${protocol}`,
+            candidate_type: 'external',
+            source: 'bnf',
+            [protocolField]: protocol,
+            title: 'A BnF book'
+        });
+
+        expect(wrapper.text()).toContain(labelKey);
+    });
+
     it('keeps a fixed cover frame and placeholder until the image loads', async () => {
         const wrapper = mountOption({
             candidate_id: 'bnf:9780000000000',

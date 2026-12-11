@@ -63,6 +63,16 @@ export default defineComponent({
         });
         const sourceName = computed(() => {
             if (props.candidate.candidate_type === 'local') return t('cataloging.candidate_local');
+            const protocol = props.candidate.catalog_protocol
+                || props.candidate._catalog_protocol
+                || data.value.catalog_protocol
+                || data.value._catalog_protocol;
+            if (candidateSource.value === 'bnf' && protocol === 'sru') {
+                return t('cataloging.source_bnf_sru');
+            }
+            if (candidateSource.value === 'bnf' && protocol === 'z3950-intermarc') {
+                return t('cataloging.source_bnf_z3950');
+            }
             return candidateSource.value ? t(`cataloging.source_${candidateSource.value}`) : '';
         });
         const matchedSources = computed(() => (props.candidate.matched_sources || [])

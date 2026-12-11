@@ -74,7 +74,7 @@ class BibliographicRecord(Base):
         index=True,
     )
 
-    # Dewey classification (from BnF 676$a)
+    # Dewey classification (from BnF 676$i)
     dewey_number = Column(Text, nullable=True)
 
     # Subject and description

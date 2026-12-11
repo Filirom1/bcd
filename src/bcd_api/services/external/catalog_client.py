@@ -99,6 +99,49 @@ def normalize_isbns(isbns: Iterable[str], *, strict: bool = True) -> list[str]:
     return normalized
 
 
+def _isbn10_to_isbn13(isbn10: str) -> str:
+    if len(isbn10) != 10:
+        return isbn10
+    base = "978" + isbn10[:9]
+    total = sum((3 if index % 2 else 1) * int(digit) for index, digit in enumerate(base))
+    return base + str((10 - total % 10) % 10)
+
+
+def _isbn13_to_isbn10(isbn13: str) -> Optional[str]:
+    if len(isbn13) != 13 or not isbn13.startswith("978"):
+        return None
+    base = isbn13[3:12]
+    total = sum((10 - index) * int(digit) for index, digit in enumerate(base))
+    check = (11 - total % 11) % 11
+    return base + ("X" if check == 10 else str(check))
+
+
+def _isbn_forms(isbn: str) -> tuple[Optional[str], Optional[str]]:
+    """Return equivalent ISBN-10 and ISBN-13 forms when both exist."""
+    try:
+        normalized_values = normalize_isbns([isbn])
+    except ValueError:
+        return None, None
+    if not normalized_values:
+        return None, None
+    normalized = normalized_values[0]
+    if len(normalized) == 10:
+        return normalized, _isbn10_to_isbn13(normalized)
+    if normalized.startswith("978"):
+        return _isbn13_to_isbn10(normalized), normalized
+    return None, normalized
+
+
+def _isbn_search_forms(isbn: str) -> list[str]:
+    isbn10, isbn13 = _isbn_forms(isbn)
+    return list(dict.fromkeys(form for form in (isbn, isbn10, isbn13) if form))
+
+
+def _canonical_isbn(isbn: str) -> Optional[str]:
+    isbn10, isbn13 = _isbn_forms(isbn)
+    return isbn13 or isbn10
+
+
 def retry_after_seconds(value: Optional[str]) -> Optional[float]:
     """Parse Retry-After seconds or an HTTP date."""
     if not value:

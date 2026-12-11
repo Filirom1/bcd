@@ -97,6 +97,7 @@ class NoticeEnrichmentCandidate(BaseModel):
     external_identifier: Optional[str] = None
     cover_url: Optional[HttpUrl] = None
     source: Literal["bnf", "google_books", "sudoc"]
+    catalog_protocol: Optional[Literal["sru", "z3950-intermarc"]] = None
     fields: Dict[str, NoticeEnrichmentFieldPreview] = Field(default_factory=dict)
     field_count: int = Field(..., ge=0)
 

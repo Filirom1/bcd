@@ -6,6 +6,7 @@ import logging
 from src.bcd_api.core import mdns
 from src.bcd_api.core.auth import is_auth_enabled
 from src.bcd_api.services.external.bnf import configure as configure_bnf
+from src.bcd_api.services.external.bnf_z3950 import configure as configure_bnf_z3950
 from src.bcd_api.services.external.cover import (
     configure as configure_covers,
 )
@@ -44,6 +45,15 @@ def _log_startup_info(config_settings, is_portable_fn) -> None:
 
 def _configure_external_services(config_settings) -> None:
     configure_bnf(url=config_settings.bnf_api_url, rate_limit=config_settings.bnf_rate_limit)
+    if config_settings.bnf_catalog_protocol == "z3950-intermarc":
+        configure_bnf_z3950(
+            host=config_settings.bnf_z3950_host,
+            port=config_settings.bnf_z3950_port,
+            database=config_settings.bnf_z3950_database,
+            username=config_settings.bnf_z3950_username,
+            password=config_settings.bnf_z3950_password,
+            rate_limit=config_settings.bnf_z3950_rate_limit,
+        )
     configure_google_books(
         api_key=config_settings.google_books_api_key or None,
         rate_limit=config_settings.google_books_rate_limit,

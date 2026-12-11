@@ -700,6 +700,8 @@
     "record_load_error": "The saved book could not be loaded. Start a new cataloging session.",
     "source_local": "Local catalog",
     "source_bnf": "BnF",
+    "source_bnf_sru": "BnF SRU",
+    "source_bnf_z3950": "BnF Z39.50",
     "source_google_books": "Google Books",
     "source_sudoc": "SUDOC",
     "isbn_lookup": "ISBN / ISSN Lookup",

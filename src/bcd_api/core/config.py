@@ -107,6 +107,13 @@ class Settings(BaseSettings):
     # BNF API
     bnf_api_url: str = "https://catalogue.bnf.fr/api/SRU"
     bnf_rate_limit: int = 1  # requests per second
+    bnf_z3950_rate_limit: int = 0  # requests per second per connection; 0 disables pacing
+    bnf_catalog_protocol: Literal["sru", "z3950-intermarc"] = "z3950-intermarc"
+    bnf_z3950_host: str = "z3950.bnf.fr"
+    bnf_z3950_port: int = 2211
+    bnf_z3950_database: str = "TOUT-UTF8"
+    bnf_z3950_username: str = "Z3950"
+    bnf_z3950_password: str = "Z3950_BNF"
 
     # Google Books API
     google_books_api_key: str = ""  # optional — empty = no key (~1 000 req/day)

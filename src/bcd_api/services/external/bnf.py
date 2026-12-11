@@ -18,7 +18,7 @@ import httpx
 
 from ....shared.constants import MediumType, TargetAudience
 from ....shared.validators import clean_call_number
-from .catalog_client import AsyncHTTPProviderClient, normalize_isbns
+from .catalog_client import AsyncHTTPProviderClient, _isbn_search_forms, normalize_isbns
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +99,12 @@ def _bnf_front_cover_url(marc_record, namespaces: dict) -> Optional[str]:
     if ark_match is None:
         return None
 
-    query = urlencode({"idArk": ark_match.group(0), "couverture": "1"})
+    return _bnf_cover_image_url(ark_match.group(0))
+
+
+def _bnf_cover_image_url(ark: str) -> str:
+    """Build the BnF image endpoint URL for a notice ARK."""
+    query = urlencode({"idArk": ark, "couverture": "1"})
     return f"{_BNF_COVER_IMAGE_URL}?{query}"
 
 
@@ -569,6 +574,7 @@ class AsyncBNFClient(AsyncHTTPProviderClient):
         if page_limit < 1:
             raise ValueError("max_pages must be positive")
 
+        logger.info("BnF SRU search started")
         for _page_number in range(1, page_limit + 1):
             if total_records is not None and start_record > total_records:
                 return
@@ -583,6 +589,7 @@ class AsyncBNFClient(AsyncHTTPProviderClient):
             for record in records:
                 if record is None or (record_filter is not None and not record_filter(record)):
                     continue
+                record["_catalog_protocol"] = "sru"
                 yield record
                 yielded += 1
                 if maximum_results is not None and yielded >= maximum_results:
@@ -598,7 +605,10 @@ class AsyncBNFClient(AsyncHTTPProviderClient):
     _normalize_isbns = staticmethod(normalize_isbns)
 
     def _isbn_query(self, batch: list[str]) -> str:
-        return f'bib.isbn any "{" ".join(batch)}"'
+        query_isbns = list(
+            dict.fromkeys(form for isbn in batch for form in _isbn_search_forms(isbn))
+        )
+        return f'bib.isbn any "{" ".join(query_isbns)}"'
 
     async def search_by_isbn(self, isbn: str, *, timeout: Optional[float] = None) -> Optional[dict]:
         """Search one ISBN asynchronously and request at most one notice."""

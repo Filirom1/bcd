@@ -272,11 +272,40 @@ def _map_notices_to_isbns(records: list[dict], requested: set[str]) -> dict[str,
     return found
 
 
-async def _query_bnf_once(client, isbns: list[str], timeout: int):
+async def _attach_bnf_cover_urls(client, notices: list[dict], timeout: int) -> None:
+    resolver = getattr(client, "find_cover_by_ark", None)
+    if not callable(resolver):
+        return
+
+    notices_by_ark: dict[str, list[dict]] = defaultdict(list)
+    for notice in notices:
+        ark = str(notice.get("ark") or "")
+        if ark and not notice.get("cover_url"):
+            notices_by_ark[ark].append(notice)
+    if not notices_by_ark:
+        return
+
+    concurrency = max(1, min(int(getattr(client, "max_concurrency", 2)), 4))
+    semaphore = asyncio.Semaphore(concurrency)
+
+    async def resolve(ark: str) -> tuple[str, str | None]:
+        async with semaphore:
+            return ark, await resolver(ark, timeout=timeout)
+
+    for ark, cover_url in await asyncio.gather(*(resolve(ark) for ark in notices_by_ark)):
+        if cover_url:
+            for notice in notices_by_ark[ark]:
+                notice["cover_url"] = cover_url
+
+
+async def _query_bnf_once(client, isbns: list[str], timeout: int, *, include_covers: bool = False):
     """Make one BnF bulk request and map its results to the requested ISBNs."""
     try:
         notices = await client.search_many(isbns, batch_size=len(isbns), timeout=timeout)
-        return _map_notices_to_isbns(notices, set(isbns)), {}
+        found = _map_notices_to_isbns(notices, set(isbns))
+        if include_covers:
+            await _attach_bnf_cover_urls(client, list(found.values()), timeout)
+        return found, {}
     except Exception as exc:
         logger.warning("BnF bulk enrichment failed for %d ISBN(s): %s", len(isbns), exc)
         return {}, {isbn: str(exc) or type(exc).__name__ for isbn in isbns}
@@ -286,6 +315,8 @@ async def _find_isbn_notices(
     isbn_keys: list[str],
     settings_by_source: dict[str, tuple[bool, int]],
     progress_callback: ProgressCallback = None,
+    *,
+    bnf_covers_enabled: bool = False,
 ) -> tuple[dict[str, list[tuple[dict, str]]], dict[str, str], set[str], dict[str, set[str]]]:
     notices: dict[str, list[tuple[dict, str]]] = defaultdict(list)
     errors: dict[str, str] = {}
@@ -303,7 +334,9 @@ async def _find_isbn_notices(
         try:
             async with use_bulk_catalog_client(source) as client:
                 if source == "bnf":
-                    found, provider_errors = await _query_bnf_once(client, requested, timeout)
+                    found, provider_errors = await _query_bnf_once(
+                        client, requested, timeout, include_covers=bnf_covers_enabled
+                    )
                 else:
                     results = await client.search_many(
                         requested, batch_size=len(requested), timeout=timeout
@@ -516,6 +549,7 @@ def _build_candidate(
         external_identifier=external_identifier,
         cover_url=cover_url,
         source=source,
+        catalog_protocol=external.get("_catalog_protocol") if source == "bnf" else None,
         fields=values,
         field_count=len(values),
     )
@@ -526,6 +560,8 @@ async def _search_title_author_source(
     records: list[dict],
     timeout: int,
     progress_callback: ProgressCallback = None,
+    *,
+    bnf_covers_enabled: bool = False,
 ) -> tuple[dict[int, list[dict]], dict[int, str]]:
     """Search one source for bounded local title/author query records."""
     candidates: dict[int, list[dict]] = defaultdict(list)
@@ -560,6 +596,12 @@ async def _search_title_author_source(
                         errors[record_id] = f"{errors.get(record_id, '')}; {source}: {error}".strip(
                             "; "
                         )
+            if source == "bnf" and bnf_covers_enabled:
+                await _attach_bnf_cover_urls(
+                    client,
+                    [notice for notices in candidates.values() for notice in notices],
+                    timeout,
+                )
     except Exception as exc:
         error = str(exc) or type(exc).__name__
         for record in records:
@@ -695,7 +737,12 @@ async def preview_notice_enrichment(
             (isbn_notices, isbn_errors, disabled_isbns, isbn_failed_providers),
             (issn_notices, issn_errors, disabled_issns, issn_failed_providers),
         ) = await asyncio.gather(
-            _find_isbn_notices(isbn_keys, settings, progress_callback),
+            _find_isbn_notices(
+                isbn_keys,
+                settings,
+                progress_callback,
+                bnf_covers_enabled=cover_sources_enabled.get("bnf", False),
+            ),
             _find_issn_notices(issn_keys, settings, progress_callback),
         )
     else:
@@ -783,7 +830,11 @@ async def preview_notice_enrichment(
     provider_outputs = await asyncio.gather(
         *(
             _search_title_author_source(
-                source, fallback_records, settings[source][1], progress_callback
+                source,
+                fallback_records,
+                settings[source][1],
+                progress_callback,
+                bnf_covers_enabled=cover_sources_enabled.get("bnf", False),
             )
             for source, fallback_records in fallback_sources
         )

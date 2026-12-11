@@ -74,7 +74,7 @@ class BibliographicRecordBase(BaseModel):
     keywords: Optional[list[str]] = Field(None, description="Keywords")
     description: Optional[str] = Field(None, description="Description/summary")
     dewey_number: Optional[str] = Field(
-        None, description="Dewey classification number from BnF 676$a"
+        None, description="Dewey classification number from BnF 676$i"
     )
     page_count: Optional[int] = Field(None, ge=0, description="Number of pages")
     has_illustrations: Optional[bool] = Field(None, description="Has illustrations?")

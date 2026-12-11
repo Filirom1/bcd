@@ -14,20 +14,20 @@ from src.bcd_api.services.external.bnf import (
     BNFResponseError,
     BNFTransientError,
 )
-from src.bcd_api.services.external.catalog_client import AsyncCatalogClient
+from src.bcd_api.services.external.catalog_client import (
+    AsyncCatalogClient,
+    _isbn_search_forms,
+)
 
 SRW_NS = "http://www.loc.gov/zing/srw/"
 MXC_NS = "info:lc/xmlns/marcxchange-v2"
 
 
 def _response(records, total=None):
-    record_xml = "".join(
-        f"""<srw:record><srw:recordData><mxc:record>
+    record_xml = "".join(f"""<srw:record><srw:recordData><mxc:record>
         <mxc:datafield tag="010"><mxc:subfield code="a">{isbn}</mxc:subfield></mxc:datafield>
         <mxc:datafield tag="200"><mxc:subfield code="a">{title}</mxc:subfield></mxc:datafield>
-        </mxc:record></srw:recordData></srw:record>"""
-        for isbn, title in records
-    )
+        </mxc:record></srw:recordData></srw:record>""" for isbn, title in records)
     total = len(records) if total is None else total
     return f"""<srw:searchRetrieveResponse xmlns:srw="{SRW_NS}" xmlns:mxc="{MXC_NS}">
       <srw:numberOfRecords>{total}</srw:numberOfRecords>
@@ -55,10 +55,14 @@ async def test_bulk_search_batches_deduplicates_and_paginates():
     async def handler(request):
         params = _params(request)
         calls.append((params["query"], int(params["startRecord"])))
-        requested = params["query"].split('"')[1].split()
+        requested = set(params["query"].split('"')[1].split())
         start = int(params["startRecord"]) - 1
         size = int(params["maximumRecords"])
-        matches = [(isbn, f"Notice {isbn}") for isbn in requested]
+        matches = [
+            (isbn, f"Notice {isbn}")
+            for isbn in (isbn_a, isbn_b, isbn_c)
+            if requested.intersection(_isbn_search_forms(isbn))
+        ]
         return _success(request, matches[start : start + size], total=len(matches))
 
     async with AsyncBNFClient(
@@ -73,29 +77,34 @@ async def test_bulk_search_batches_deduplicates_and_paginates():
         assert client._client is opened_client
 
     assert [record["isbn"] for record in results] == [isbn_a, isbn_b, isbn_c]
+    query_ab = " ".join(_isbn_search_forms(isbn_a) + _isbn_search_forms(isbn_b))
+    query_c = " ".join(_isbn_search_forms(isbn_c))
     assert set(calls) == {
-        (f'bib.isbn any "{isbn_a} {isbn_b}"', 1),
-        (f'bib.isbn any "{isbn_a} {isbn_b}"', 2),
-        (f'bib.isbn any "{isbn_c}"', 1),
+        (f'bib.isbn any "{query_ab}"', 1),
+        (f'bib.isbn any "{query_ab}"', 2),
+        (f'bib.isbn any "{query_c}"', 1),
     }
     assert client._client is None
 
 
 @pytest.mark.asyncio
-async def test_single_isbn_search_requests_one_sru_record():
+async def test_single_isbn_search_requests_one_sru_record(caplog):
     observed = {}
+    caplog.set_level("INFO", logger="src.bcd_api.services.external.bnf")
 
     async def handler(request):
         observed.update(_params(request))
         observed["method"] = request.method
-        return _success(request, [("9782800687346", "First match")], total=9)
+        return _success(request, [("2800687347", "First match")], total=9)
 
     async with AsyncBNFClient(transport=httpx.MockTransport(handler), rate_limit=0) as client:
         result = await client.search_by_isbn("isbn:978-2-8006-8734-6")
 
     assert result["title"] == "First match"
+    assert result["_catalog_protocol"] == "sru"
+    assert "BnF SRU search started" in caplog.text
     assert observed["method"] == "POST"
-    assert observed["query"] == 'bib.isbn any "9782800687346"'
+    assert observed["query"] == 'bib.isbn any "9782800687346 2800687347"'
     assert observed["maximumRecords"] == "1"
     assert observed["startRecord"] == "1"
 
@@ -214,8 +223,13 @@ async def test_bulk_search_skips_and_counts_invalid_isbns(caplog):
 
     async def handler(request):
         calls.append(_params(request)["query"])
-        requested = _params(request)["query"].split('"')[1].split()
-        return _success(request, [(isbn, "Valid") for isbn in requested])
+        requested = set(_params(request)["query"].split('"')[1].split())
+        matches = [
+            (isbn, "Valid")
+            for isbn in ("9782800687346",)
+            if requested.intersection(_isbn_search_forms(isbn))
+        ]
+        return _success(request, matches)
 
     async with AsyncBNFClient(
         transport=httpx.MockTransport(handler), rate_limit=0, batch_size=10
@@ -223,7 +237,7 @@ async def test_bulk_search_skips_and_counts_invalid_isbns(caplog):
         results = await client.search_many(["isbn:978-2-8006-8734-6", "123", "9782070612758x"])
 
     assert len(results) == 1
-    assert calls == ['bib.isbn any "9782800687346"']
+    assert calls == ['bib.isbn any "9782800687346 2800687347"']
     assert "Skipped 2 invalid ISBN" in caplog.text
 
 
@@ -433,7 +447,7 @@ async def test_rate_limit_spaces_requests():
 
 
 @pytest.mark.asyncio
-async def test_shared_provider_registry_reuses_clients_for_the_app_lifespan(monkeypatch):
+async def test_shared_provider_registry_reuses_interactive_and_bulk_clients(monkeypatch):
     await catalog_clients.close_shared_clients()
     instances = []
 
@@ -467,13 +481,23 @@ async def test_shared_provider_registry_reuses_clients_for_the_app_lifespan(monk
     monkeypatch.setattr(catalog_clients, "create_catalog_client", lambda source: FakeClient(source))
     await catalog_clients.start_shared_clients()
     try:
+        assert catalog_clients._active_bnf_protocol == "z3950-intermarc"
         async with catalog_clients.use_catalog_client("bnf") as client:
             assert await client.search_by_isbn("9782800687346", timeout=3) == {
                 "isbn": "9782800687346",
                 "source": "bnf",
                 "timeout": 3,
             }
-        assert len(instances) == 3
+        async with catalog_clients.use_bulk_catalog_client("bnf") as bulk_client:
+            first_bulk_client = bulk_client
+            assert await bulk_client.search_many(["9782800687346"]) == []
+        async with catalog_clients.use_bulk_catalog_client("bnf") as bulk_client:
+            assert bulk_client is first_bulk_client
+        with pytest.raises(ValueError, match="do not accept per-job client options"):
+            async with catalog_clients.use_bulk_catalog_client("bnf", timeout=5):
+                pass
+        assert len(instances) == 6
+        assert instances[0] is not instances[1]
         assert all(not client.closed for client in instances)
     finally:
         await catalog_clients.close_shared_clients()
@@ -548,7 +572,8 @@ async def test_bulk_operations_require_a_dedicated_client(monkeypatch):
             client.search_many(["9782800687346"])
 
     async with catalog_clients.use_bulk_catalog_client("bnf", batch_size=100) as client:
-        assert client is dedicated
+        assert isinstance(client, catalog_clients._FailoverCatalogClient)
+        assert client._primary is dedicated
         assert await client.search_many(["9782800687346"], batch_size=100) == ["9782800687346"]
 
     assert not shared.closed

@@ -194,6 +194,7 @@ ENVIRONMENT=production
 # BNF API — French National Library ISBN lookup
 BNF_API_URL=https://catalogue.bnf.fr/api/SRU
 BNF_RATE_LIMIT=1
+BNF_Z3950_RATE_LIMIT=0
 
 # UI Mode
 # UI_MODE: Choose which interface to launch on startup

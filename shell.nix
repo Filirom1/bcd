@@ -85,8 +85,8 @@ pkgs.mkShell {
     export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.browsers}
     export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
 
-    # Set up Python path to include src directory
-    export PYTHONPATH="${toString ./.}/src"
+    # Expose the BCD source and its standalone local Z39.50 dependency.
+    export PYTHONPATH="${toString ./.}/src:${toString ./.}/libs/async-z3950/src"
 
     # Create .env only when the path is genuinely absent. Some CI/dev
     # harnesses expose secrets as a special file at .env; never overwrite it.

@@ -700,6 +700,8 @@
     "record_load_error": "Impossible de charger le livre enregistré. Commencez un nouveau catalogage.",
     "source_local": "Catalogue local",
     "source_bnf": "BnF",
+    "source_bnf_sru": "BnF SRU",
+    "source_bnf_z3950": "BnF Z39.50",
     "source_google_books": "Google Books",
     "source_sudoc": "SUDOC",
     "isbn_lookup": "Recherche ISBN / ISSN",
