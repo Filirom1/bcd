@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Export selected catalog records.
+
 ## [1.8.0]
 
 - Linux release builds target Ubuntu 24.04 LTS, matching PrimTux 9.

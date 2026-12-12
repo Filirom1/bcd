@@ -40,6 +40,7 @@ from ...schemas.bibliographic_record import (
     BibliographicRecordUpdate,
 )
 from ...schemas.cataloging import ExternalSourceTestRequest, NoticeLookupRequest
+from ...schemas.export import CatalogExportSelectionRequest
 from ...schemas.common import PaginatedResponse
 from ...schemas.item import (
     AvailableIDsResponse,
@@ -767,19 +768,25 @@ def export_catalog(db: Session = Depends(get_db)):
     dc.title,dc.identifier,dc.creator,dc.publisher,dc.type,item.id,item.callNumber
     ```
     """
+    return _export_catalog_csv(db)
+
+
+@router.post("/export/selected")
+def export_selected_catalog(request: CatalogExportSelectionRequest, db: Session = Depends(get_db)):
+    """Export all copies belonging to the selected bibliographic records."""
+    return _export_catalog_csv(db, request.record_ids, selected=True)
+
+
+def _export_catalog_csv(db: Session, record_ids: list[int] | None = None, selected=False):
     try:
-        # Create export service
         export_service = ExportService(db)
+        if record_ids is None:
+            csv_content, record_count, item_count = export_service.export_catalog_to_csv()
+        else:
+            csv_content, record_count, item_count = export_service.export_catalog_to_csv(record_ids)
 
-        # Generate CSV
-        csv_content, record_count, item_count = export_service.export_catalog_to_csv()
-
-        # Generate timestamped filename
         timestamp = datetime.now().strftime("%Y-%m-%d")
-        filename = f"catalog_export_{timestamp}.csv"
-
-        # Return CSV as download
-        # Use UTF-8 encoding (UTF-8-sig for Excel compatibility could be added as query param)
+        filename = f"catalog_export{'_selection' if selected else ''}_{timestamp}.csv"
         return Response(
             content=csv_content.encode("utf-8"),
             media_type="text/csv; charset=utf-8",

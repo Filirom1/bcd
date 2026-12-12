@@ -34,8 +34,8 @@ class ExportService:
         """
         self.db = db
 
-    def export_catalog_to_csv(self) -> Tuple[str, int, int]:
-        """Export entire catalog to Dublin Core CSV format.
+    def export_catalog_to_csv(self, record_ids: List[int] | None = None) -> Tuple[str, int, int]:
+        """Export the entire catalog or selected records to Dublin Core CSV format.
 
         Strategy:
         1. Query all bibliographic records with items (use joinedload to avoid N+1)
@@ -51,12 +51,13 @@ class ExportService:
             ExportFailedException: If export operation fails
         """
         try:
-            # Query all bibliographic records with items
-            records = (
-                self.db.query(BibliographicRecord)
-                .options(joinedload(BibliographicRecord.items))
-                .all()
+            # Load selected records and all their items, or the complete catalog.
+            query = self.db.query(BibliographicRecord).options(
+                joinedload(BibliographicRecord.items)
             )
+            if record_ids is not None:
+                query = query.filter(BibliographicRecord.id.in_(set(record_ids)))
+            records = query.all()
 
             # Count total rows (items) for validation
             total_items = sum(len(record.items) if record.items else 1 for record in records)

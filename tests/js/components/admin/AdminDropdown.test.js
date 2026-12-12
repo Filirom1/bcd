@@ -122,6 +122,7 @@ describe('AdminDropdown', () => {
 
         expect(wrapper.find('[data-testid="admin-menu-import"]').exists()).toBe(false);
         expect(wrapper.find('[data-testid="admin-menu-edit-selected"]').exists()).toBe(false);
+        expect(wrapper.find('hr.dropdown-divider').exists()).toBe(false);
         expect(wrapper.get('[data-testid="admin-dropdown-button"]').text()).toContain('2');
         expect(wrapper.get('[data-testid="admin-menu-transfer-to-catalog"]').text())
             .toContain('reports.usage.transferItemsToCatalog');
@@ -150,19 +151,27 @@ describe('AdminDropdown', () => {
         expect(enabledWrapper.emitted('merge-records')).toHaveLength(1);
     });
 
-    it('emits import and export actions for the parent page to handle', async () => {
-        const wrapper = mountDropdown(0);
+    it('emits import and all/selected export actions for the parent page to handle', async () => {
+        const wrapper = mountDropdown(2, 'catalog');
 
         await wrapper.get('[data-testid="admin-menu-import"]').trigger('click');
         await wrapper.get('[data-testid="admin-menu-export"]').trigger('click');
+        await wrapper.get('[data-testid="admin-menu-export-selected"]').trigger('click');
 
         expect(wrapper.emitted('import')).toHaveLength(1);
         expect(wrapper.emitted('export')).toHaveLength(1);
+        expect(wrapper.emitted('export-selected')).toHaveLength(1);
+
+        const emptyCatalog = mountDropdown(0, 'catalog');
+        const selectedExport = emptyCatalog.get('[data-testid="admin-menu-export-selected"]');
+        expect(selectedExport.classes()).toContain('disabled');
+        await selectedExport.trigger('click');
+        expect(emptyCatalog.emitted('export-selected')).toBeUndefined();
     });
 
     it.each([
         ['borrowers', 'admin.import_borrowers', 'admin.export_borrowers'],
-        ['catalog', 'admin.import_catalog', 'admin.export_catalog'],
+        ['catalog', 'admin.import_catalog', 'admin.export_catalog_all'],
         ['inventory', 'admin.import_inventory', 'admin.export_inventory']
     ])('renders contextual labels for the %s page', (page, importKey, exportKey) => {
         const wrapper = mountDropdown(0, page, key => key);
