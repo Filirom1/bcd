@@ -76,6 +76,29 @@ class TestExportService:
         assert "été" in row["dc.description"]
         assert "été" in row["dc.subject"]
 
+    def test_export_selected_records_includes_only_selected_notice_and_its_items(self, db_session):
+        first = BibliographicRecord(title="Selected", medium_type="Livre")
+        second = BibliographicRecord(title="Not selected", medium_type="Livre")
+        db_session.add_all([first, second])
+        db_session.flush()
+        db_session.add_all(
+            [
+                Item(item_id="SEL001", bibliographic_record_id=first.id, loanable=True),
+                Item(item_id="OTH001", bibliographic_record_id=second.id, loanable=True),
+            ]
+        )
+        db_session.commit()
+
+        csv_content, record_count, item_count = ExportService(db_session).export_catalog_to_csv(
+            [first.id]
+        )
+        rows = list(csv.DictReader(StringIO(csv_content)))
+
+        assert record_count == 1
+        assert item_count == 1
+        assert [row["dc.title"] for row in rows] == ["Selected"]
+        assert [row["item.id"] for row in rows] == ["SEL001"]
+
     def test_export_with_missing_optional_fields(self, db_session):
         """Export should handle missing optional fields gracefully."""
         # Arrange

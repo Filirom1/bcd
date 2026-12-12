@@ -40,7 +40,7 @@ export default defineComponent({
         }
     },
 
-    emits: ['import', 'export', 'bulk-edit', 'edit-selected', 'merge-records', 'enrich-notices', 'transfer-to-catalog', 'transfer-to-inventory', 'transfer-to-reports', 'clear-selection', 'print-reference', 'print-cards', 'print-labels', 'cleanup-orphans'],
+    emits: ['import', 'export', 'export-selected', 'bulk-edit', 'edit-selected', 'merge-records', 'enrich-notices', 'transfer-to-catalog', 'transfer-to-inventory', 'transfer-to-reports', 'clear-selection', 'print-reference', 'print-cards', 'print-labels', 'cleanup-orphans'],
 
     setup(props, { emit }) {
         const { t } = useI18n();
@@ -51,6 +51,7 @@ export default defineComponent({
         const isMergeRecordsEnabled = computed(() => props.page === 'catalog' && props.selectedCount >= 2);
         const isEnrichmentEnabled = computed(() => props.page === 'catalog' && props.selectedCount >= 1);
         const isSelectionTransferEnabled = computed(() => props.selectedCount > 0);
+        const isSelectedExportEnabled = computed(() => props.page === 'catalog' && props.selectedCount > 0);
 
         // Import/Export labels based on page context
         const importLabel = computed(() => {
@@ -68,6 +69,8 @@ export default defineComponent({
                 return t('admin.export_borrowers');
             } else if (props.page === 'inventory') {
                 return t('admin.export_inventory');
+            } else if (props.page === 'catalog') {
+                return t('admin.export_catalog_all');
             } else {
                 return t('admin.export_catalog');
             }
@@ -80,6 +83,10 @@ export default defineComponent({
 
         const handleExport = () => {
             emit('export');
+        };
+
+        const handleExportSelected = () => {
+            if (isSelectedExportEnabled.value) emit('export-selected');
         };
 
         const handleBulkEdit = () => {
@@ -157,12 +164,14 @@ export default defineComponent({
             isMergeRecordsEnabled,
             isEnrichmentEnabled,
             isSelectionTransferEnabled,
+            isSelectedExportEnabled,
             handleTransferToCatalog,
             handleTransferToInventory,
             handleTransferToReports,
             handleClearSelection,
             handleImport,
             handleExport,
+            handleExportSelected,
             handleBulkEdit,
             handleEditSelected,
             handleMergeRecords,
@@ -200,6 +209,18 @@ export default defineComponent({
                     <a class="dropdown-item d-flex align-items-center" href="#" data-testid="admin-menu-export" @click.prevent="handleExport">
                         <i class="bi bi-download me-2"></i><span class="flex-grow-1">{{ exportLabel }}</span>
                         <kbd v-if="altHeld" class="admin-shortcut ms-2">X</kbd>
+                    </a>
+                </li>
+                <li v-if="page === 'catalog'">
+                    <a
+                        class="dropdown-item d-flex align-items-center"
+                        :class="{ 'disabled': !isSelectedExportEnabled }"
+                        href="#"
+                        data-testid="admin-menu-export-selected"
+                        @click.prevent="handleExportSelected"
+                    >
+                        <i class="bi bi-check2-square me-2"></i>
+                        <span class="flex-grow-1">{{ t('admin.export_selected_catalog', { count: selectedCount }) }}</span>
                     </a>
                 </li>
 

@@ -632,6 +632,7 @@ describe('CatalogPage', () => {
     it('exports the catalog, reports export failures, and opens labels in a new tab', async () => {
         mockCatalogApi();
         const download = vi.spyOn(apiClient, 'download').mockResolvedValue();
+        const downloadPost = vi.spyOn(apiClient, 'downloadPost').mockResolvedValue();
         const open = vi.spyOn(window, 'open').mockReturnValue(null);
         const wrapper = mountCatalogPage();
         await flushPromises();
@@ -644,6 +645,15 @@ describe('CatalogPage', () => {
         expect(useNotification().notifications.value).toEqual([
             expect.objectContaining({ type: 'success', message: 'catalog.export_success' })
         ]);
+
+        wrapper.vm.handleToggleSelection(10);
+        await wrapper.vm.handleExportSelectedCatalog();
+        expect(downloadPost).toHaveBeenCalledWith('/catalog/export/selected', {
+            record_ids: [10]
+        }, 'catalog_export_selection.csv', {}, { headers: { Accept: 'text/csv' } });
+        expect(useNotification().notifications.value.at(-1)).toEqual(
+            expect.objectContaining({ type: 'success', message: 'catalog.export_selection_success' })
+        );
 
         download.mockRejectedValueOnce(new Error('disk full'));
         await wrapper.vm.handleExportCatalog();

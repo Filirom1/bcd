@@ -280,6 +280,19 @@ def test_export_catalog_endpoint(monkeypatch):
     assert b"Le Petit Prince" in result.body
 
 
+def test_export_selected_catalog_endpoint(monkeypatch):
+    mock_export_service = MagicMock()
+    mock_export_service.export_catalog_to_csv.return_value = ("dc.title\nSelected\n", 1, 1)
+    monkeypatch.setattr(catalog, "ExportService", lambda db: mock_export_service)
+
+    result = catalog.export_selected_catalog(SimpleNamespace(record_ids=[42, 43]), db=object())
+
+    mock_export_service.export_catalog_to_csv.assert_called_once_with([42, 43])
+    assert result.status_code == 200
+    assert "_selection_" in result.headers["Content-Disposition"]
+    assert b"Selected" in result.body
+
+
 @pytest.mark.asyncio
 async def test_update_record_endpoint(monkeypatch):
     """Test update_record_endpoint."""

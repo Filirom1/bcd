@@ -9,6 +9,14 @@ from typing import List, Optional
 from pydantic import BaseModel, Field
 
 
+class CatalogExportSelectionRequest(BaseModel):
+    """Bibliographic records requested for a selection-only catalog export."""
+
+    record_ids: List[int] = Field(
+        ..., min_length=1, description="Selected bibliographic record IDs"
+    )
+
+
 class ExportResponse(BaseModel):
     """Response schema for catalog export."""
 

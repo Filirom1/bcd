@@ -1018,19 +1018,30 @@ export default defineComponent({
         const handleExportCatalog = async () => {
             try {
                 exportLoading.value = true;
-
-                // Call export endpoint and download file
                 await apiClient.download('/catalog/export', 'catalog_export.csv', {}, {
-                    headers: {
-                        'Accept': 'text/csv'
-                    }
+                    headers: { 'Accept': 'text/csv' }
                 });
-
-                // Show success notification
                 success(t('catalog.export_success'));
-
             } catch (err) {
                 console.error('Export failed:', err);
+                showError(getLocalizedErrorMessage(err, t, 'catalog.export_failed'));
+            } finally {
+                exportLoading.value = false;
+            }
+        };
+
+        const handleExportSelectedCatalog = async () => {
+            const recordIds = [...selectedIds.value].map(Number).filter(id => Number.isInteger(id) && id > 0);
+            if (!recordIds.length) return;
+
+            try {
+                exportLoading.value = true;
+                await apiClient.downloadPost('/catalog/export/selected', { record_ids: recordIds }, 'catalog_export_selection.csv', {}, {
+                    headers: { 'Accept': 'text/csv' }
+                });
+                success(t('catalog.export_selection_success', { count: recordIds.length }));
+            } catch (err) {
+                console.error('Selected catalog export failed:', err);
                 showError(getLocalizedErrorMessage(err, t, 'catalog.export_failed'));
             } finally {
                 exportLoading.value = false;
@@ -1068,6 +1079,7 @@ export default defineComponent({
             hasPreviousPage,
             handleSearch,
             handleExportCatalog,
+            handleExportSelectedCatalog,
             handlePrintLabels,
             showCatalogImport,
             handleImportClick,
@@ -1160,6 +1172,7 @@ export default defineComponent({
                         page="catalog"
                         @import="handleImportClick"
                         @export="handleExportCatalog"
+                        @export-selected="handleExportSelectedCatalog"
                         @bulk-edit="handleBulkEdit"
                         @edit-selected="handleEditSelected"
                         @merge-records="handleMergeRecords"
