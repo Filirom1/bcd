@@ -122,6 +122,7 @@ describe('AdminDropdown', () => {
 
         expect(wrapper.find('[data-testid="admin-menu-import"]').exists()).toBe(false);
         expect(wrapper.find('[data-testid="admin-menu-edit-selected"]').exists()).toBe(false);
+        expect(wrapper.find('hr.dropdown-divider').exists()).toBe(false);
         expect(wrapper.get('[data-testid="admin-dropdown-button"]').text()).toContain('2');
         expect(wrapper.get('[data-testid="admin-menu-transfer-to-catalog"]').text())
             .toContain('reports.usage.transferItemsToCatalog');

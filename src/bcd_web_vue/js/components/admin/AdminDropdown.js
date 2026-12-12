@@ -316,7 +316,6 @@ export default defineComponent({
                 </template>
 
                 <template v-if="page === 'reports'">
-                    <li><hr class="dropdown-divider"></li>
                     <li>
                         <a class="dropdown-item d-flex align-items-center"
                             :class="{ 'disabled': !isSelectionTransferEnabled }" href="#"
