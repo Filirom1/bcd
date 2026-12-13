@@ -2,17 +2,15 @@
 
 import io
 import logging
-import re
 import tempfile
 import zipfile
 from pathlib import Path
 from typing import BinaryIO
 
+from async_z3950 import extract_isbns
 from sqlalchemy.orm import Session
 
 from src.bcd_api.models.bibliographic_record import BibliographicRecord
-from src.bcd_api.services.external.cover import _isbn10_to_isbn13
-from src.shared.validators import validate_isbn
 
 logger = logging.getLogger(__name__)
 
@@ -33,10 +31,8 @@ def _canonical_isbn(value: str | None) -> str | None:
         return None
     if value.lower().startswith("isbn:"):
         value = value[5:]
-    normalized = re.sub(r"[-.\s]", "", value).upper()
-    if not validate_isbn(normalized):
-        return None
-    return _isbn10_to_isbn13(normalized) if len(normalized) == 10 else normalized
+    normalized = extract_isbns([value])
+    return normalized[0] if normalized else None
 
 
 def _read_archive_entries(archive_data: bytes) -> tuple[dict[str, bytes], int]:

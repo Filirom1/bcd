@@ -112,6 +112,7 @@ def python_unit_suite(coverage=False, verbose=False):
         "Python Pytest (unit)",
         pytest_command(
             "tests/unit",
+            "libs/async-z3950/tests",
             marker="not e2e and not asyncio",
             coverage=coverage,
             verbose=verbose,
@@ -131,12 +132,19 @@ def python_test_suites(fast, coverage, verbose=False):
     suites = [
         (
             "Python Pytest (fast)",
-            pytest_command("tests", marker=FAST_TEST_MARKER, coverage=coverage, verbose=verbose),
+            pytest_command(
+                "tests",
+                "libs/async-z3950/tests",
+                marker=FAST_TEST_MARKER,
+                coverage=coverage,
+                verbose=verbose,
+            ),
         ),
         (
             "Python Pytest (fast async)",
             pytest_command(
                 "tests",
+                "libs/async-z3950/tests",
                 marker=FAST_ASYNC_TEST_MARKER,
                 coverage=coverage,
                 append_coverage=coverage,

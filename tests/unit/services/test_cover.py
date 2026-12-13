@@ -7,13 +7,11 @@ from unittest.mock import ANY, MagicMock, patch
 
 import httpx
 import pytest
+from async_z3950 import isbn10_to_isbn13, isbn13_to_isbn10, isbn_forms
 
 from src.bcd_api.services.external import cover as cover_service
 from src.bcd_api.services.external.cover import (
-    _both_forms,
     _fetch,
-    _isbn10_to_isbn13,
-    _isbn13_to_isbn10,
     _normalize,
     _try_amazon,
     _try_configured_url,
@@ -66,44 +64,44 @@ def clear_cover_url_pattern(monkeypatch):
 class TestIsbnHelpers:
     def test_isbn10_to_isbn13_correct_check_digit(self):
         # ISBN-10: 2211056466 → ISBN-13: 9782211056465
-        assert _isbn10_to_isbn13("2211056466") == "9782211056465"
+        assert isbn10_to_isbn13("2211056466") == "9782211056465"
 
     def test_isbn10_to_isbn13_x_check(self):
         # ISBN-10 with X check digit → ISBN-13
-        result = _isbn10_to_isbn13("207036822X")
+        result = isbn10_to_isbn13("207036822X")
         assert result.startswith("978")
         assert len(result) == 13
 
     def test_isbn10_to_isbn13_passthrough_wrong_length(self):
-        assert _isbn10_to_isbn13("123") == "123"
+        assert isbn10_to_isbn13("123") == "123"
 
     def test_isbn13_to_isbn10_978_prefix(self):
-        assert _isbn13_to_isbn10("9782211056465") == "2211056466"
+        assert isbn13_to_isbn10("9782211056465") == "2211056466"
 
     def test_isbn13_to_isbn10_979_prefix_returns_none(self):
         # 979 books have no ISBN-10 equivalent
-        assert _isbn13_to_isbn10("9791032303399") is None
+        assert isbn13_to_isbn10("9791032303399") is None
 
     def test_isbn13_to_isbn10_non_13_digit_returns_none(self):
-        assert _isbn13_to_isbn10("97820") is None
+        assert isbn13_to_isbn10("97820") is None
 
     def test_both_forms_isbn10_gives_both(self):
-        isbn10, isbn13 = _both_forms("2211056466")
+        isbn10, isbn13 = isbn_forms("2211056466")
         assert isbn10 == "2211056466"
         assert isbn13 == "9782211056465"
 
     def test_both_forms_isbn13_gives_both(self):
-        isbn10, isbn13 = _both_forms("9782211056465")
+        isbn10, isbn13 = isbn_forms("9782211056465")
         assert isbn10 == "2211056466"
         assert isbn13 == "9782211056465"
 
     def test_both_forms_isbn13_979_gives_none_for_isbn10(self):
-        isbn10, isbn13 = _both_forms("9791032303399")
+        isbn10, isbn13 = isbn_forms("9791032303399")
         assert isbn10 is None
         assert isbn13 == "9791032303399"
 
     def test_both_forms_garbage_gives_none_none(self):
-        assert _both_forms("hello") == (None, None)
+        assert isbn_forms("hello") == (None, None)
 
     def test_normalize_strips_hyphens_spaces_dots(self):
         assert _normalize("978-2-211-05646-5") == "9782211056465"

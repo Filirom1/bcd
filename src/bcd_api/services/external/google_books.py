@@ -10,10 +10,11 @@ import re
 from typing import Optional
 
 import httpx
+from async_z3950 import normalize_isbns
 
 from ....shared.constants import MediumType, TargetAudience
 from .._catalog_utils import token_overlap as _token_overlap
-from .catalog_client import AsyncHTTPProviderClient, normalize_isbns
+from .catalog_client import AsyncHTTPProviderClient
 
 logger = logging.getLogger(__name__)
 
@@ -154,9 +155,16 @@ class AsyncGoogleBooksClient(AsyncHTTPProviderClient):
         return [cover_url] if cover_url else []
 
     async def search_by_title_author(
-        self, title: str, author_lastname: str, *, timeout: Optional[float] = None
+        self,
+        title: str,
+        author_lastname: str,
+        *,
+        limit: int = 10,
+        timeout: Optional[float] = None,
     ) -> list[dict]:
-        """Search and score title/author candidates, preserving the old policy."""
+        """Search and score title/author candidates, returning at most one match."""
+        if limit < 1:
+            raise ValueError("limit must be positive")
         if not title:
             return []
         clean_title = re.sub(r'["\']', " ", title).strip()

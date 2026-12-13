@@ -24,10 +24,11 @@ import re
 from typing import Optional
 
 import httpx
+from async_z3950 import normalize_isbns
 
 from ....shared.constants import MediumType, TargetAudience
 from .._catalog_utils import score_match
-from .catalog_client import AsyncHTTPProviderClient, normalize_isbns
+from .catalog_client import AsyncHTTPProviderClient
 
 logger = logging.getLogger(__name__)
 
@@ -286,7 +287,7 @@ class AsyncSudocClient(AsyncHTTPProviderClient):
         if not records:
             logger.info("ISBN %s not found in SUDOC", normalized)
             return None
-        records[0]["_source"] = "sudoc"
+        records[0]["source_name"] = "sudoc"
         return records[0]
 
     async def search_by_issn(self, issn: str, *, timeout: Optional[float] = None) -> Optional[dict]:
@@ -299,7 +300,7 @@ class AsyncSudocClient(AsyncHTTPProviderClient):
         if not records:
             logger.info("ISSN %s not found in SUDOC", normalized)
             return None
-        records[0]["_source"] = "sudoc"
+        records[0]["source_name"] = "sudoc"
         return records[0]
 
     @staticmethod
@@ -324,13 +325,15 @@ class AsyncSudocClient(AsyncHTTPProviderClient):
         title: str,
         author_lastname: str = "",
         *,
+        limit: int = 10,
         timeout: Optional[float] = None,
     ) -> list[dict]:
         """Search title/author candidates and apply the established confidence score."""
         clean_title, query = self._title_query(title, author_lastname)
         if not query:
             return []
-        records = await self._search(query, 5, timeout)
+        result_limit = min(max(int(limit), 1), 5)
+        records = await self._search(query, result_limit, timeout)
         if not records:
             return []
         best_score = 0.0
@@ -346,7 +349,7 @@ class AsyncSudocClient(AsyncHTTPProviderClient):
             return []
         best_record["_confidence"] = "high" if best_score >= 0.75 else "low"
         best_record["_score"] = round(best_score, 3)
-        best_record["_source"] = "sudoc"
+        best_record["source_name"] = "sudoc"
         return [best_record]
 
     async def search_by_text(
@@ -377,5 +380,5 @@ class AsyncSudocClient(AsyncHTTPProviderClient):
             )
             record["_confidence"] = "high" if score >= 0.75 else "low"
             record["_score"] = round(score, 3)
-            record["_source"] = "sudoc"
+            record["source_name"] = "sudoc"
         return records[:result_limit]

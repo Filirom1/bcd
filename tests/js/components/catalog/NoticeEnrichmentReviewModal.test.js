@@ -107,6 +107,36 @@ describe('NoticeEnrichmentReviewModal', () => {
         expect(wrapper.get('[data-testid="proposed-field-value"]').classes()).toContain('col-md-5');
     });
 
+    it('localizes binding types and edits them using canonical option values', async () => {
+        setTestTranslator(key => ({
+            'bibliographic.binding_hardcover': 'Relié',
+            'bibliographic.binding_paperback': 'Broché',
+            'bibliographic.binding_spiral': 'Spirale',
+            'bibliographic.binding_other': 'Autre'
+        })[key] || key);
+        const record = makeRecord(1);
+        record.candidates[0].fields = {
+            binding_type: {
+                current: 'hardcover', proposed: 'paperback', source: 'bnf',
+                identifier_type: 'isbn', match_score: 1
+            }
+        };
+        const wrapper = mountReview([record]);
+
+        expect(wrapper.get('[data-testid="current-field-value"]').text()).toContain('Relié');
+        expect(wrapper.get('[data-testid="proposed-field-value"]').text()).toContain('Broché');
+
+        await wrapper.get('[data-testid="proposed-field-value"] button').trigger('click');
+        const selector = wrapper.get('[data-testid="proposed-field-value"] select');
+        expect(selector.element.value).toBe('paperback');
+        expect(selector.findAll('option').map(option => option.text()).slice(1)).toEqual([
+            'Relié', 'Broché', 'Spirale', 'Autre'
+        ]);
+        await selector.setValue('hardcover');
+
+        expect(wrapper.vm.records[0].fieldRows[0].value).toBe('hardcover');
+    });
+
     it('edits an empty illustrations value with a typed yes/no selector', async () => {
         const record = makeRecord(1);
         record.candidates[0].fields = {

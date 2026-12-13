@@ -15,6 +15,7 @@ from urllib.parse import urljoin, urlsplit
 from uuid import uuid4
 
 import httpx
+from async_z3950 import normalize_isbns
 
 from src.bcd_api.schemas.cover_picker import (
     CoverPickerPreviewResponse,
@@ -23,7 +24,6 @@ from src.bcd_api.schemas.cover_picker import (
 )
 from src.bcd_api.schemas.notice_enrichment import NoticeEnrichmentCoverSelection
 from src.bcd_api.services.external import cover as cover_service
-from src.bcd_api.services.external.catalog_client import normalize_isbns
 from src.bcd_api.services.external.catalog_clients import use_catalog_client
 from src.bcd_api.services.external.cover_providers import (
     catalog_provider_accepts_url,

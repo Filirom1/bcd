@@ -1,8 +1,35 @@
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
 from src.bcd_api.core import startup
+
+
+def test_configure_external_services_configures_http_clients_not_z3950_targets(monkeypatch):
+    observed = {}
+    monkeypatch.setattr(startup, "configure_bnf", lambda **kwargs: observed.update(bnf=kwargs))
+    monkeypatch.setattr(
+        startup, "configure_google_books", lambda **kwargs: observed.update(google=kwargs)
+    )
+    monkeypatch.setattr(
+        startup, "configure_covers", lambda **kwargs: observed.update(covers=kwargs)
+    )
+    monkeypatch.setattr(startup, "configure_sudoc", lambda **kwargs: observed.update(sudoc=kwargs))
+    config = SimpleNamespace(
+        bnf_api_url="https://sru.example.test",
+        bnf_rate_limit=1,
+        google_books_api_key="",
+        google_books_rate_limit=1,
+        sudoc_api_url="https://sudoc.example.test",
+        sudoc_rate_limit=1,
+    )
+
+    startup._configure_external_services(config)
+
+    assert observed["bnf"] == {"url": "https://sru.example.test", "rate_limit": 1}
+    assert observed["sudoc"] == {"url": "https://sudoc.example.test", "rate_limit": 1}
+    assert "z3950" not in observed
 
 
 @pytest.mark.asyncio

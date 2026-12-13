@@ -194,6 +194,24 @@ ENVIRONMENT=production
 # BNF API — French National Library ISBN lookup
 BNF_API_URL=https://catalogue.bnf.fr/api/SRU
 BNF_RATE_LIMIT=1
+# Options: sru, z3950-intermarc, z3950-unimarc; INTERMARC is the default.
+BNF_CATALOG_PROTOCOL=z3950-intermarc
+BNF_Z3950_HOST=z3950.bnf.fr
+BNF_Z3950_PORT=2211
+BNF_Z3950_DATABASE=TOUT-UTF8
+BNF_Z3950_USERNAME=Z3950
+BNF_Z3950_PASSWORD=Z3950_BNF
+BNF_Z3950_RECORD_ENCODING=utf-8
+BNF_Z3950_RATE_LIMIT=0
+
+# Sudoc — SRU/PICA+ remains the default; Z39.50 UNIMARC is opt-in.
+SUDOC_CATALOG_PROTOCOL=sru
+SUDOC_API_URL=https://www.sudoc.abes.fr/cbs/sru/
+SUDOC_RATE_LIMIT=1
+SUDOC_Z3950_HOST=carmin.sudoc.abes.fr
+SUDOC_Z3950_PORT=10646
+SUDOC_Z3950_DATABASE=abes-z39-public
+SUDOC_Z3950_TIMEOUT=10
 
 # UI Mode
 # UI_MODE: Choose which interface to launch on startup

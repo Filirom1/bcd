@@ -77,12 +77,13 @@ packages = [
     "bcd_converters.catalog",
     "bcd_converters.borrower",
     "shared",
+    "async_z3950",
 ]
-package-dir = {"" = "src"}
+package-dir = {"" = "src", "async_z3950" = "libs/async-z3950/src/async_z3950"}
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["src"]
+testpaths = ["tests", "libs/async-z3950/tests"]
+pythonpath = ["src", "libs/async-z3950/src"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]

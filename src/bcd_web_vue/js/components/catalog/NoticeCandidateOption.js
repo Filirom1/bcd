@@ -15,7 +15,7 @@ export default defineComponent({
     },
     emits: ['select'],
     setup(props, { emit }) {
-        const { t, locale } = useI18n();
+        const { t, te, locale } = useI18n();
         const coverFailed = ref(false);
         const coverLoaded = ref(false);
         const coverIndex = ref(0);
@@ -63,6 +63,28 @@ export default defineComponent({
         });
         const sourceName = computed(() => {
             if (props.candidate.candidate_type === 'local') return t('cataloging.candidate_local');
+            const protocol = props.candidate.catalog_protocol
+                || props.candidate._catalog_protocol
+                || data.value.catalog_protocol
+                || data.value._catalog_protocol;
+            if (candidateSource.value === 'bnf' && protocol === 'sru') {
+                return t('cataloging.source_bnf_sru');
+            }
+            if (candidateSource.value === 'bnf' && protocol === 'z3950-intermarc') {
+                return t('cataloging.source_bnf_z3950');
+            }
+            if (candidateSource.value === 'bnf' && protocol === 'z3950-unimarc') {
+                return t('cataloging.source_bnf_z3950_unimarc');
+            }
+            if (candidateSource.value === 'sudoc' && protocol === 'z3950-sudoc') {
+                return t('cataloging.source_sudoc_z3950');
+            }
+            if (protocol && protocol.startsWith('z3950-') && candidateSource.value) {
+                const z3950LabelKey = `cataloging.source_${candidateSource.value}_z3950`;
+                return typeof te === 'function' && te(z3950LabelKey)
+                    ? t(z3950LabelKey)
+                    : t(`cataloging.source_${candidateSource.value}`);
+            }
             return candidateSource.value ? t(`cataloging.source_${candidateSource.value}`) : '';
         });
         const matchedSources = computed(() => (props.candidate.matched_sources || [])

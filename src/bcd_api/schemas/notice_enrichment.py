@@ -1,14 +1,30 @@
 """Pydantic schemas for bibliographic notice enrichment."""
 
-from typing import Any, Dict, Literal, Optional
+from typing import Annotated, Any, Dict, Literal, Optional
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, HttpUrl, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from src.shared.constants import NOTICE_ENRICHMENT_LOT_SIZE
 
 NoticeEnrichmentApplyMode = Literal["fill_missing", "overwrite"]
 NoticeEnrichmentProvider = Literal["bnf", "google_books", "sudoc"]
+CatalogProtocol = Annotated[
+    str,
+    StringConstraints(
+        min_length=3,
+        max_length=64,
+        pattern=r"^(sru|z3950-[a-z0-9-]+)$",
+    ),
+]
 
 
 NoticeEnrichmentField = Literal[
@@ -97,6 +113,7 @@ class NoticeEnrichmentCandidate(BaseModel):
     external_identifier: Optional[str] = None
     cover_url: Optional[HttpUrl] = None
     source: Literal["bnf", "google_books", "sudoc"]
+    catalog_protocol: Optional[CatalogProtocol] = None
     fields: Dict[str, NoticeEnrichmentFieldPreview] = Field(default_factory=dict)
     field_count: int = Field(..., ge=0)
 

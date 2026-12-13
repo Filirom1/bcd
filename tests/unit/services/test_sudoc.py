@@ -108,7 +108,7 @@ async def test_async_sudoc_client_conforms_and_searches_isbn():
         result = await client.search_by_isbn("978-2-215-06534-0")
 
     assert result["title"] == "L'imagerie du corps"
-    assert result["_source"] == "sudoc"
+    assert result["source_name"] == "sudoc"
     assert observed["query"] == "isb=9782215065340"
     assert observed["maximumRecords"] == "1"
     assert client._client is None
@@ -128,11 +128,11 @@ async def test_sudoc_issn_is_provider_specific_and_text_query_keeps_policy():
         candidates = await client.search_by_text("J'aime lire n° 228", limit=5)
         scored = await client.search_by_title_author("L'imagerie du corps", "Beaumont")
 
-    assert periodical["_source"] == "sudoc"
+    assert periodical["source_name"] == "sudoc"
     assert observed[0]["query"] == "isn=1147-3371"
     assert "n° 228" not in observed[1]["query"]
     assert observed[1]["maximumRecords"] == "5"
-    assert candidates[0]["_source"] == "sudoc"
+    assert candidates[0]["source_name"] == "sudoc"
     assert scored[0]["_confidence"] == "high"
 
 

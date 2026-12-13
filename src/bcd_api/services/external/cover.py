@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Optional
 
 import httpx
+from async_z3950 import isbn10_to_isbn13, isbn_forms
 from sqlalchemy.orm import Session
 
 from src.bcd_api.core.exceptions import ValidationError
@@ -110,7 +111,7 @@ def migrate_covers_to_isbn13(
         stem = path.stem
         if len(stem) != 10 or not stem[:9].isdigit():
             continue
-        isbn13 = _isbn10_to_isbn13(stem)
+        isbn13 = isbn10_to_isbn13(stem)
         dest = covers_dir / f"{isbn13}.jpg"
         if dest.exists():
             continue
@@ -136,40 +137,8 @@ def migrate_covers_to_isbn13(
         logger.info(f"Migrated {renamed} cover file(s) from ISBN-10 to ISBN-13 filenames")
 
 
-# ---------------------------------------------------------------------------
-# ISBN helpers
-# ---------------------------------------------------------------------------
-
-
-def _isbn10_to_isbn13(isbn10: str) -> str:
-    if len(isbn10) != 10:
-        return isbn10
-    base = "978" + isbn10[:9]
-    total = sum((3 if i % 2 else 1) * int(d) for i, d in enumerate(base))
-    check = (10 - (total % 10)) % 10
-    return base + str(check)
-
-
-def _isbn13_to_isbn10(isbn13: str) -> Optional[str]:
-    if len(isbn13) != 13 or not isbn13.startswith("978"):
-        return None
-    base = isbn13[3:12]
-    total = sum((10 - i) * int(d) for i, d in enumerate(base))
-    check = (11 - (total % 11)) % 11
-    return base + ("X" if check == 10 else str(check))
-
-
 def _normalize(isbn: str) -> str:
     return isbn.strip().replace("-", "").replace(".", "").replace(" ", "")
-
-
-def _both_forms(isbn: str) -> tuple[Optional[str], Optional[str]]:
-    """Return (isbn10, isbn13) for any normalized ISBN."""
-    if len(isbn) == 10:
-        return isbn, _isbn10_to_isbn13(isbn)
-    if len(isbn) == 13:
-        return _isbn13_to_isbn10(isbn), isbn
-    return None, None
 
 
 # ---------------------------------------------------------------------------
@@ -333,7 +302,7 @@ def cover_url_candidates(
             return []
         value = value[5:]
     normalized = _normalize(value)
-    isbn10, isbn13 = _both_forms(normalized)
+    isbn10, isbn13 = isbn_forms(normalized)
     if source == "custom_url":
         pattern = options["cover_image_url_pattern"]
         if pattern is None:
@@ -396,7 +365,7 @@ def find_cached_cover(isbn: str, covers_dir: Optional[Path] = None) -> Optional[
     normalized = _normalize(isbn)
     if not normalized:
         return None
-    _, isbn13 = _both_forms(normalized)
+    _, isbn13 = isbn_forms(normalized)
     canonical = isbn13 if isbn13 else normalized
     dest = covers_dir / f"{canonical}.jpg"
     return dest.name if dest.exists() else None
@@ -437,7 +406,7 @@ def download_cover(
 
     covers_dir.mkdir(parents=True, exist_ok=True)
 
-    isbn10, isbn13 = _both_forms(normalized)
+    isbn10, isbn13 = isbn_forms(normalized)
     # Always store under ISBN-13 when possible; fall back to normalized form
     canonical = isbn13 if isbn13 else normalized
     dest = covers_dir / f"{canonical}.jpg"
@@ -498,7 +467,7 @@ def test_cover_source(
         from src.bcd_api.core.config import settings
 
         options["cover_image_url_pattern"] = settings.cover_image_url_pattern
-    isbn10, isbn13 = _both_forms("9782070612758")
+    isbn10, isbn13 = isbn_forms("9782070612758")
     providers = {
         "custom_url": (
             "cover_custom_url_enabled",
