@@ -17,15 +17,14 @@ import { resolveNoticeEnrichmentField } from '../../utils/noticeEnrichment.js';
 const ENRICHMENT_REVIEW_FIELDS = [
     'subtitle', 'authors', 'illustrators', 'publisher', 'publication_year', 'collection',
     'series_number', 'medium_type', 'language', 'country_code', 'binding_type',
-    'page_count', 'has_illustrations', 'dimensions', 'physical_size', 'keywords', 'description'
+    'page_count', 'has_illustrations', 'dimensions', 'physical_size', 'keywords', 'description',
+    'external_links'
 ];
 const ENRICHMENT_LIST_FIELDS = new Set(['authors', 'illustrators', 'keywords']);
 const TITLE_SEARCH_STOPWORDS = new Set([
     'le', 'la', 'les', 'un', 'une', 'des', 'de', 'du', 'et', 'en', 'au', 'aux',
     'l', 'd', 'a', 'sur', 'dans', 'j', 'the', 'an', 'and', 'of', 'in', 'on'
 ]);
-
-const SOURCES = ['bnf', 'google_books', 'sudoc'];
 
 function normalizeNoticeText(value) {
     return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -86,7 +85,13 @@ function findMatchingLocalCandidate(externalCandidate, localCandidates) {
     });
 }
 
-function classifyInput(value) {
+function classifyInput(value, providers = []) {
+    const activeProviders = providers.filter(provider =>
+        provider.enabled !== false && provider.has_enabled_endpoints !== false
+    );
+    const sourcesFor = identifierType => activeProviders
+        .filter(provider => (provider.enabled_identifier_types || provider.identifier_types)?.includes(identifierType))
+        .map(provider => provider.source);
     const raw = (value || '').trim();
     if (!raw) return { kind: 'text', identifierType: null, normalized: null, sources: [] };
 
@@ -97,25 +102,25 @@ function classifyInput(value) {
         const digits = candidate.replace(/[-\s]/g, '');
         if (/^\d{7}[\dXx]$/.test(digits)) {
             const issn = `${digits.slice(0, 4)}-${digits.slice(4).toUpperCase()}`;
-            return { kind: 'issn', identifierType: 'issn', normalized: `issn:${issn}`, sources: ['sudoc'] };
+            return { kind: 'issn', identifierType: 'issn', normalized: `issn:${issn}`, sources: sourcesFor('issn') };
         }
     }
 
     const compact = candidate.replace(/[\s-]/g, '');
     if (/^\d{13}$/.test(compact) && compact.startsWith('977')) {
-        return { kind: 'ean977', identifierType: 'issn', normalized: null, sources: ['sudoc'] };
+        return { kind: 'ean977', identifierType: 'issn', normalized: null, sources: sourcesFor('issn') };
     }
     if (/^\d{7}[\dXx]$/.test(compact)) {
         const issn = `${compact.slice(0, 4)}-${compact.slice(4).toUpperCase()}`;
-        return { kind: 'issn', identifierType: 'issn', normalized: `issn:${issn}`, sources: ['sudoc'] };
+        return { kind: 'issn', identifierType: 'issn', normalized: `issn:${issn}`, sources: sourcesFor('issn') };
     }
     if (/^(?:\d{9}[\dXx]|(?:978|979)\d{10})$/.test(compact)) {
-        return { kind: 'isbn', identifierType: 'isbn', normalized: `isbn:${compact.toUpperCase()}`, sources: ['bnf', 'google_books'] };
+        return { kind: 'isbn', identifierType: 'isbn', normalized: `isbn:${compact.toUpperCase()}`, sources: sourcesFor('isbn') };
     }
     if (/^[\d-]{8,20}$/.test(raw.replace(/\s/g, ''))) {
         return { kind: 'unsupported_barcode', identifierType: null, normalized: null, sources: [] };
     }
-    return { kind: 'text', identifierType: null, normalized: null, sources: SOURCES };
+    return { kind: 'text', identifierType: null, normalized: null, sources: activeProviders.map(provider => provider.source) };
 }
 
 export default defineComponent({
@@ -148,6 +153,18 @@ export default defineComponent({
         const { error: showError } = useNotification();
 
         const query = ref(props.initialQuery);
+        const providerSources = ref([]);
+        const providerOrder = ref([]);
+        const orderSources = sources => [...(sources || [])].sort((left, right) => {
+            const leftIndex = providerOrder.value.indexOf(left);
+            const rightIndex = providerOrder.value.indexOf(right);
+            return (leftIndex < 0 ? Number.MAX_SAFE_INTEGER : leftIndex)
+                - (rightIndex < 0 ? Number.MAX_SAFE_INTEGER : rightIndex);
+        });
+        const classifyOrderedInput = value => {
+            const classified = classifyInput(value, providerSources.value);
+            return { ...classified, sources: orderSources(classified.sources) };
+        };
         const titleQuery = ref('');
         const queryInput = ref(null);
         const titleInput = ref(null);
@@ -155,7 +172,7 @@ export default defineComponent({
         const searchingLocal = ref(false);
         const localResults = ref([]);
         const localTotal = ref(0);
-        const classification = ref(classifyInput(''));
+        const classification = ref(classifyOrderedInput(''));
         const originalInput = ref('');
         const sourceStates = ref([]);
         const remoteResults = ref([]);
@@ -199,7 +216,10 @@ export default defineComponent({
             immediate: true
         });
 
-        const sourceLabel = source => t(`cataloging.source_${source}`);
+        const sourceLabel = source => {
+            const labelKey = providerSources.value.find(item => item.source === source)?.label;
+            return labelKey ? t(labelKey) : source;
+        };
         const sourceIcon = source => ({
             local: 'bi-house',
             bnf: 'bi-bank',
@@ -260,11 +280,11 @@ export default defineComponent({
                         - titleSearchScore(query.value, left.title);
                     if (scoreDifference) return scoreDifference;
                 }
-                return SOURCES.indexOf(left._source || left.source)
-                    - SOURCES.indexOf(right._source || right.source);
+                return providerOrder.value.indexOf(left._source || left.source)
+                    - providerOrder.value.indexOf(right._source || right.source);
             });
             sortedRemoteResults.forEach(candidate => {
-                const source = candidate._source || candidate.source || 'bnf';
+                const source = candidate._source || candidate.source || '';
                 const sourceIndex = sourceCandidateIndexes.get(source) || 0;
                 sourceCandidateIndexes.set(source, sourceIndex + 1);
                 const matchingLocalCandidate = findMatchingLocalCandidate(candidate, localCandidates);
@@ -314,7 +334,7 @@ export default defineComponent({
             query.value = '';
             titleQuery.value = '';
             originalInput.value = '';
-            classification.value = classifyInput('');
+            classification.value = classifyOrderedInput('');
             resetResults();
         };
 
@@ -337,13 +357,14 @@ export default defineComponent({
             localResults.value = items;
             localTotal.value = typeof response?.total === 'number' ? response.total : items.length;
             classification.value = {
-                ...classifyInput(searchedValue),
-                kind: response?.input_type || classifyInput(searchedValue).kind,
-                identifierType: response?.identifier_type || classifyInput(searchedValue).identifierType,
-                normalized: response?.normalized_identifier || classifyInput(searchedValue).normalized,
-                sources: Array.isArray(response?.external_sources)
-                    ? response.external_sources : classifyInput(searchedValue).sources
+                ...classifyOrderedInput(searchedValue),
+                kind: response?.input_type || classifyInput(searchedValue, providerSources.value).kind,
+                identifierType: response?.identifier_type || classifyInput(searchedValue, providerSources.value).identifierType,
+                normalized: response?.normalized_identifier || classifyInput(searchedValue, providerSources.value).normalized,
+                sources: orderSources(Array.isArray(response?.external_sources)
+                    ? response.external_sources : classifyInput(searchedValue, providerSources.value).sources)
             };
+            initialiseSources();
             emit('local-results', {
                 items,
                 total: localTotal.value,
@@ -382,13 +403,15 @@ export default defineComponent({
             const reviewCandidates = candidates.map((candidate, index) => {
                 if (candidate.candidate_type === 'local') return candidate;
                 const external = candidate.cataloging_data || candidate;
-                const source = candidate._source || candidate.source || 'bnf';
+                const source = candidate._source || candidate.source || '';
                 const identifierType = classification.value.kind === 'text'
                     ? null
                     : external.identifier_type || classification.value.identifierType || null;
                 const fields = {};
                 ENRICHMENT_REVIEW_FIELDS.forEach(field => {
-                    const proposed = external[field];
+                    const proposed = field === 'external_links'
+                        ? external.external_links || external.reference_url
+                        : external[field];
                     const hasValue = proposed !== null && proposed !== undefined && proposed !== ''
                         && (!Array.isArray(proposed) || proposed.length > 0);
                     if (!hasValue) return;
@@ -453,6 +476,7 @@ export default defineComponent({
 
         const selectedCandidateData = (candidate, reviewChoice = {}) => {
             const selectedData = { ...(candidate.cataloging_data || candidate) };
+            delete selectedData._catalog_protocol;
             const reviewedFields = {};
             Object.keys(candidate.fields || {}).forEach(field => {
                 const decision = resolveNoticeEnrichmentField(
@@ -772,13 +796,13 @@ export default defineComponent({
 
         const search = async () => {
             originalInput.value = query.value.trim();
-            classification.value = classifyInput(query.value);
+            classification.value = classifyOrderedInput(query.value);
             await searchLocal(query.value, { preserveOriginal: false });
         };
 
         const searchTitle = async () => {
             query.value = titleQuery.value.trim();
-            classification.value = classifyInput(query.value);
+            classification.value = classifyOrderedInput(query.value);
             await searchLocal(query.value, { preserveOriginal: false });
         };
 
@@ -862,6 +886,16 @@ export default defineComponent({
         };
 
         onMounted(() => {
+            apiClient.get('/catalog/external-sources', {}, { skipGlobalLoading: true })
+                .then(response => {
+                    providerSources.value = response?.sources || [];
+                    const configuredOrder = providerSources.value
+                        .slice().sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
+                        .map(source => source.source);
+                    providerOrder.value = configuredOrder;
+                    classification.value = classifyOrderedInput(query.value);
+                })
+                .catch(() => {});
             nextTick(() => queryInput.value?.focus());
         });
 

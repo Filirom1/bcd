@@ -9,7 +9,7 @@ import pytest
 from src.bcd_api.schemas.cover_picker import CoverSelection
 from src.bcd_api.schemas.notice_enrichment import NoticeEnrichmentCoverSelection
 from src.bcd_api.services.catalog import cover_picker
-from src.bcd_api.services.external.cover_providers import (
+from src.bcd_api.services.external.covers.registry import (
     AmazonCoverProvider,
     BnfCoverProvider,
     CustomURLCoverProvider,
@@ -89,7 +89,7 @@ async def test_catalog_cover_adapters_delegate_to_existing_notice_cover_interfac
             return None
 
     monkeypatch.setattr(
-        "src.bcd_api.services.external.cover_providers.use_catalog_client",
+        "src.bcd_api.services.external.covers.registry.use_catalog_client",
         lambda actual_source: FakeContext() if actual_source == source else None,
     )
     provider = provider_type()

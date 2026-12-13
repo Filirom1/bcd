@@ -78,7 +78,7 @@ export default defineComponent({
             publication_year: null,
             collection: '',
             series_number: '',
-            language: 'fr',
+            language: '',
             country_code: '',
             binding_type: null,
             level: '',
@@ -91,7 +91,8 @@ export default defineComponent({
             has_illustrations: null,
             dimensions: '',
             physical_size: '',
-            cover_image: ''
+            cover_image: '',
+            external_links: ''
         });
         const formData = reactive(createInitialFormData());
         const selectedCover = ref(null);
@@ -152,7 +153,7 @@ export default defineComponent({
                 formData.publication_year = rec.publication_year || null;
                 formData.collection = rec.collection || '';
                 formData.series_number = rec.series_number || '';
-                formData.language = rec.language || 'fr';
+                formData.language = rec.language || '';
                 formData.country_code = rec.country_code || '';
                 formData.binding_type = rec.binding_type || null;
                 formData.level = rec.level || '';
@@ -165,6 +166,7 @@ export default defineComponent({
                 formData.dimensions = rec.dimensions || '';
                 formData.physical_size = rec.physical_size || '';
                 formData.cover_image = rec.cover_image || '';
+                formData.external_links = rec.external_links || '';
 
                 // Handle arrays
                 formData.authors = Array.isArray(rec.authors) ? rec.authors : [];
@@ -180,7 +182,7 @@ export default defineComponent({
                 formData.publication_year = bnf.publication_year || null;
                 formData.collection = bnf.collection || '';
                 formData.series_number = bnf.series_number || '';
-                formData.language = bnf.language || 'fr';
+                formData.language = bnf.language || '';
                 formData.country_code = bnf.country_code || '';
                 formData.binding_type = bnf.binding_type || null;
                 formData.level = bnf.level || '';
@@ -193,6 +195,7 @@ export default defineComponent({
                 formData.dimensions = bnf.dimensions || '';
                 formData.physical_size = bnf.physical_size || '';
                 formData.cover_image = bnf.cover_image || '';
+                formData.external_links = bnf.external_links || bnf.reference_url || '';
 
                 // Handle arrays
                 formData.authors = bnf.authors || [];
@@ -236,6 +239,7 @@ export default defineComponent({
                     const recordId = props.existingRecord.id || props.existingRecord.record_id;
                     const payload = { ...formData };
                     delete payload.cover_image;
+                    delete payload.external_links;
                     if (selectedCover.value) payload.cover_selection = selectedCover.value;
                     if (payload.publication_year === '') payload.publication_year = null;
                     if (payload.page_count === '') payload.page_count = null;

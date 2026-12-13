@@ -9,13 +9,14 @@ import pytest
 
 from src.bcd_api.services._catalog_utils import normalize as _normalize
 from src.bcd_api.services._catalog_utils import token_overlap as _token_overlap
-from src.bcd_api.services.external.catalog_client import AsyncCatalogClient
-from src.bcd_api.services.external.google_books import (
+from src.bcd_api.services.external.catalog.client import AsyncCatalogClient
+from src.bcd_api.services.external.catalog.providers.google_books import (
     AsyncGoogleBooksClient,
     _extract_isbn,
     _parse_volume,
     _parse_year,
 )
+from tests.unit.services.isbn_fixtures import valid_isbn13
 
 
 @pytest.fixture
@@ -152,16 +153,18 @@ async def test_google_bulk_search_deduplicates_bounds_and_preserves_input_order(
         }
         return _google_response(request, {"totalItems": 1, "items": [volume]})
 
-    isbns = ["9780000000001", "978-0-000-00000-2", "9780000000001", "9780000000003"]
+    first, second, third = (valid_isbn13(index) for index in range(3))
+    formatted_second = f"{second[:3]}-{second[3:4]}-{second[4:8]}-{second[8:12]}-{second[12:]}"
+    isbns = [first, formatted_second, first, third]
     async with AsyncGoogleBooksClient(
         transport=httpx.MockTransport(handler), rate_limit=0, max_concurrency=2
     ) as client:
         results = await client.search_many(isbns, batch_size=3)
 
     assert [record["isbn"] for record in results] == [
-        "9780000000001",
-        "9780000000002",
-        "9780000000003",
+        first,
+        second,
+        third,
     ]
     assert peak <= 2
 
@@ -301,7 +304,7 @@ async def test_search_many_cancellation_cancels_in_flight_requests():
     )
     async with client:
         operation = asyncio.create_task(
-            client.search_many(["9780000000001", "9780000000002"], batch_size=2)
+            client.search_many([valid_isbn13(0), valid_isbn13(1)], batch_size=2)
         )
         await asyncio.wait_for(both_started.wait(), timeout=1)
         operation.cancel()

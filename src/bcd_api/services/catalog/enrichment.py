@@ -38,7 +38,11 @@ from src.bcd_api.services.catalog.cover_picker import (
     snapshot_picker_settings,
 )
 from src.bcd_api.services.catalog.notice_lookup import source_settings
-from src.bcd_api.services.external.catalog_clients import use_bulk_catalog_client
+from src.bcd_api.services.external.catalog.configuration import (
+    CATALOG_PROVIDER_DEFINITIONS,
+    CATALOG_PROVIDER_IDS,
+)
+from src.bcd_api.services.external.catalog.registry import use_bulk_catalog_client
 from src.bcd_api.utils.catalog_input import classify_catalog_input
 from src.shared.constants import (
     NOTICE_ENRICHMENT_LOT_SIZE,
@@ -52,7 +56,6 @@ PROVIDER_WORK_WINDOW = 8
 TITLE_AUTHOR_MIN_SCORE = 0.75
 LIST_FIELDS = {"authors", "illustrators", "keywords"}
 SEARCHABLE_ENRICHMENT_FIELDS = set(NoticeEnrichmentField.__args__)
-COVER_ENRICHMENT_SOURCES = {"bnf", "google_books"}
 STRING_MAX_LENGTHS = {
     "subtitle": 500,
     "publisher": 200,
@@ -62,6 +65,7 @@ STRING_MAX_LENGTHS = {
     "country_code": 5,
     "dimensions": 50,
     "physical_size": 100,
+    "external_links": 8192,
 }
 STRING_FIELDS = {
     "subtitle",
@@ -73,8 +77,8 @@ STRING_FIELDS = {
     "dimensions",
     "physical_size",
     "description",
+    "external_links",
 }
-_SOURCE_PRIORITY = {"bnf": 0, "google_books": 1, "sudoc": 2}
 ProgressCallback = Callable[[dict[str, Any]], None] | None
 
 
@@ -144,6 +148,8 @@ def _empty(value: Any) -> bool:
 def _decode_record_field(field: str, value: Any) -> Any:
     if field in LIST_FIELDS:
         return decode_list(value)
+    if field == "external_links" and isinstance(value, str):
+        return "\n".join(line.strip() for line in value.splitlines() if line.strip())
     return value
 
 
@@ -181,8 +187,31 @@ def _normalise_external_value(field: str, value: Any) -> Any:
         normalized = value.strip()
         if len(normalized) > STRING_MAX_LENGTHS.get(field, len(normalized)):
             return None
+        if field == "external_links":
+            links = list(
+                dict.fromkeys(
+                    line.strip() for line in normalized.splitlines() if line.strip()
+                )
+            )
+            if not links or any(not _valid_external_link(link) for link in links):
+                return None
+            return "\n".join(links)
         return normalized
     return None
+
+
+def _valid_external_link(value: str) -> bool:
+    """Return whether a link is an absolute credential-free HTTP(S) URL."""
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return False
+    return (
+        parsed.scheme in {"http", "https"}
+        and bool(parsed.hostname)
+        and parsed.username is None
+        and parsed.password is None
+    )
 
 
 def _load_records(db: Session, record_ids: list[int]) -> list[dict[str, Any]]:
@@ -208,16 +237,43 @@ def _load_records(db: Session, record_ids: list[int]) -> list[dict[str, Any]]:
 
 
 def _load_source_settings(db: Session) -> dict[str, tuple[bool, int]]:
-    return {source: source_settings(db, source) for source in ("bnf", "google_books", "sudoc")}
+    return {source: source_settings(db, source) for source in CATALOG_PROVIDER_IDS}
+
+
+def _providers_for_identifier(
+    identifier_type: str | None,
+    provider_order: list[str] | None = None,
+) -> list[str]:
+    ordered_sources = provider_order or list(CATALOG_PROVIDER_IDS)
+    return [
+        source
+        for source in ordered_sources
+        if source in CATALOG_PROVIDER_DEFINITIONS
+        and (
+            identifier_type is None
+            or identifier_type in CATALOG_PROVIDER_DEFINITIONS[source].identifier_types
+        )
+    ]
+
+
+def _load_catalog_provider_order(db: Session) -> list[str]:
+    from ..external.catalog.configuration import effective_provider_order
+
+    system_settings = db.query(SystemSettings).filter(SystemSettings.id == 1).first()
+    return effective_provider_order(system_settings)
 
 
 def _load_cover_source_settings(db: Session) -> dict[str, bool]:
     system_settings = db.query(SystemSettings).filter(SystemSettings.id == 1).first()
     picker_settings = snapshot_picker_settings(system_settings)
+    from ..external.catalog.configuration import effective_provider_settings
+
+    provider_settings = effective_provider_settings(system_settings)
     return {
-        "bnf": bool(picker_settings.get("bnf_enabled", True)),
-        "google_books": bool(getattr(system_settings, "google_books_enabled", True))
-        and bool(picker_settings.get("cover_google_books_enabled", True)),
+        source: bool(provider_settings[source]["enabled"])
+        and all(bool(picker_settings.get(field, True)) for field in provider.cover_setting_fields)
+        for source, provider in CATALOG_PROVIDER_DEFINITIONS.items()
+        if provider.cover_resolver_method or provider.cover_setting_fields
     }
 
 
@@ -266,50 +322,84 @@ def _records_by_identifier(
 def _map_notices_to_isbns(records: list[dict], requested: set[str]) -> dict[str, dict]:
     found = {}
     for notice in records:
-        key = _isbn13_key(notice.get("isbn"))
-        if key in requested and key not in found and notice.get("title"):
-            found[key] = notice
+        identifiers = notice.get("isbns") or [notice.get("isbn")]
+        if isinstance(identifiers, str):
+            identifiers = [identifiers]
+        if not notice.get("title"):
+            continue
+        for identifier in identifiers:
+            key = _isbn13_key(str(identifier or ""))
+            if key in requested and key not in found:
+                matched_notice = dict(notice)
+                matched_notice["_matched_isbn"] = key
+                found[key] = matched_notice
     return found
 
 
-async def _query_bnf_once(client, isbns: list[str], timeout: int):
-    """Make one BnF bulk request and map its results to the requested ISBNs."""
-    try:
-        notices = await client.search_many(isbns, batch_size=len(isbns), timeout=timeout)
-        return _map_notices_to_isbns(notices, set(isbns)), {}
-    except Exception as exc:
-        logger.warning("BnF bulk enrichment failed for %d ISBN(s): %s", len(isbns), exc)
-        return {}, {isbn: str(exc) or type(exc).__name__ for isbn in isbns}
+async def _attach_provider_cover_urls(
+    source: str, client, notices: list[dict], timeout: int
+) -> None:
+    provider = CATALOG_PROVIDER_DEFINITIONS[source]
+    if not provider.cover_resolver_method or not provider.cover_resolver_identifier_field:
+        return
+    resolver = getattr(client, provider.cover_resolver_method, None)
+    if not callable(resolver):
+        return
+
+    notices_by_identifier: dict[str, list[dict]] = defaultdict(list)
+    for notice in notices:
+        identifier = str(notice.get(provider.cover_resolver_identifier_field) or "")
+        if identifier and not notice.get("cover_url"):
+            notices_by_identifier[identifier].append(notice)
+    if not notices_by_identifier:
+        return
+
+    concurrency = max(1, min(int(getattr(client, "max_concurrency", 2)), 4))
+    semaphore = asyncio.Semaphore(concurrency)
+
+    async def resolve(identifier: str) -> tuple[str, str | None]:
+        async with semaphore:
+            return identifier, await resolver(identifier, timeout=timeout)
+
+    for identifier, cover_url in await asyncio.gather(
+        *(resolve(identifier) for identifier in notices_by_identifier)
+    ):
+        if cover_url:
+            for notice in notices_by_identifier[identifier]:
+                notice["cover_url"] = cover_url
 
 
 async def _find_isbn_notices(
     isbn_keys: list[str],
     settings_by_source: dict[str, tuple[bool, int]],
     progress_callback: ProgressCallback = None,
+    *,
+    cover_sources_enabled: dict[str, bool] | None = None,
+    provider_order: list[str] | None = None,
 ) -> tuple[dict[str, list[tuple[dict, str]]], dict[str, str], set[str], dict[str, set[str]]]:
     notices: dict[str, list[tuple[dict, str]]] = defaultdict(list)
     errors: dict[str, str] = {}
     failed_providers: dict[str, set[str]] = defaultdict(set)
     requested = list(dict.fromkeys(isbn_keys))
-    bnf_enabled, bnf_timeout = settings_by_source["bnf"]
-    google_enabled, google_timeout = settings_by_source["google_books"]
-    if not bnf_enabled and not google_enabled:
-        return notices, errors, set(requested), {}
     if not requested:
         return notices, errors, set(), {}
+    applicable = _providers_for_identifier("isbn", provider_order)
+    providers = [source for source in applicable if settings_by_source.get(source, (False, 0))[0]]
+    if not providers:
+        return notices, errors, set(requested), {}
 
-    async def search_provider(source: str, timeout: int):
+    async def search_provider(source: str):
+        timeout = settings_by_source[source][1]
         _report_progress(progress_callback, "identifier", source, "searching", total=len(requested))
         try:
             async with use_bulk_catalog_client(source) as client:
-                if source == "bnf":
-                    found, provider_errors = await _query_bnf_once(client, requested, timeout)
-                else:
-                    results = await client.search_many(
-                        requested, batch_size=len(requested), timeout=timeout
-                    )
-                    found = _map_notices_to_isbns(results, set(requested))
-                    provider_errors = {}
+                results = await client.search_many(
+                    requested, batch_size=len(requested), timeout=timeout
+                )
+                found = _map_notices_to_isbns(results, set(requested))
+                if (cover_sources_enabled or {}).get(source, False):
+                    await _attach_provider_cover_urls(source, client, list(found.values()), timeout)
+                provider_errors = {}
         except Exception as exc:
             logger.warning(
                 "%s ISBN enrichment failed for %d ISBN(s): %s", source, len(requested), exc
@@ -330,20 +420,13 @@ async def _find_isbn_notices(
         )
         return found, provider_errors
 
-    providers = []
-    if bnf_enabled:
-        providers.append(("bnf", search_provider("bnf", bnf_timeout)))
-    if google_enabled:
-        providers.append(("google_books", search_provider("google_books", google_timeout)))
-
-    results = await asyncio.gather(*(task for _, task in providers))
-    for (source, _), (found, provider_errors) in zip(providers, results):
+    results = await asyncio.gather(*(search_provider(source) for source in providers))
+    for source, (found, provider_errors) in zip(providers, results):
         for isbn, notice in found.items():
             notices[isbn].append((notice, source))
         for isbn, error in provider_errors.items():
             failed_providers[isbn].add(source)
-            provider_error = error if source == "bnf" else f"Google Books: {error}"
-            errors[isbn] = f"{errors.get(isbn, '')}; {provider_error}".strip("; ")
+            errors[isbn] = f"{errors.get(isbn, '')}; {source}: {error}".strip("; ")
 
     return notices, errors, set(), dict(failed_providers)
 
@@ -352,57 +435,76 @@ async def _find_issn_notices(
     issn_keys: list[str],
     settings_by_source: dict[str, tuple[bool, int]],
     progress_callback: ProgressCallback = None,
-) -> tuple[dict[str, tuple[dict, str]], dict[str, str], set[str], dict[str, set[str]]]:
+    provider_order: list[str] | None = None,
+) -> tuple[dict[str, list[tuple[dict, str]]], dict[str, str], set[str], dict[str, set[str]]]:
     notices = {}
     errors = {}
-    enabled, timeout = settings_by_source["sudoc"]
-    if not enabled:
-        return notices, errors, set(issn_keys), {}
     if not issn_keys:
         return notices, errors, set(), {}
-    _report_progress(progress_callback, "identifier", "sudoc", "searching", total=len(issn_keys))
-    try:
-        async with use_bulk_catalog_client("sudoc") as client:
+    applicable = _providers_for_identifier("issn", provider_order)
+    providers = [source for source in applicable if settings_by_source.get(source, (False, 0))[0]]
+    if not providers:
+        return notices, errors, set(issn_keys), {}
+    failed_providers: dict[str, set[str]] = defaultdict(set)
 
-            async def lookup(issn: str):
-                try:
-                    return issn, await client.search_by_issn(issn, timeout=timeout), None
-                except Exception as exc:
-                    return issn, None, str(exc) or type(exc).__name__
+    async def search_provider(source: str):
+        timeout = settings_by_source[source][1]
+        _report_progress(progress_callback, "identifier", source, "searching", total=len(issn_keys))
+        provider_notices = {}
+        provider_errors = {}
+        try:
+            async with use_bulk_catalog_client(source) as client:
+                method = getattr(client, "search_by_issn", None)
+                if not callable(method):
+                    raise ValueError(f"Provider {source} does not implement ISSN search")
 
-            results = []
-            for offset in range(0, len(issn_keys), PROVIDER_WORK_WINDOW):
-                results.extend(
-                    await asyncio.gather(
-                        *(
-                            lookup(issn)
-                            for issn in issn_keys[offset : offset + PROVIDER_WORK_WINDOW]
+                async def lookup(issn: str):
+                    try:
+                        return issn, await method(issn, timeout=timeout), None
+                    except Exception as exc:
+                        return issn, None, str(exc) or type(exc).__name__
+
+                results = []
+                for offset in range(0, len(issn_keys), PROVIDER_WORK_WINDOW):
+                    results.extend(
+                        await asyncio.gather(
+                            *(
+                                lookup(issn)
+                                for issn in issn_keys[offset : offset + PROVIDER_WORK_WINDOW]
+                            )
                         )
                     )
-                )
-        for issn, notice, error in results:
-            if error:
-                errors[issn] = error
-                continue
-            returned_issn = _issn_key(str((notice or {}).get("issn") or ""))
-            if notice and notice.get("title") and returned_issn == _issn_key(issn):
-                notices[issn] = (notice, "sudoc")
-    except Exception as exc:
-        logger.warning("Unable to open SUDOC enrichment client: %s", exc)
-        errors = {issn: str(exc) or type(exc).__name__ for issn in issn_keys}
-    _report_progress(
-        progress_callback,
-        "identifier",
-        "sudoc",
-        "found" if notices else "error" if errors else "not_found",
-        completed=len(issn_keys),
-        total=len(issn_keys),
-        found=len(notices),
-        errors=len(errors),
-        error="; ".join(dict.fromkeys(errors.values())) or None,
-    )
-    failed_providers = {issn: {"sudoc"} for issn in errors}
-    return notices, errors, set(), failed_providers
+            for issn, notice, error in results:
+                if error:
+                    provider_errors[issn] = error
+                    continue
+                returned_issn = _issn_key(str((notice or {}).get("issn") or ""))
+                if notice and notice.get("title") and returned_issn == _issn_key(issn):
+                    provider_notices[issn] = notice
+        except Exception as exc:
+            logger.warning("Unable to open %s enrichment client: %s", source, exc)
+            provider_errors = {issn: str(exc) or type(exc).__name__ for issn in issn_keys}
+        _report_progress(
+            progress_callback,
+            "identifier",
+            source,
+            "found" if provider_notices else "error" if provider_errors else "not_found",
+            completed=len(issn_keys),
+            total=len(issn_keys),
+            found=len(provider_notices),
+            errors=len(provider_errors),
+            error="; ".join(dict.fromkeys(provider_errors.values())) or None,
+        )
+        return provider_notices, provider_errors
+
+    results = await asyncio.gather(*(search_provider(source) for source in providers))
+    for source, (provider_notices, provider_errors) in zip(providers, results):
+        for issn, notice in provider_notices.items():
+            notices.setdefault(issn, []).append((notice, source))
+        for issn, error in provider_errors.items():
+            errors[issn] = f"{errors.get(issn, '')}; {source}: {error}".strip("; ")
+            failed_providers[issn].add(source)
+    return notices, errors, set(), dict(failed_providers)
 
 
 def _author_last_name(authors: list[str]) -> str | None:
@@ -419,7 +521,13 @@ def _author_last_name(authors: list[str]) -> str | None:
 
 
 def _candidate_identifier(candidate: dict) -> str | None:
-    return candidate.get("isbn") or candidate.get("issn")
+    return candidate.get("_matched_isbn") or candidate.get("isbn") or candidate.get("issn")
+
+
+def _candidate_reference_url(source: str, candidate: dict) -> str | None:
+    """Build a stable public record URL from a provider control identifier."""
+    provider = CATALOG_PROVIDER_DEFINITIONS.get(source)
+    return provider.reference_url(candidate) if provider else None
 
 
 def _normalise_cover_url(value: Any) -> str | None:
@@ -482,15 +590,16 @@ def _build_candidate(
     if not title:
         return None
     external_identifier = _candidate_identifier(external)
+    reference_url = _candidate_reference_url(source, external)
     cover_url = _normalise_cover_url(external.get("cover_url"))
-    cover_source_enabled = source in COVER_ENRICHMENT_SOURCES and cover_sources_enabled.get(
-        source, False
-    )
+    cover_source_enabled = cover_sources_enabled.get(source, False)
     values = {}
     for field in fields:
         current = record["values"].get(field)
         if field == "cover_image":
             proposed = cover_url if cover_source_enabled else None
+        elif field == "external_links":
+            proposed = _normalise_external_value(field, reference_url)
         else:
             proposed = _normalise_external_value(field, external.get(field))
         if not _empty(proposed):
@@ -501,7 +610,7 @@ def _build_candidate(
                 identifier_type=criterion,
                 match_score=round(max(0.0, min(score, 1.0)), 3),
             )
-    if not values:
+    if not values and not reference_url:
         return None
     authors = external.get("authors") or []
     if isinstance(authors, str):
@@ -514,8 +623,10 @@ def _build_candidate(
             "publication_year", external.get("publication_year")
         ),
         external_identifier=external_identifier,
+        reference_url=reference_url,
         cover_url=cover_url,
         source=source,
+        catalog_protocol=external.get("catalog_protocol"),
         fields=values,
         field_count=len(values),
     )
@@ -526,6 +637,8 @@ async def _search_title_author_source(
     records: list[dict],
     timeout: int,
     progress_callback: ProgressCallback = None,
+    *,
+    cover_enabled: bool = False,
 ) -> tuple[dict[int, list[dict]], dict[int, str]]:
     """Search one source for bounded local title/author query records."""
     candidates: dict[int, list[dict]] = defaultdict(list)
@@ -560,6 +673,13 @@ async def _search_title_author_source(
                         errors[record_id] = f"{errors.get(record_id, '')}; {source}: {error}".strip(
                             "; "
                         )
+            if cover_enabled:
+                await _attach_provider_cover_urls(
+                    source,
+                    client,
+                    [notice for notices in candidates.values() for notice in notices],
+                    timeout,
+                )
     except Exception as exc:
         error = str(exc) or type(exc).__name__
         for record in records:
@@ -584,14 +704,14 @@ async def _search_title_author_source(
 def _title_author_sources(
     identifier_type: str | None,
     settings_by_source: dict[str, tuple[bool, int]],
+    provider_order: list[str] | None = None,
 ) -> list[str]:
-    if identifier_type == "isbn":
-        applicable = ("bnf", "google_books")
-    elif identifier_type == "issn":
-        applicable = ("sudoc",)
-    else:
-        applicable = ("bnf", "google_books", "sudoc")
-    return [source for source in applicable if settings_by_source[source][0]]
+    return [
+        source
+        for source in _providers_for_identifier(identifier_type, provider_order)
+        if CATALOG_PROVIDER_DEFINITIONS[source].supports_text_search
+        and settings_by_source.get(source, (False, 0))[0]
+    ]
 
 
 def _same_candidate_document(
@@ -613,6 +733,7 @@ def _same_candidate_document(
 def _candidate_rank(
     candidate: NoticeEnrichmentCandidate,
     preferred_fields: list[str] | None = None,
+    provider_order: list[str] | None = None,
 ) -> tuple:
     score = max(field.match_score for field in candidate.fields.values())
     criterion = next(iter(candidate.fields.values())).identifier_type
@@ -620,13 +741,14 @@ def _candidate_rank(
     preferred = set(preferred_fields or [])
     provided_preferred_count = len(preferred.intersection(candidate.fields))
     satisfies_all_preferences = bool(preferred) and provided_preferred_count == len(preferred)
+    priority = {source: index for index, source in enumerate(provider_order or [])}
     return (
         -int(satisfies_all_preferences),
         -provided_preferred_count,
         -score,
         -candidate.field_count,
         criterion_priority,
-        _SOURCE_PRIORITY.get(candidate.source, 99),
+        priority.get(candidate.source, 99),
         candidate.candidate_id,
     )
 
@@ -653,6 +775,7 @@ async def preview_notice_enrichment(
         raise ValueError("minimum_match_score must be between 0.5 and 1.0")
     preferred_fields = list(dict.fromkeys(preferred_fields or []))
     settings = await run_in_threadpool(_load_source_settings, db)
+    provider_order = await run_in_threadpool(_load_catalog_provider_order, db)
     if providers is not None:
         selected_providers = set(providers)
         settings = {
@@ -672,7 +795,7 @@ async def preview_notice_enrichment(
 
     if use_identifiers:
         if isbn_keys:
-            for provider in ("bnf", "google_books"):
+            for provider in _providers_for_identifier("isbn", provider_order):
                 enabled = settings[provider][0]
                 _report_progress(
                     progress_callback,
@@ -682,21 +805,30 @@ async def preview_notice_enrichment(
                     total=len(isbn_keys),
                 )
         if issn_keys:
-            enabled = settings["sudoc"][0]
-            _report_progress(
-                progress_callback,
-                "identifier",
-                "sudoc",
-                "waiting" if enabled else "disabled",
-                total=len(issn_keys),
-            )
+            for provider in _providers_for_identifier("issn", provider_order):
+                enabled = settings.get(provider, (False, 0))[0]
+                _report_progress(
+                    progress_callback,
+                    "identifier",
+                    provider,
+                    "waiting" if enabled else "disabled",
+                    total=len(issn_keys),
+                )
 
         (
             (isbn_notices, isbn_errors, disabled_isbns, isbn_failed_providers),
             (issn_notices, issn_errors, disabled_issns, issn_failed_providers),
         ) = await asyncio.gather(
-            _find_isbn_notices(isbn_keys, settings, progress_callback),
-            _find_issn_notices(issn_keys, settings, progress_callback),
+            _find_isbn_notices(
+                isbn_keys,
+                settings,
+                progress_callback,
+                cover_sources_enabled=cover_sources_enabled,
+                provider_order=provider_order,
+            ),
+            _find_issn_notices(
+                issn_keys, settings, progress_callback, provider_order=provider_order
+            ),
         )
     else:
         isbn_notices, isbn_errors, disabled_isbns, isbn_failed_providers = {}, {}, set(), {}
@@ -729,8 +861,7 @@ async def preview_notice_enrichment(
         if not key:
             continue
         if record_id in issn_record_ids:
-            issn_match = issn_notices.get(key)
-            exact_matches = [issn_match] if issn_match else []
+            exact_matches = issn_notices.get(key, [])
         else:
             exact_matches = isbn_notices.get(key, [])
         criterion = "issn" if record_id in issn_record_ids else "isbn"
@@ -767,7 +898,9 @@ async def preview_notice_enrichment(
         if not str(record.get("title") or "").strip() or not author:
             no_author_ids.add(record_id)
             continue
-        for source in _title_author_sources(classification.identifier_type, settings):
+        for source in _title_author_sources(
+            classification.identifier_type, settings, provider_order
+        ):
             if source not in failed_providers_by_record.get(record_id, set()):
                 fallback_records_by_source[source].append(record)
 
@@ -783,7 +916,11 @@ async def preview_notice_enrichment(
     provider_outputs = await asyncio.gather(
         *(
             _search_title_author_source(
-                source, fallback_records, settings[source][1], progress_callback
+                source,
+                fallback_records,
+                settings[source][1],
+                progress_callback,
+                cover_enabled=cover_sources_enabled.get(source, False),
             )
             for source, fallback_records in fallback_sources
         )
@@ -827,7 +964,7 @@ async def preview_notice_enrichment(
         record_id = record["record_id"]
         candidates = sorted(
             candidates_by_record.get(record_id, []),
-            key=lambda candidate: _candidate_rank(candidate, preferred_fields),
+            key=lambda candidate: _candidate_rank(candidate, preferred_fields, provider_order),
         )
         if candidates:
             status = "found"

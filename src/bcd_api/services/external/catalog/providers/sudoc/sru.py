@@ -21,39 +21,45 @@ ISSN and title/author searches are additional SUDOC-specific async operations.
 
 import logging
 import re
+from dataclasses import replace
 from typing import Optional
+from xml.etree import ElementTree as ET
 
 import httpx
+from async_sru import (
+    SUDOC_PICA_QUERY_PROFILE,
+    SUDOC_PICA_RECORD_PROFILE,
+    AsyncSRUClient,
+    SRUProfile,
+    SRUTargetConfig,
+)
+from marc_records import (
+    extract_isbns,
+    isbn_search_terms,
+    normalize_isbns,
+    normalize_iso639_2,
+    normalize_issn,
+)
 
-from ....shared.constants import MediumType, TargetAudience
-from .._catalog_utils import score_match
-from .catalog_client import AsyncHTTPProviderClient, normalize_isbns
+from src.bcd_api.services._catalog_utils import score_match
+from src.shared.constants import MediumType, TargetAudience
+
+from ...client import AsyncISBNBulkMixin
+from .query import ISSUE_STRIP_RE
 
 logger = logging.getLogger(__name__)
 
 # SUDOC SRU endpoint
 _SUDOC_URL = "https://www.sudoc.abes.fr/cbs/sru/"
 
-# Rate limiting: 1 request per second by default
-_MIN_REQUEST_INTERVAL = 1.0
-
 # ISSN pattern: 4 digits, hyphen, 3 digits + check digit (0-9 or X)
 ISSN_PATTERN = re.compile(r"^\d{4}-\d{3}[\dX]$")
-
-# Strip issue-number suffixes from periodical titles before title search
-# e.g. "J'aime lire n° 228" → "J'aime lire"
-_ISSUE_STRIP_RE = re.compile(
-    r"\s*(?:n[°o]?\s*\d+|num[eé]ro\s*\d+|vol\.\s*\d+|fascicule\s*\d+|\d{4}/\d+).*$",
-    re.IGNORECASE,
-)
+PPN_PATTERN = re.compile(r"(?:^|/)(?:PPN)?(\d{8}[0-9X])/?$", re.IGNORECASE)
 
 
-def configure(url: Optional[str] = None, rate_limit: int = 1) -> None:
-    """Call once at startup with values from settings."""
-    global _SUDOC_URL, _MIN_REQUEST_INTERVAL
-    if url:
-        _SUDOC_URL = url
-    _MIN_REQUEST_INTERVAL = 1.0 / max(rate_limit, 1)
+def _normalize_ppn(value: Optional[str]) -> Optional[str]:
+    match = PPN_PATTERN.fullmatch((value or "").strip())
+    return match.group(1) if match else None
 
 
 def _pica_title(raw: str) -> str:
@@ -84,7 +90,7 @@ def _parse_year(date_str: Optional[str]) -> Optional[int]:
     return int(m.group(1)) if m else None
 
 
-def _parse_pica_record(record_xml: str) -> Optional[dict]:
+def _parse_pica_record(record_xml: str | bytes | ET.Element) -> Optional[dict]:
     """Parse a single Pica+ record from SUDOC SRU XML response.
 
     Pica+ field names use the format NNN@X where NNN is the field tag and
@@ -94,28 +100,44 @@ def _parse_pica_record(record_xml: str) -> Optional[dict]:
     Handles both namespaced (old test mocks) and non-namespaced (real API) XML.
     """
     try:
-        from lxml import etree
+        root = (
+            ET.fromstring(record_xml.encode() if isinstance(record_xml, str) else record_xml)
+            if isinstance(record_xml, (str, bytes))
+            else record_xml
+        )
 
-        root = etree.fromstring(record_xml.encode() if isinstance(record_xml, str) else record_xml)
-
-        # Handle both namespaced and non-namespaced XML
-        ns_uri = root.nsmap.get(None)  # Default namespace
-        ns_prefix = f"{{{ns_uri}}}" if ns_uri else ""
+        def _local(element: ET.Element) -> str:
+            return element.tag.rsplit("}", 1)[-1]
 
         def _sub(tag: str, code: str) -> Optional[str]:
-            # Try with namespace first (for test mocks), then without (for real API)
-            elem = root.find(
-                f'.//{ns_prefix}datafield[@tag="{tag}"]/{ns_prefix}subfield[@code="{code}"]'
-            )
-            if elem is None and ns_prefix:
-                # Try without namespace (real SUDOC API)
-                elem = root.find(f'.//datafield[@tag="{tag}"]/subfield[@code="{code}"]')
-            return elem.text if elem is not None else None
+            for field in root.iter():
+                if _local(field) != "datafield" or field.get("tag") != tag:
+                    continue
+                for subfield in field:
+                    if _local(subfield) == "subfield" and subfield.get("code") == code:
+                        return subfield.text
+            return None
 
         data: dict = {
             "medium_type": MediumType.LIVRE.value,
             "target_audience": TargetAudience.CHILD.value,
         }
+
+        # PICA+ normally exposes the PPN in 003@ $0. Some SRU variants also
+        # expose it as the record identifier or a MARC 001 control field.
+        ppn_values = [_sub("003@", "0"), _sub("001@", "0")]
+        for element in root.iter():
+            local_name = _local(element)
+            if local_name == "recordIdentifier":
+                ppn_values.append(element.text)
+            elif local_name == "controlfield" and element.get("tag") == "001":
+                ppn_values.append(element.text)
+        ppn = next(
+            (normalized for value in ppn_values if (normalized := _normalize_ppn(value))),
+            None,
+        )
+        if ppn:
+            data["ppn"] = ppn
 
         # Title (021A$a) — strip @ sort indicator
         raw_title = _sub("021A", "a")
@@ -151,29 +173,28 @@ def _parse_pica_record(record_xml: str) -> Optional[dict]:
         # Language (010@$a — ISO 639-2 code, e.g. "fre")
         lang = _sub("010@", "a")
         if lang:
-            # Normalise 3-letter ISO to 2-letter for consistency with Google/BNF
-            _iso3_to_2 = {
-                "fre": "fr",
-                "eng": "en",
-                "ger": "de",
-                "spa": "es",
-                "ita": "it",
-                "por": "pt",
-                "ara": "ar",
-                "chi": "zh",
-            }
-            data["language"] = _iso3_to_2.get(lang, lang)
+            data["language"] = normalize_iso639_2(lang)
 
-        # ISBN (004A$A or $B — both are stored without hyphens in SUDOC)
-        isbn = _sub("004A", "A") or _sub("004A", "a") or _sub("004A", "B") or _sub("004A", "b")
+        # PICA+ stores ISBN in 004A$0; accept legacy $A/$B forms as well.
+        isbn = (
+            _sub("004A", "0")
+            or _sub("004A", "A")
+            or _sub("004A", "a")
+            or _sub("004A", "B")
+            or _sub("004A", "b")
+        )
         if isbn:
-            data["isbn"] = isbn.replace("-", "").replace(" ", "")
+            valid_isbns = extract_isbns([isbn])
+            if valid_isbns:
+                data["isbn"] = valid_isbns[0]
 
         # ISSN (005A$0 or 005A$e as fallback)
         issn = _sub("005A", "0") or _sub("005A", "e")
         if issn:
-            data["issn"] = issn
-            data["medium_type"] = MediumType.PERIODIQUE.value
+            normalized_issn = normalize_issn(issn)
+            if normalized_issn:
+                data["issn"] = normalized_issn
+                data["medium_type"] = MediumType.PERIODIQUE.value
 
         # Series / collection (036C$a)
         series = _sub("036C", "a")
@@ -187,52 +208,16 @@ def _parse_pica_record(record_xml: str) -> Optional[dict]:
         return None
 
 
-def _parse_sudoc_response(xml_content: bytes) -> list[dict]:
-    """Parse SUDOC SRU response and return list of parsed records."""
-    try:
-        from lxml import etree
-
-        ns = {
-            "srw": "http://www.loc.gov/zing/srw/",
-        }
-        root = etree.fromstring(xml_content)
-
-        num_elem = root.find(".//srw:numberOfRecords", ns)
-        if num_elem is None or int(num_elem.text or 0) == 0:
-            return []
-
-        records = []
-        for record_data in root.findall(".//srw:record", ns):
-            # SUDOC returns plain <record> without namespace (not <pica:record>)
-            record_data_elem = record_data.find("srw:recordData", ns)
-            if record_data_elem is None:
-                continue
-
-            # Find the <record> element (may have namespace in test mocks, no namespace in real API)
-            record_content = None
-            for child in record_data_elem:
-                # Match both "record" and "{namespace}record"
-                tag = child.tag
-                if tag == "record" or tag.endswith("}record"):
-                    record_content = child
-                    break
-
-            if record_content is None:
-                continue
-
-            record_bytes = etree.tostring(record_content)
-            parsed = _parse_pica_record(record_bytes)
-            if parsed:
-                records.append(parsed)
-
-        return records
-
-    except Exception:
-        logger.exception("Error parsing SUDOC SRU response")
-        return []
+def _parse_pica_record_data(record_data: ET.Element) -> Optional[dict]:
+    """Map the PICA+ record wrapped by one SRU recordData element."""
+    record = next(
+        (child for child in record_data if child.tag.rsplit("}", 1)[-1] == "record"),
+        None,
+    )
+    return _parse_pica_record(record_data) if record is not None else None
 
 
-class AsyncSudocClient(AsyncHTTPProviderClient):
+class AsyncSudocClient(AsyncISBNBulkMixin):
     """SUDOC implementation of the shared async catalog search contract."""
 
     def __init__(
@@ -248,29 +233,52 @@ class AsyncSudocClient(AsyncHTTPProviderClient):
         transport: Optional[httpx.AsyncBaseTransport] = None,
         sleep=None,
     ) -> None:
-        configured_rate = 1 / _MIN_REQUEST_INTERVAL
-        super().__init__(
-            rate_limit=configured_rate if rate_limit is None else rate_limit,
-            max_concurrency=max_concurrency,
+        self.url = url or _SUDOC_URL
+        target = SRUTargetConfig(
+            endpoint=self.url,
+            version="1.1",
             timeout=timeout,
+            rate_limit=1.0 if rate_limit is None else rate_limit,
+        )
+        profile = SRUProfile(
+            name="sudoc-pica",
+            record=replace(SUDOC_PICA_RECORD_PROFILE, parser=_parse_pica_record_data),
+            query=SUDOC_PICA_QUERY_PROFILE,
+        )
+        self._sru = AsyncSRUClient(
+            target=target,
+            profile=profile,
+            max_concurrency=max_concurrency,
+            page_size=100,
+            max_page_size=1000,
+            max_pages=100,
             max_attempts=max_attempts,
             retry_base_delay=retry_base_delay,
             retry_max_delay=retry_max_delay,
             transport=transport,
             sleep=sleep,
         )
-        self.url = url or _SUDOC_URL
+
+    def __getattr__(self, name: str):
+        client = self.__dict__.get("_sru")
+        if client is None:
+            raise AttributeError(name)
+        return getattr(client, name)
+
+    async def __aenter__(self) -> "AsyncSudocClient":
+        await self._sru.__aenter__()
+        return self
+
+    async def __aexit__(self, exc_type, exc_value, traceback) -> None:
+        await self._sru.__aexit__(exc_type, exc_value, traceback)
 
     async def _search(self, query: str, limit: int, timeout: Optional[float]) -> list[dict]:
-        params = {
-            "version": "1.1",
-            "operation": "searchRetrieve",
-            "query": query,
-            "recordSchema": "pica",
-            "maximumRecords": str(limit),
-        }
-        response = await self._get(self.url, params=params, timeout=timeout)
-        return _parse_sudoc_response(response.content)
+        records = await self.search_by_query(query, limit=limit, timeout=timeout, max_pages=1)
+        for record in records:
+            if isinstance(record, dict):
+                record["catalog_protocol"] = "sru"
+                record["source_name"] = "sudoc"
+        return records
 
     async def search_by_isbn(self, isbn: str, *, timeout: Optional[float] = None) -> Optional[dict]:
         """Look up one book by ISBN."""
@@ -282,11 +290,11 @@ class AsyncSudocClient(AsyncHTTPProviderClient):
         if not normalized_values:
             return None
         normalized = normalized_values[0]
-        records = await self._search(f"isb={normalized}", 1, timeout)
+        query = self.build_cql_or_query("isbn", isbn_search_terms(normalized_values))
+        records = await self._search(query, 1, timeout)
         if not records:
             logger.info("ISBN %s not found in SUDOC", normalized)
             return None
-        records[0]["_source"] = "sudoc"
         return records[0]
 
     async def search_by_issn(self, issn: str, *, timeout: Optional[float] = None) -> Optional[dict]:
@@ -295,28 +303,26 @@ class AsyncSudocClient(AsyncHTTPProviderClient):
         if not ISSN_PATTERN.fullmatch(normalized):
             logger.warning("Invalid ISSN: %s", issn)
             return None
-        records = await self._search(f"isn={normalized}", 1, timeout)
+        records = await self._search(self.build_cql_query("issn", normalized), 1, timeout)
         if not records:
             logger.info("ISSN %s not found in SUDOC", normalized)
             return None
-        records[0]["_source"] = "sudoc"
         return records[0]
 
-    @staticmethod
-    def _title_query(title: str, author_lastname: str = "") -> tuple[str, str]:
-        clean_title = _ISSUE_STRIP_RE.sub("", (title or "")).strip()
+    def _title_query(self, title: str, author_lastname: str = "") -> tuple[str, str]:
+        clean_title = ISSUE_STRIP_RE.sub("", (title or "")).strip()
         if not clean_title:
             return "", ""
-        from .._catalog_utils import normalize as _normalize
+        from src.bcd_api.services._catalog_utils import normalize as _normalize
 
         words = [word for word in _normalize(clean_title).split() if len(word) > 1]
         if not words:
             return clean_title, ""
-        query_parts = [f"mti={word}" for word in words[:4]]
+        query_parts = [self.build_cql_query("title", word) for word in words[:4]]
         if author_lastname:
             author_words = _normalize(author_lastname).split()
             if author_words:
-                query_parts.append(f"aut={author_words[0]}")
+                query_parts.append(self.build_cql_query("author", author_words[0]))
         return clean_title, " and ".join(query_parts)
 
     async def search_by_title_author(
@@ -324,13 +330,15 @@ class AsyncSudocClient(AsyncHTTPProviderClient):
         title: str,
         author_lastname: str = "",
         *,
+        limit: int = 10,
         timeout: Optional[float] = None,
     ) -> list[dict]:
         """Search title/author candidates and apply the established confidence score."""
         clean_title, query = self._title_query(title, author_lastname)
         if not query:
             return []
-        records = await self._search(query, 5, timeout)
+        result_limit = min(max(int(limit), 1), 5)
+        records = await self._search(query, result_limit, timeout)
         if not records:
             return []
         best_score = 0.0
@@ -346,7 +354,6 @@ class AsyncSudocClient(AsyncHTTPProviderClient):
             return []
         best_record["_confidence"] = "high" if best_score >= 0.75 else "low"
         best_record["_score"] = round(best_score, 3)
-        best_record["_source"] = "sudoc"
         return [best_record]
 
     async def search_by_text(
@@ -377,5 +384,4 @@ class AsyncSudocClient(AsyncHTTPProviderClient):
             )
             record["_confidence"] = "high" if score >= 0.75 else "low"
             record["_score"] = round(score, 3)
-            record["_source"] = "sudoc"
         return records[:result_limit]

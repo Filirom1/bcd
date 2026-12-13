@@ -19,10 +19,10 @@ def _download_cover(identifier: Optional[str], db: Optional[Session] = None) -> 
     if not identifier:
         return None
 
-    from ..external.cover import (
+    from ..external.covers.service import (
         download_cover as cover_download_cover,
     )
-    from ..external.cover import (
+    from ..external.covers.service import (
         snapshot_cover_source_settings,
     )
 

@@ -39,6 +39,10 @@ def test_create_default_env_file(tmp_path, monkeypatch):
     portable.create_default_env_file(target)
     content = target.read_text()
     assert "API_HOST=127.0.0.1" in content
+    assert "BNF_CATALOG_PROTOCOL=z3950-intermarc" in content
+    assert "BNF_Z3950_RECORD_ENCODING=utf-8" in content
+    assert "SUDOC_CATALOG_PROTOCOL=sru" in content
+    assert "SUDOC_Z3950_DATABASE=abes-z39-public" in content
     assert "KIDS_CLIENT_PATH=./BCD-Kids.x86_64" in content
 
 

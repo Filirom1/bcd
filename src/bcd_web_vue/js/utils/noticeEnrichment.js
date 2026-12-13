@@ -5,7 +5,7 @@ export const NOTICE_ENRICHMENT_FIELDS = Object.freeze([
     'subtitle', 'authors', 'illustrators', 'publisher', 'publication_year',
     'collection', 'series_number', 'language', 'country_code', 'binding_type',
     'page_count', 'has_illustrations', 'dimensions', 'physical_size', 'keywords',
-    'description', 'cover_image'
+    'description', 'cover_image', 'external_links'
 ]);
 
 const LIST_FIELDS = new Set(['authors', 'illustrators', 'keywords']);

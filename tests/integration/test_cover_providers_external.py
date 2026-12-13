@@ -16,9 +16,11 @@ import httpx
 import pytest
 
 from src.bcd_api.core.config import settings
-from src.bcd_api.services.external.bnf import configure as configure_bnf
-from src.bcd_api.services.external.cover_providers import create_cover_providers
-from src.bcd_api.services.external.google_books import configure as configure_google_books
+from src.bcd_api.services.external.catalog.providers.bnf.sru import configure as configure_bnf
+from src.bcd_api.services.external.catalog.providers.google_books import (
+    configure as configure_google_books,
+)
+from src.bcd_api.services.external.covers.registry import create_cover_providers
 
 _IMAGE_TIMEOUT = 20
 _PROVIDER_TIMEOUT = 20

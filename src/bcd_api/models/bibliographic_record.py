@@ -74,12 +74,15 @@ class BibliographicRecord(Base):
         index=True,
     )
 
-    # Dewey classification (from BnF 676$a)
+    # Dewey classification (UNIMARC 676$a / INTERMARC 676$i)
     dewey_number = Column(Text, nullable=True)
 
     # Subject and description
     keywords = Column(Text, nullable=True)  # JSON array
     description = Column(Text, nullable=True)
+
+    # External reference links (one absolute URL per line; merged on enrichment)
+    external_links = Column(Text, nullable=True)
 
     # Physical characteristics (from BNF API)
     page_count = Column(Integer, nullable=True)

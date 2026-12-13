@@ -2,6 +2,7 @@
 
 import json
 from typing import Optional
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -74,7 +75,7 @@ class BibliographicRecordBase(BaseModel):
     keywords: Optional[list[str]] = Field(None, description="Keywords")
     description: Optional[str] = Field(None, description="Description/summary")
     dewey_number: Optional[str] = Field(
-        None, description="Dewey classification number from BnF 676$a"
+        None, description="Dewey classification number (UNIMARC 676$a / INTERMARC 676$i)"
     )
     page_count: Optional[int] = Field(None, ge=0, description="Number of pages")
     has_illustrations: Optional[bool] = Field(None, description="Has illustrations?")
@@ -93,6 +94,26 @@ class BibliographicRecordBase(BaseModel):
         max_length=persisted_max_length("bibliographic_record", "cover_image"),
         description="Local cover filename ({isbn}.jpg)",
     )
+    external_links: Optional[str] = Field(
+        None, description="External catalogue links, one absolute URL per line"
+    )
+
+    @field_validator("external_links")
+    @classmethod
+    def validate_external_links(cls, value):
+        if value is None:
+            return None
+        links = list(dict.fromkeys(line.strip() for line in value.splitlines() if line.strip()))
+        for link in links:
+            parsed = urlsplit(link)
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.password is not None
+            ):
+                raise ValueError("External links must be absolute credential-free HTTP(S) URLs")
+        return "\n".join(links) or None
 
 
 class BibliographicRecordBatchRequest(BaseModel):

@@ -10,8 +10,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Protocol
 
-from . import cover as cover_service
-from .catalog_clients import use_catalog_client
+from ..catalog.registry import use_catalog_client
+from . import service as cover_service
 
 
 class AsyncCoverProvider(Protocol):

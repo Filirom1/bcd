@@ -90,7 +90,7 @@ def backfill_covers_logic(db: Session, covers_dir_path: str) -> dict:
     Clearing stale references makes those records eligible for the
     ``Download missing covers`` task again.
     """
-    from .external.cover import find_cached_cover
+    from .external.covers.service import find_cached_cover
 
     covers_dir = Path(covers_dir_path) if covers_dir_path else Path("data/covers")
     cleaned = clean_broken_cover_references(db, covers_dir_path)

@@ -17,9 +17,7 @@ import ExternalCatalogSourcesSection from '../components/settings/ExternalCatalo
 import CoverSection from '../components/settings/CoverSection.js';
 
 const SOURCE_FIELDS = [
-    'bnf_enabled', 'bnf_timeout',
-    'google_books_enabled', 'google_books_timeout',
-    'sudoc_enabled', 'sudoc_timeout',
+    'catalog_provider_order', 'catalog_provider_settings', 'catalog_endpoints',
     'cover_custom_url_enabled', 'cover_custom_url_timeout',
     'cover_image_url_pattern',
     'cover_amazon_enabled', 'cover_amazon_timeout',
@@ -52,13 +50,11 @@ export default defineComponent({
         const loading = ref(true);
         const saving = ref(false);
         const appVersion = ref('');
+        const providers = ref([]);
         const settings = ref({
-            bnf_enabled: true,
-            bnf_timeout: 2,
-            google_books_enabled: true,
-            google_books_timeout: 2,
-            sudoc_enabled: true,
-            sudoc_timeout: 3,
+            catalog_provider_order: [],
+            catalog_provider_settings: {},
+            catalog_endpoints: {},
             cover_custom_url_enabled: true,
             cover_custom_url_timeout: 2,
             cover_image_url_pattern: '',
@@ -77,11 +73,20 @@ export default defineComponent({
         const loadSettings = async () => {
             try {
                 loading.value = true;
-                const [data, health] = await Promise.all([
+                const [data, health, catalogConfiguration] = await Promise.all([
                     apiClient.get('/admin/settings'),
-                    apiClient.get('/health')
+                    apiClient.get('/health'),
+                    apiClient.get('/catalog/external-sources')
                 ]);
                 settings.value = { ...settings.value, ...data };
+                providers.value = catalogConfiguration.sources || [];
+                settings.value.catalog_provider_settings = Object.fromEntries(
+                    providers.value.map(provider => [provider.source, {
+                        enabled: provider.enabled,
+                        timeout: provider.timeout,
+                        identifier_types: provider.enabled_identifier_types || provider.identifier_types || []
+                    }])
+                );
                 originalSettings.value = { ...settings.value };
                 appVersion.value = health.version || '';
             } catch (error) {
@@ -135,6 +140,7 @@ export default defineComponent({
             loading,
             saving,
             settings,
+            providers,
             fieldMaxLength,
             appVersion,
             saveSettings,
@@ -163,6 +169,7 @@ export default defineComponent({
                         <div class="card-body">
                             <external-catalog-sources-section
                         :settings="settings"
+                        :providers="providers"
                         :field-max-length="fieldMaxLength"
                     />
                         </div>

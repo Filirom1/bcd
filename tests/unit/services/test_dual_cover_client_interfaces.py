@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from src.bcd_api.services.external.bnf import AsyncBNFClient
-from src.bcd_api.services.external.google_books import AsyncGoogleBooksClient
+from src.bcd_api.services.external.catalog.providers.bnf.sru import AsyncBNFClient
+from src.bcd_api.services.external.catalog.providers.google_books import AsyncGoogleBooksClient
 
 
 @pytest.mark.asyncio

@@ -1,10 +1,15 @@
 """Pydantic schemas for SystemSettings model."""
 
 import json
-from typing import List, Optional
+from typing import Dict, List, Literal, Optional
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from src.bcd_api.services.external.catalog.configuration import (
+    CATALOG_PROVIDER_DEFINITIONS,
+    CATALOG_PROVIDER_IDS,
+)
 from src.shared.constants import BarcodeType, IDFormat, Language
 from src.shared.field_constraints import persisted_max_length
 
@@ -22,6 +27,87 @@ class CallNumberRuleSchema(BaseModel):
     medium_type: Optional[str] = None
     shelf_location: Optional[str] = None
     pattern: str
+
+
+class CatalogEndpointSettings(BaseModel):
+    """Connection details for one registered SRU or Z39.50 endpoint."""
+
+    id: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    protocol: Literal["sru", "z3950-intermarc", "z3950-unimarc"]
+    enabled: bool = True
+    url: Optional[str] = Field(default=None, max_length=2000)
+    host: Optional[str] = Field(default=None, max_length=255)
+    port: Optional[int] = Field(default=None, ge=1, le=65535)
+    database: Optional[str] = Field(default=None, max_length=255)
+    username: Optional[str] = Field(default=None, max_length=255)
+    password: Optional[str] = Field(default=None, max_length=1000)
+    timeout: Optional[int] = Field(default=None, ge=1, le=60)
+    record_encoding: Literal["utf-8", "iso-8859-1"] = "utf-8"
+
+    @model_validator(mode="after")
+    def validate_endpoint(self):
+        if self.protocol == "sru":
+            parsed = urlsplit(self.url or "")
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                raise ValueError("An SRU endpoint must have an HTTP or HTTPS URL")
+        elif not self.host or not self.database or self.port is None:
+            raise ValueError("A Z39.50 endpoint needs a host, port, and database")
+        if bool(self.username) != bool(self.password):
+            raise ValueError("Z39.50 username and password must be provided together")
+        return self
+
+
+class CatalogProviderSettings(BaseModel):
+    """Generic enabled and timeout values for a registered provider."""
+
+    enabled: Optional[bool] = None
+    timeout: Optional[int] = Field(None, ge=1, le=60)
+    identifier_types: Optional[List[str]] = None
+
+
+def _validate_provider_identifier_types(settings: Dict[str, CatalogProviderSettings]):
+    for source, configured in settings.items():
+        provider = CATALOG_PROVIDER_DEFINITIONS.get(source)
+        if provider is None or configured.identifier_types is None:
+            continue
+        selected = configured.identifier_types
+        if len(selected) != len(set(selected)):
+            raise ValueError(f"{source} identifier types must be unique")
+        if set(selected) - provider.identifier_types:
+            raise ValueError(f"Unsupported identifier type for {source}")
+    return settings
+
+
+_ENDPOINT_PROFILE_PROTOCOLS = {
+    source: provider.endpoint_protocols
+    for source, provider in CATALOG_PROVIDER_DEFINITIONS.items()
+    if provider.endpoint_protocols
+}
+
+
+def _validate_catalog_endpoint_map(value):
+    if not isinstance(value, dict):
+        raise ValueError("Catalog endpoints must be grouped by provider")
+    for source, endpoints in value.items():
+        supported = _ENDPOINT_PROFILE_PROTOCOLS.get(source)
+        if supported is None:
+            raise ValueError(f"No endpoint profile is registered for {source}")
+        if not isinstance(endpoints, list) or len(endpoints) > 8:
+            raise ValueError(f"{source} must have between one and eight endpoints")
+        if not endpoints:
+            raise ValueError(f"{source} must have at least one configured endpoint")
+        normalized = [
+            endpoint
+            if isinstance(endpoint, CatalogEndpointSettings)
+            else CatalogEndpointSettings.model_validate(endpoint)
+            for endpoint in endpoints
+        ]
+        ids = [endpoint.id for endpoint in normalized]
+        if len(ids) != len(set(ids)):
+            raise ValueError(f"{source} endpoint identifiers must be unique")
+        if any(endpoint.protocol not in supported for endpoint in normalized):
+            raise ValueError(f"Unsupported {source} endpoint protocol")
+    return value
 
 
 class SystemSettingsResponse(BaseModel):
@@ -65,12 +151,9 @@ class SystemSettingsResponse(BaseModel):
     catalog_genres: Optional[str] = None
     catalog_languages: Optional[str] = None
     catalog_levels: Optional[str] = None
-    bnf_enabled: bool = True
-    bnf_timeout: int = Field(2, ge=1, le=60)
-    google_books_enabled: bool = True
-    google_books_timeout: int = Field(2, ge=1, le=60)
-    sudoc_enabled: bool = True
-    sudoc_timeout: int = Field(3, ge=1, le=60)
+    catalog_provider_order: List[str] = Field(default_factory=lambda: list(CATALOG_PROVIDER_IDS))
+    catalog_provider_settings: Dict[str, CatalogProviderSettings] = Field(default_factory=dict)
+    catalog_endpoints: Dict[str, List[CatalogEndpointSettings]] = Field(default_factory=dict)
     cover_custom_url_enabled: bool = True
     cover_custom_url_timeout: int = Field(2, ge=1, le=60)
     cover_image_url_pattern: str = ""
@@ -98,6 +181,84 @@ class SystemSettingsResponse(BaseModel):
             except Exception:
                 return []
         return v
+
+    @field_validator("catalog_provider_order", mode="before")
+    @classmethod
+    def parse_catalog_provider_order(cls, value):
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except (TypeError, ValueError):
+                value = []
+        requested = value if isinstance(value, list) else []
+        selected = [source for source in requested if source in CATALOG_PROVIDER_IDS]
+        selected = list(dict.fromkeys(selected))
+        return selected + [source for source in CATALOG_PROVIDER_IDS if source not in selected]
+
+    @field_validator("catalog_endpoints", mode="before")
+    @classmethod
+    def parse_catalog_endpoints(cls, value):
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except (TypeError, ValueError):
+                value = None
+        if value is None:
+            from src.bcd_api.services.external.catalog.configuration import (
+                default_catalog_endpoints,
+            )
+
+            return default_catalog_endpoints()
+        return _validate_catalog_endpoint_map(value)
+
+    @field_validator("catalog_endpoints")
+    @classmethod
+    def validate_catalog_endpoints(cls, value):
+        return _validate_catalog_endpoint_map(value)
+
+    @field_validator("catalog_provider_order")
+    @classmethod
+    def require_unique_catalog_provider_order(cls, value):
+        if len(value) != len(set(value)):
+            raise ValueError("Catalog providers must appear only once in the order")
+        if set(value) != set(CATALOG_PROVIDER_IDS):
+            raise ValueError("Catalog provider order must contain every supported provider")
+        return value
+
+    @field_validator("catalog_provider_settings", mode="before")
+    @classmethod
+    def parse_catalog_provider_settings(cls, value):
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except (TypeError, ValueError):
+                value = {}
+        return value if isinstance(value, dict) else {}
+
+    @model_validator(mode="after")
+    def populate_catalog_provider_settings(self):
+        settings = {}
+        for source, provider in CATALOG_PROVIDER_DEFINITIONS.items():
+            configured = self.catalog_provider_settings.get(source)
+            settings[source] = CatalogProviderSettings(
+                enabled=(
+                    configured.enabled
+                    if configured and configured.enabled is not None
+                    else provider.default_enabled
+                ),
+                timeout=(
+                    configured.timeout
+                    if configured and configured.timeout is not None
+                    else provider.default_timeout
+                ),
+                identifier_types=(
+                    configured.identifier_types
+                    if configured and configured.identifier_types is not None
+                    else sorted(provider.identifier_types)
+                ),
+            )
+        self.catalog_provider_settings = settings
+        return self
 
     @field_validator("cover_image_url_pattern", mode="before")
     @classmethod
@@ -202,12 +363,9 @@ class SystemSettingsUpdate(BaseModel):
     catalog_genres: Optional[str] = None
     catalog_languages: Optional[str] = None
     catalog_levels: Optional[str] = None
-    bnf_enabled: Optional[bool] = None
-    bnf_timeout: Optional[int] = Field(None, ge=1, le=60)
-    google_books_enabled: Optional[bool] = None
-    google_books_timeout: Optional[int] = Field(None, ge=1, le=60)
-    sudoc_enabled: Optional[bool] = None
-    sudoc_timeout: Optional[int] = Field(None, ge=1, le=60)
+    catalog_provider_order: Optional[List[str]] = None
+    catalog_provider_settings: Optional[Dict[str, CatalogProviderSettings]] = None
+    catalog_endpoints: Optional[Dict[str, List[CatalogEndpointSettings]]] = None
     cover_custom_url_enabled: Optional[bool] = None
     cover_custom_url_timeout: Optional[int] = Field(None, ge=1, le=60)
     cover_image_url_pattern: Optional[str] = Field(None, max_length=2000)
@@ -225,3 +383,28 @@ class SystemSettingsUpdate(BaseModel):
     dewey_colors: Optional[List[str]] = None
     catalog_shelf_locations: Optional[List[ShelfLocationSchema]] = None
     catalog_call_number_rules: Optional[List[CallNumberRuleSchema]] = None
+
+    @field_validator("catalog_provider_order")
+    @classmethod
+    def validate_catalog_provider_order_update(cls, value):
+        if value is not None and (
+            len(value) != len(CATALOG_PROVIDER_IDS)
+            or len(set(value)) != len(value)
+            or set(value) != set(CATALOG_PROVIDER_IDS)
+        ):
+            raise ValueError("Catalog provider order must list each supported provider once")
+        return value
+
+    @field_validator("catalog_provider_settings")
+    @classmethod
+    def validate_catalog_provider_settings_update(cls, value):
+        if value is not None and set(value) - set(CATALOG_PROVIDER_IDS):
+            raise ValueError("Settings contain an unknown catalog provider")
+        return _validate_provider_identifier_types(value) if value is not None else value
+
+    @field_validator("catalog_endpoints")
+    @classmethod
+    def validate_catalog_endpoints_update(cls, value):
+        if value is not None:
+            return _validate_catalog_endpoint_map(value)
+        return value

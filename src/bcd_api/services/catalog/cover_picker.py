@@ -15,6 +15,7 @@ from urllib.parse import urljoin, urlsplit
 from uuid import uuid4
 
 import httpx
+from marc_records import normalize_isbns
 
 from src.bcd_api.schemas.cover_picker import (
     CoverPickerPreviewResponse,
@@ -22,10 +23,9 @@ from src.bcd_api.schemas.cover_picker import (
     CoverSelection,
 )
 from src.bcd_api.schemas.notice_enrichment import NoticeEnrichmentCoverSelection
-from src.bcd_api.services.external import cover as cover_service
-from src.bcd_api.services.external.catalog_client import normalize_isbns
-from src.bcd_api.services.external.catalog_clients import use_catalog_client
-from src.bcd_api.services.external.cover_providers import (
+from src.bcd_api.services.external.catalog.registry import use_catalog_client
+from src.bcd_api.services.external.covers import service as cover_service
+from src.bcd_api.services.external.covers.registry import (
     catalog_provider_accepts_url,
     create_cover_providers,
     direct_provider_accepts_url,
@@ -47,7 +47,7 @@ _PROVIDER_SETTINGS = {
     "openlibrary": ("cover_openlibrary_enabled", "cover_openlibrary_timeout"),
     "google_books": ("cover_google_books_enabled", "cover_google_books_timeout"),
     "geobib": ("cover_geobib_enabled", "cover_geobib_timeout"),
-    "bnf": ("bnf_enabled", "bnf_timeout"),
+    "bnf": ("catalog_provider_bnf_enabled", "catalog_provider_bnf_timeout"),
 }
 _PROVIDER_HOSTS = {
     "amazon": {"images-na.ssl-images-amazon.com", "m.media-amazon.com"},
@@ -70,8 +70,11 @@ _IMAGE_EXTENSIONS = {
 def snapshot_picker_settings(system_settings: Any | None) -> dict[str, Any]:
     """Copy per-school cover settings before provider I/O starts."""
     provider_settings = cover_service.snapshot_cover_source_settings(system_settings)
-    provider_settings["bnf_enabled"] = getattr(system_settings, "bnf_enabled", True)
-    provider_settings["bnf_timeout"] = getattr(system_settings, "bnf_timeout", 2)
+    from ..external.catalog.configuration import effective_provider_settings
+
+    bnf_settings = effective_provider_settings(system_settings).get("bnf", {})
+    provider_settings["catalog_provider_bnf_enabled"] = bnf_settings.get("enabled", True)
+    provider_settings["catalog_provider_bnf_timeout"] = bnf_settings.get("timeout", 2)
     return provider_settings
 
 

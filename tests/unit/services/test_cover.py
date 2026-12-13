@@ -7,13 +7,11 @@ from unittest.mock import ANY, MagicMock, patch
 
 import httpx
 import pytest
+from marc_records import isbn10_to_isbn13, isbn13_to_isbn10, isbn_forms
 
-from src.bcd_api.services.external import cover as cover_service
-from src.bcd_api.services.external.cover import (
-    _both_forms,
+from src.bcd_api.services.external.covers import service as cover_service
+from src.bcd_api.services.external.covers.service import (
     _fetch,
-    _isbn10_to_isbn13,
-    _isbn13_to_isbn10,
     _normalize,
     _try_amazon,
     _try_configured_url,
@@ -23,7 +21,7 @@ from src.bcd_api.services.external.cover import (
     configure,
     download_cover,
 )
-from src.bcd_api.services.external.cover import (
+from src.bcd_api.services.external.covers.service import (
     test_cover_source as _test_cover_source,
 )
 
@@ -66,44 +64,44 @@ def clear_cover_url_pattern(monkeypatch):
 class TestIsbnHelpers:
     def test_isbn10_to_isbn13_correct_check_digit(self):
         # ISBN-10: 2211056466 → ISBN-13: 9782211056465
-        assert _isbn10_to_isbn13("2211056466") == "9782211056465"
+        assert isbn10_to_isbn13("2211056466") == "9782211056465"
 
     def test_isbn10_to_isbn13_x_check(self):
         # ISBN-10 with X check digit → ISBN-13
-        result = _isbn10_to_isbn13("207036822X")
+        result = isbn10_to_isbn13("207036822X")
         assert result.startswith("978")
         assert len(result) == 13
 
     def test_isbn10_to_isbn13_passthrough_wrong_length(self):
-        assert _isbn10_to_isbn13("123") == "123"
+        assert isbn10_to_isbn13("123") == "123"
 
     def test_isbn13_to_isbn10_978_prefix(self):
-        assert _isbn13_to_isbn10("9782211056465") == "2211056466"
+        assert isbn13_to_isbn10("9782211056465") == "2211056466"
 
     def test_isbn13_to_isbn10_979_prefix_returns_none(self):
         # 979 books have no ISBN-10 equivalent
-        assert _isbn13_to_isbn10("9791032303399") is None
+        assert isbn13_to_isbn10("9791032303399") is None
 
     def test_isbn13_to_isbn10_non_13_digit_returns_none(self):
-        assert _isbn13_to_isbn10("97820") is None
+        assert isbn13_to_isbn10("97820") is None
 
     def test_both_forms_isbn10_gives_both(self):
-        isbn10, isbn13 = _both_forms("2211056466")
+        isbn10, isbn13 = isbn_forms("2211056466")
         assert isbn10 == "2211056466"
         assert isbn13 == "9782211056465"
 
     def test_both_forms_isbn13_gives_both(self):
-        isbn10, isbn13 = _both_forms("9782211056465")
+        isbn10, isbn13 = isbn_forms("9782211056465")
         assert isbn10 == "2211056466"
         assert isbn13 == "9782211056465"
 
     def test_both_forms_isbn13_979_gives_none_for_isbn10(self):
-        isbn10, isbn13 = _both_forms("9791032303399")
+        isbn10, isbn13 = isbn_forms("9791032303399")
         assert isbn10 is None
         assert isbn13 == "9791032303399"
 
     def test_both_forms_garbage_gives_none_none(self):
-        assert _both_forms("hello") == (None, None)
+        assert isbn_forms("hello") == (None, None)
 
     def test_normalize_strips_hyphens_spaces_dots(self):
         assert _normalize("978-2-211-05646-5") == "9782211056465"
@@ -192,7 +190,7 @@ class TestTryAmazon:
         client = MagicMock()
         client.get.side_effect = side_effect
         # Patch _fetch to use our client directly
-        with patch("src.bcd_api.services.external.cover._fetch") as mock_fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch") as mock_fetch:
             mock_fetch.side_effect = lambda url, c, timeout=10: (
                 data if "TZZZZZZZ" in url else None
             )
@@ -206,13 +204,13 @@ class TestTryAmazon:
         assert result is None
 
     def test_returns_none_when_all_variants_fail(self):
-        with patch("src.bcd_api.services.external.cover._fetch", return_value=None):
+        with patch("src.bcd_api.services.external.covers.service._fetch", return_value=None):
             client = MagicMock()
             result = _try_amazon("2211056466", client)
         assert result is None
 
     def test_uses_isbn10_in_url(self):
-        with patch("src.bcd_api.services.external.cover._fetch") as mock_fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch") as mock_fetch:
             mock_fetch.return_value = _image()
             client = MagicMock()
             _try_amazon("2211056466", client)
@@ -228,7 +226,7 @@ class TestTryAmazon:
 class TestTryOpenlibrary:
     def test_prefers_isbn13_over_isbn10(self):
         data = _image()
-        with patch("src.bcd_api.services.external.cover._fetch") as mock_fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch") as mock_fetch:
             mock_fetch.return_value = data
             client = MagicMock()
             result = _try_openlibrary("2211056466", "9782211056465", client)
@@ -239,7 +237,7 @@ class TestTryOpenlibrary:
 
     def test_falls_back_to_isbn10_when_isbn13_fails(self):
         data = _image()
-        with patch("src.bcd_api.services.external.cover._fetch") as mock_fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch") as mock_fetch:
             mock_fetch.side_effect = lambda url, c, timeout=10: (
                 data if "2211056466" in url and "978" not in url else None
             )
@@ -248,12 +246,12 @@ class TestTryOpenlibrary:
         assert result == data
 
     def test_returns_none_when_both_fail(self):
-        with patch("src.bcd_api.services.external.cover._fetch", return_value=None):
+        with patch("src.bcd_api.services.external.covers.service._fetch", return_value=None):
             result = _try_openlibrary("2211056466", "9782211056465", MagicMock())
         assert result is None
 
     def test_uses_default_false_parameter(self):
-        with patch("src.bcd_api.services.external.cover._fetch") as mock_fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch") as mock_fetch:
             mock_fetch.return_value = _image()
             _try_openlibrary("2211056466", "9782211056465", MagicMock())
             url = mock_fetch.call_args_list[0][0][0]
@@ -278,7 +276,7 @@ class TestTryGoogleApi:
         client.get.return_value.status_code = 200
         client.get.return_value.json.return_value = self._google_response()
 
-        with patch("src.bcd_api.services.external.cover._fetch", return_value=data):
+        with patch("src.bcd_api.services.external.covers.service._fetch", return_value=data):
             result = _try_google_api("9782211056465", client)
         assert result == data
 
@@ -318,7 +316,7 @@ class TestTryGoogleApi:
         client = _make_client()
         client.get.return_value.json.return_value = self._google_response(http_url)
 
-        with patch("src.bcd_api.services.external.cover._fetch") as mock_fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch") as mock_fetch:
             mock_fetch.return_value = _image()
             _try_google_api("9782211056465", client)
             fetched_url = mock_fetch.call_args[0][0]
@@ -340,7 +338,7 @@ class TestTryGoogleApi:
                 }
             ],
         }
-        with patch("src.bcd_api.services.external.cover._fetch") as mock_fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch") as mock_fetch:
             mock_fetch.return_value = _image()
             _try_google_api("9782211056465", client)
             assert "large.jpg" in mock_fetch.call_args[0][0]
@@ -377,7 +375,7 @@ class TestTryConfiguredUrl:
         data = _image()
         client = MagicMock()
 
-        with patch("src.bcd_api.services.external.cover._fetch", return_value=data) as fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch", return_value=data) as fetch:
             result = _try_configured_url("9782244404639", client)
 
         assert result == data
@@ -393,7 +391,7 @@ class TestTryConfiguredUrl:
         )
         client = MagicMock()
 
-        with patch("src.bcd_api.services.external.cover._fetch", return_value=_image()) as fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch", return_value=_image()) as fetch:
             _try_configured_url("9782244404639", client)
 
         fetch.assert_called_once_with(
@@ -410,7 +408,7 @@ class TestTryConfiguredUrl:
         )
         data = _image()
         with (
-            patch("src.bcd_api.services.external.cover._fetch", return_value=data) as fetch,
+            patch("src.bcd_api.services.external.covers.service._fetch", return_value=data) as fetch,
             patch("httpx.Client", return_value=_make_client()),
         ):
             result = download_cover("isbn:2244404633", covers_dir=tmp_path / "covers")
@@ -422,13 +420,13 @@ class TestTryConfiguredUrl:
         from src.bcd_api.core.config import settings
 
         monkeypatch.setattr(settings, "cover_image_url_pattern", "https://example.org/{isbn}")
-        with patch("src.bcd_api.services.external.cover._fetch") as fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch") as fetch:
             assert _try_configured_url(None, MagicMock()) is None
             assert _try_configured_url("not-an-isbn!", MagicMock()) is None
         fetch.assert_not_called()
 
     def test_skips_when_pattern_is_not_configured(self):
-        with patch("src.bcd_api.services.external.cover._fetch") as fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch") as fetch:
             assert _try_configured_url("9782244404639", MagicMock()) is None
         fetch.assert_not_called()
 
@@ -436,7 +434,7 @@ class TestTryConfiguredUrl:
         from src.bcd_api.core.config import settings
 
         monkeypatch.setattr(settings, "cover_image_url_pattern", "ftp://example.org/{isbn[bad]}")
-        with patch("src.bcd_api.services.external.cover._fetch") as fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch") as fetch:
             assert _try_configured_url("9782244404639", MagicMock()) is None
         fetch.assert_not_called()
 
@@ -444,12 +442,12 @@ class TestTryConfiguredUrl:
 class TestTryGeobib:
     def test_returns_bytes_on_success(self):
         data = _image()
-        with patch("src.bcd_api.services.external.cover._fetch", return_value=data):
+        with patch("src.bcd_api.services.external.covers.service._fetch", return_value=data):
             result = _try_geobib("9782211056465", MagicMock())
         assert result == data
 
     def test_uses_isbn13_in_url(self):
-        with patch("src.bcd_api.services.external.cover._fetch") as mock_fetch:
+        with patch("src.bcd_api.services.external.covers.service._fetch") as mock_fetch:
             mock_fetch.return_value = _image()
             _try_geobib("9782211056465", MagicMock())
             url = mock_fetch.call_args[0][0]
@@ -461,7 +459,7 @@ class TestTryGeobib:
         assert result is None
 
     def test_returns_none_on_failure(self):
-        with patch("src.bcd_api.services.external.cover._fetch", return_value=None):
+        with patch("src.bcd_api.services.external.covers.service._fetch", return_value=None):
             result = _try_geobib("9782211056465", MagicMock())
         assert result is None
 
@@ -492,7 +490,7 @@ class TestDownloadCover:
         defaults.update(results)
         patches = {}
         for name, retval in defaults.items():
-            p = patch(f"src.bcd_api.services.external.cover._try_{name}", return_value=retval)
+            p = patch(f"src.bcd_api.services.external.covers.service._try_{name}", return_value=retval)
             patches[name] = p
         return patches
 
@@ -504,7 +502,7 @@ class TestDownloadCover:
     def test_strips_isbn_prefix(self):
         data = _image()
         self._patch_providers({"amazon": data})
-        with patch("src.bcd_api.services.external.cover._try_amazon", return_value=data):
+        with patch("src.bcd_api.services.external.covers.service._try_amazon", return_value=data):
             with patch("httpx.Client", return_value=_make_client()):
                 result = download_cover("isbn:2211056466", covers_dir=self.covers)
         # Should not crash; isbn: stripped → normalized ISBN used
@@ -520,11 +518,11 @@ class TestDownloadCover:
     def test_cascade_stops_at_configured_url(self):
         data = _image()
         with (
-            patch("src.bcd_api.services.external.cover._try_configured_url", return_value=data),
-            patch("src.bcd_api.services.external.cover._try_amazon") as mock_amazon,
-            patch("src.bcd_api.services.external.cover._try_openlibrary") as mock_ol,
-            patch("src.bcd_api.services.external.cover._try_google_api") as mock_g,
-            patch("src.bcd_api.services.external.cover._try_geobib") as mock_geo,
+            patch("src.bcd_api.services.external.covers.service._try_configured_url", return_value=data),
+            patch("src.bcd_api.services.external.covers.service._try_amazon") as mock_amazon,
+            patch("src.bcd_api.services.external.covers.service._try_openlibrary") as mock_ol,
+            patch("src.bcd_api.services.external.covers.service._try_google_api") as mock_g,
+            patch("src.bcd_api.services.external.covers.service._try_geobib") as mock_geo,
             patch("httpx.Client", return_value=_make_client()),
         ):
             result = download_cover("9782244404639", covers_dir=self.covers)
@@ -537,7 +535,7 @@ class TestDownloadCover:
     def test_uses_database_url_pattern(self):
         pattern = "https://covers.example/{isbn[-1]}/{isbn}.jpg"
         with (
-            patch("src.bcd_api.services.external.cover._fetch", return_value=_image()) as fetch,
+            patch("src.bcd_api.services.external.covers.service._fetch", return_value=_image()) as fetch,
             patch("httpx.Client", return_value=_make_client()),
         ):
             result = download_cover(
@@ -552,11 +550,11 @@ class TestDownloadCover:
     def test_cascade_stops_at_amazon(self):
         data = _image()
         with (
-            patch("src.bcd_api.services.external.cover._try_configured_url", return_value=None),
-            patch("src.bcd_api.services.external.cover._try_amazon", return_value=data),
-            patch("src.bcd_api.services.external.cover._try_openlibrary") as mock_ol,
-            patch("src.bcd_api.services.external.cover._try_google_api") as mock_g,
-            patch("src.bcd_api.services.external.cover._try_geobib") as mock_geo,
+            patch("src.bcd_api.services.external.covers.service._try_configured_url", return_value=None),
+            patch("src.bcd_api.services.external.covers.service._try_amazon", return_value=data),
+            patch("src.bcd_api.services.external.covers.service._try_openlibrary") as mock_ol,
+            patch("src.bcd_api.services.external.covers.service._try_google_api") as mock_g,
+            patch("src.bcd_api.services.external.covers.service._try_geobib") as mock_geo,
             patch("httpx.Client", return_value=_make_client()),
         ):
             result = download_cover("2211056466", covers_dir=self.covers)
@@ -575,13 +573,13 @@ class TestDownloadCover:
             "cover_geobib_enabled": False,
         }
         with (
-            patch("src.bcd_api.services.external.cover._try_configured_url") as mock_custom,
+            patch("src.bcd_api.services.external.covers.service._try_configured_url") as mock_custom,
             patch(
-                "src.bcd_api.services.external.cover._try_amazon", return_value=_image()
+                "src.bcd_api.services.external.covers.service._try_amazon", return_value=_image()
             ) as mock_amazon,
-            patch("src.bcd_api.services.external.cover._try_openlibrary") as mock_openlibrary,
-            patch("src.bcd_api.services.external.cover._try_google_api") as mock_google,
-            patch("src.bcd_api.services.external.cover._try_geobib") as mock_geobib,
+            patch("src.bcd_api.services.external.covers.service._try_openlibrary") as mock_openlibrary,
+            patch("src.bcd_api.services.external.covers.service._try_google_api") as mock_google,
+            patch("src.bcd_api.services.external.covers.service._try_geobib") as mock_geobib,
             patch("httpx.Client", return_value=_make_client()),
         ):
             result = download_cover(
@@ -605,19 +603,19 @@ class TestDownloadCover:
         }
         with (
             patch(
-                "src.bcd_api.services.external.cover._try_configured_url", return_value=None
+                "src.bcd_api.services.external.covers.service._try_configured_url", return_value=None
             ) as mock_custom,
             patch(
-                "src.bcd_api.services.external.cover._try_amazon", return_value=None
+                "src.bcd_api.services.external.covers.service._try_amazon", return_value=None
             ) as mock_amazon,
             patch(
-                "src.bcd_api.services.external.cover._try_openlibrary", return_value=None
+                "src.bcd_api.services.external.covers.service._try_openlibrary", return_value=None
             ) as mock_openlibrary,
             patch(
-                "src.bcd_api.services.external.cover._try_google_api", return_value=None
+                "src.bcd_api.services.external.covers.service._try_google_api", return_value=None
             ) as mock_google,
             patch(
-                "src.bcd_api.services.external.cover._try_geobib", return_value=None
+                "src.bcd_api.services.external.covers.service._try_geobib", return_value=None
             ) as mock_geobib,
             patch("httpx.Client", return_value=_make_client()),
         ):
@@ -632,7 +630,7 @@ class TestDownloadCover:
     def test_test_cover_source_uses_selected_provider_and_timeout(self):
         with (
             patch(
-                "src.bcd_api.services.external.cover._try_amazon", return_value=_image()
+                "src.bcd_api.services.external.covers.service._try_amazon", return_value=_image()
             ) as mock_amazon,
             patch("httpx.Client", return_value=_make_client()),
         ):
@@ -664,7 +662,7 @@ class TestDownloadCover:
         monkeypatch.setattr(settings, "cover_image_url_pattern", pattern)
         with (
             patch(
-                "src.bcd_api.services.external.cover._try_configured_url",
+                "src.bcd_api.services.external.covers.service._try_configured_url",
                 return_value=_image(),
             ) as mock_custom,
             patch("httpx.Client", return_value=_make_client()),
@@ -680,10 +678,10 @@ class TestDownloadCover:
     def test_cascade_falls_through_to_openlibrary(self):
         data = _image()
         with (
-            patch("src.bcd_api.services.external.cover._try_amazon", return_value=None),
-            patch("src.bcd_api.services.external.cover._try_openlibrary", return_value=data),
-            patch("src.bcd_api.services.external.cover._try_google_api") as mock_g,
-            patch("src.bcd_api.services.external.cover._try_geobib") as mock_geo,
+            patch("src.bcd_api.services.external.covers.service._try_amazon", return_value=None),
+            patch("src.bcd_api.services.external.covers.service._try_openlibrary", return_value=data),
+            patch("src.bcd_api.services.external.covers.service._try_google_api") as mock_g,
+            patch("src.bcd_api.services.external.covers.service._try_geobib") as mock_geo,
             patch("httpx.Client", return_value=_make_client()),
         ):
             result = download_cover("9782211056465", covers_dir=self.covers)
@@ -694,10 +692,10 @@ class TestDownloadCover:
     def test_cascade_falls_through_to_google_api(self):
         data = _image()
         with (
-            patch("src.bcd_api.services.external.cover._try_amazon", return_value=None),
-            patch("src.bcd_api.services.external.cover._try_openlibrary", return_value=None),
-            patch("src.bcd_api.services.external.cover._try_google_api", return_value=data),
-            patch("src.bcd_api.services.external.cover._try_geobib") as mock_geo,
+            patch("src.bcd_api.services.external.covers.service._try_amazon", return_value=None),
+            patch("src.bcd_api.services.external.covers.service._try_openlibrary", return_value=None),
+            patch("src.bcd_api.services.external.covers.service._try_google_api", return_value=data),
+            patch("src.bcd_api.services.external.covers.service._try_geobib") as mock_geo,
             patch("httpx.Client", return_value=_make_client()),
         ):
             result = download_cover("9782211056465", covers_dir=self.covers)
@@ -707,10 +705,10 @@ class TestDownloadCover:
     def test_cascade_falls_through_to_geobib(self):
         data = _image()
         with (
-            patch("src.bcd_api.services.external.cover._try_amazon", return_value=None),
-            patch("src.bcd_api.services.external.cover._try_openlibrary", return_value=None),
-            patch("src.bcd_api.services.external.cover._try_google_api", return_value=None),
-            patch("src.bcd_api.services.external.cover._try_geobib", return_value=data),
+            patch("src.bcd_api.services.external.covers.service._try_amazon", return_value=None),
+            patch("src.bcd_api.services.external.covers.service._try_openlibrary", return_value=None),
+            patch("src.bcd_api.services.external.covers.service._try_google_api", return_value=None),
+            patch("src.bcd_api.services.external.covers.service._try_geobib", return_value=data),
             patch("httpx.Client", return_value=_make_client()),
         ):
             result = download_cover("9782211056465", covers_dir=self.covers)
@@ -718,10 +716,10 @@ class TestDownloadCover:
 
     def test_returns_none_when_all_fail(self):
         with (
-            patch("src.bcd_api.services.external.cover._try_amazon", return_value=None),
-            patch("src.bcd_api.services.external.cover._try_openlibrary", return_value=None),
-            patch("src.bcd_api.services.external.cover._try_google_api", return_value=None),
-            patch("src.bcd_api.services.external.cover._try_geobib", return_value=None),
+            patch("src.bcd_api.services.external.covers.service._try_amazon", return_value=None),
+            patch("src.bcd_api.services.external.covers.service._try_openlibrary", return_value=None),
+            patch("src.bcd_api.services.external.covers.service._try_google_api", return_value=None),
+            patch("src.bcd_api.services.external.covers.service._try_geobib", return_value=None),
             patch("httpx.Client", return_value=_make_client()),
         ):
             result = download_cover("9782211056465", covers_dir=self.covers)
@@ -730,7 +728,7 @@ class TestDownloadCover:
     def test_file_written_to_covers_dir(self):
         data = _image()
         with (
-            patch("src.bcd_api.services.external.cover._try_amazon", return_value=data),
+            patch("src.bcd_api.services.external.covers.service._try_amazon", return_value=data),
             patch("httpx.Client", return_value=_make_client()),
         ):
             download_cover("2211056466", covers_dir=self.covers)
@@ -744,7 +742,7 @@ class TestDownloadCover:
     def test_covers_dir_created_if_missing(self):
         assert not self.covers.exists()
         with (
-            patch("src.bcd_api.services.external.cover._try_amazon", return_value=_image()),
+            patch("src.bcd_api.services.external.covers.service._try_amazon", return_value=_image()),
             patch("httpx.Client", return_value=_make_client()),
         ):
             download_cover("2211056466", covers_dir=self.covers)
@@ -753,7 +751,7 @@ class TestDownloadCover:
     def test_normalizes_hyphened_isbn(self):
         data = _image()
         with (
-            patch("src.bcd_api.services.external.cover._try_amazon", return_value=data),
+            patch("src.bcd_api.services.external.covers.service._try_amazon", return_value=data),
             patch("httpx.Client", return_value=_make_client()),
         ):
             result = download_cover("978-2-211-05646-5", covers_dir=self.covers)

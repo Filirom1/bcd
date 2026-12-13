@@ -20,24 +20,36 @@ export default defineComponent({
     setup(props, { emit }) {
         const { t, locale } = useI18n();
         const savedPreferences = getSessionJSON(PREFERENCES_STORAGE_KEY, {});
-        const providerOptions = computed(() => [
-            { value: 'bnf', enabledKey: 'bnf_enabled' },
-            { value: 'google_books', enabledKey: 'google_books_enabled' },
-            { value: 'sudoc', enabledKey: 'sudoc_enabled' }
-        ].filter(provider => props.settings?.[provider.enabledKey] !== false).map(provider => ({
-            value: provider.value,
-            label: t(`catalog.notice_enrichment.providers.${provider.value}`)
-        })));
+        const providerOptions = computed(() => {
+            const providerSettings = props.settings?.catalog_provider_settings || {};
+            const order = props.settings?.catalog_provider_order || Object.keys(providerSettings);
+            return Object.entries(providerSettings)
+                .filter(([, settings]) => settings?.enabled !== false)
+                .sort(([left], [right]) => order.indexOf(left) - order.indexOf(right))
+                .map(([source]) => ({
+                    value: source,
+                    label: t(`cataloging.source_${source}`)
+                }));
+        });
         const availableFields = new Set(NOTICE_ENRICHMENT_FIELDS);
         const storedFields = Array.isArray(savedPreferences?.preferredFields)
             ? [...new Set(savedPreferences.preferredFields.filter(field => availableFields.has(field)))]
             : [];
         const fields = ref(storedFields);
         const selectedProviders = ref(Array.isArray(savedPreferences?.providers)
-            ? [...new Set(savedPreferences.providers)].filter(source =>
-                providerOptions.value.some(provider => provider.value === source)
-            )
-            : providerOptions.value.map(provider => provider.value));
+            ? [...new Set(savedPreferences.providers)] : []);
+        const providerSelectionInitialized = ref(false);
+        watch(providerOptions, options => {
+            if (providerSelectionInitialized.value || !options.length) return;
+            const available = new Set(options.map(provider => provider.value));
+            const stored = Array.isArray(savedPreferences?.providers)
+                ? [...new Set(savedPreferences.providers)].filter(source => available.has(source))
+                : [];
+            selectedProviders.value = stored.length
+                ? stored
+                : options.map(provider => provider.value);
+            providerSelectionInitialized.value = true;
+        }, { immediate: true });
         const hasSelectedProvider = computed(() => selectedProviders.value.length > 0);
         const useIdentifiers = ref(typeof savedPreferences?.useIdentifiers === 'boolean'
             ? savedPreferences.useIdentifiers : true);
@@ -142,8 +154,8 @@ export default defineComponent({
                 <p v-else class="small text-muted mb-0" data-testid="enrichment-no-providers">
                     {{ t('catalog.notice_enrichment.no_providers_enabled') }}
                 </p>
-                <p class="small text-muted mb-0 mt-1" data-testid="enrichment-sudoc-help">
-                    {{ t('catalog.notice_enrichment.sudoc_usage_help') }}
+                <p class="small text-muted mb-0 mt-1" data-testid="enrichment-provider-help">
+                    {{ t('catalog.notice_enrichment.provider_usage_help') }}
                 </p>
                 <p v-if="providerOptions.length && !hasSelectedProvider" class="small text-danger mb-0" data-testid="enrichment-provider-required">
                     {{ t('catalog.notice_enrichment.provider_required') }}

@@ -33,17 +33,6 @@ class CatalogInput:
     def is_identifier(self) -> bool:
         return self.identifier_type is not None
 
-    @property
-    def external_sources(self) -> list[str]:
-        if self.identifier_type == "isbn":
-            return ["bnf", "google_books"]
-        if self.identifier_type == "issn":
-            return ["sudoc"]
-        if self.kind == "text" and self.raw:
-            return ["bnf", "google_books", "sudoc"]
-        return []
-
-
 def _ean13_to_issn(ean13: str) -> Optional[str]:
     """Extract the ISSN encoded in a kiosk EAN-13 barcode (prefix 977)."""
     match = _EAN13_PERIODICAL_RE.match(ean13)

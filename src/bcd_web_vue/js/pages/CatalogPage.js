@@ -540,9 +540,8 @@ export default defineComponent({
                     ].filter(Boolean).join(' · ');
                     return {
                         id: `${row.phase}-${row.provider}`,
-                        label: t(`catalog.notice_enrichment.providers.${row.provider}`),
-                        icon: ({ bnf: 'bi-bank', google_books: 'bi-book', sudoc: 'bi-journal-bookmark' })[row.provider]
-                            || 'bi-globe2',
+                        label: t(`cataloging.source_${row.provider}`),
+                        icon: 'bi-globe2',
                         status: row.status,
                         detail
                     };

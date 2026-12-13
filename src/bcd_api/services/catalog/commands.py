@@ -367,6 +367,18 @@ def merge_bibliographic_records(
                     .update(item_fields, synchronize_session=False)
                 )
 
+        merged_links = [
+            link.strip()
+            for link in (target.external_links or "").splitlines()
+            if link.strip()
+        ]
+        for source_record in source_records:
+            for link in (source_record.external_links or "").splitlines():
+                normalized_link = link.strip()
+                if normalized_link and normalized_link not in merged_links:
+                    merged_links.append(normalized_link)
+        target.external_links = "\n".join(merged_links) or None
+
         refresh_total_items_in_transaction(db, {target_id})
         for source_record in source_records:
             db.delete(source_record)

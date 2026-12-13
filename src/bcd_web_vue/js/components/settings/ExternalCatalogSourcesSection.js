@@ -1,4 +1,4 @@
-/** Settings for the fixed external catalog source route. */
+/** Settings for registered external catalog providers and their endpoints. */
 
 const { defineComponent, computed, ref } = Vue;
 const { useI18n } = VueI18n;
@@ -13,6 +13,7 @@ export default defineComponent({
 
     props: {
         settings: { type: Object, required: true },
+        providers: { type: Array, default: () => [] },
         fieldMaxLength: { type: Function, default: () => null }
     },
 
@@ -22,15 +23,121 @@ export default defineComponent({
         const { handleError } = useErrorHandler(t);
         const testing = ref(null);
         const testStatus = ref({});
+        const visibleEndpointPasswords = ref({});
         const coverArchiveInput = ref(null);
         const importingCovers = ref(false);
         const exportingCovers = ref(false);
 
-        const sources = computed(() => [
-            { key: 'bnf', labelKey: 'cataloging.source_bnf', enabledKey: 'bnf_enabled', timeoutKey: 'bnf_timeout', sample: '9782070612758' },
-            { key: 'google_books', labelKey: 'cataloging.source_google_books', enabledKey: 'google_books_enabled', timeoutKey: 'google_books_timeout', sample: '9782070612758' },
-            { key: 'sudoc', labelKey: 'cataloging.source_sudoc', enabledKey: 'sudoc_enabled', timeoutKey: 'sudoc_timeout', sample: '1163-7706' }
-        ]);
+        const moveProvider = (source, delta) => {
+            const order = [...providerOrder.value];
+            const index = order.indexOf(source);
+            const next = index + delta;
+            if (index < 0 || next < 0 || next >= order.length) return;
+            [order[index], order[next]] = [order[next], order[index]];
+            props.settings.catalog_provider_order = order;
+        };
+        const setProviderIdentifierType = (source, identifierType, enabled) => {
+            const providerSettings = props.settings.catalog_provider_settings[source.key];
+            const selected = new Set(providerSettings.identifier_types || source.identifier_types || []);
+            if (enabled) selected.add(identifierType);
+            else selected.delete(identifierType);
+            providerSettings.identifier_types = (source.identifier_types || []).filter(
+                type => selected.has(type)
+            );
+        };
+
+        const endpointsFor = source => props.settings.catalog_endpoints?.[source] || [];
+        const canTestEndpoint = endpoint => {
+            if (endpoint.protocol === 'sru') {
+                try {
+                    const url = new URL(String(endpoint.url || '').trim());
+                    return ['http:', 'https:'].includes(url.protocol) && Boolean(url.hostname);
+                } catch {
+                    return false;
+                }
+            }
+            const port = Number(endpoint.port);
+            const hasUsername = Boolean(String(endpoint.username || '').trim());
+            const hasPassword = Boolean(String(endpoint.password || '').trim());
+            return Boolean(
+                String(endpoint.host || '').trim()
+                && String(endpoint.database || '').trim()
+                && Number.isInteger(port)
+                && port >= 1
+                && port <= 65535
+                && hasUsername === hasPassword
+            );
+        };
+        const moveEndpoint = (source, index, delta) => {
+            const endpoints = endpointsFor(source);
+            const next = index + delta;
+            if (next < 0 || next >= endpoints.length) return;
+            [endpoints[index], endpoints[next]] = [endpoints[next], endpoints[index]];
+        };
+        const addEndpoint = (source, protocol, defaultPort) => {
+            if (!props.settings.catalog_endpoints) props.settings.catalog_endpoints = {};
+            const endpoints = props.settings.catalog_endpoints[source] || (props.settings.catalog_endpoints[source] = []);
+            const id = `${source}-${protocol}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            if (protocol === 'sru') {
+                endpoints.push({ id, protocol, enabled: true, url: '', timeout: null });
+            } else {
+                endpoints.push({
+                    id, protocol, enabled: true, host: '', port: defaultPort || 210,
+                    database: '', username: '', password: '', timeout: null, record_encoding: 'utf-8'
+                });
+            }
+        };
+        const addProviderEndpoint = source => {
+            const protocol = source.endpoint_protocols.includes('sru')
+                ? 'sru'
+                : source.endpoint_protocols[0];
+            if (protocol) addEndpoint(source.key, protocol, source.default_z3950_port);
+        };
+        const endpointTimeoutValue = (source, endpoint) => endpoint.timeout
+            ?? props.settings.catalog_provider_settings[source.key]?.timeout
+            ?? source.timeout
+            ?? 5;
+        const setEndpointTimeout = (endpoint, value) => {
+            if (value === '') {
+                endpoint.timeout = null;
+                return;
+            }
+            const timeout = Number(value);
+            if (Number.isInteger(timeout) && timeout >= 1 && timeout <= 60) {
+                endpoint.timeout = timeout;
+            }
+        };
+        const toggleEndpointPassword = endpointId => {
+            visibleEndpointPasswords.value[endpointId] = !visibleEndpointPasswords.value[endpointId];
+        };
+        const removeEndpoint = (source, index) => {
+            const endpoints = endpointsFor(source);
+            if (endpoints.length > 1) endpoints.splice(index, 1);
+        };
+
+        const sourceDefinitions = computed(() => props.providers.map(provider => ({
+            ...provider,
+            key: provider.source,
+            labelKey: provider.labelKey || provider.label || provider.source,
+            sample: provider.test_query || ''
+        })));
+        const providerOrder = computed(() => {
+            const saved = props.settings.catalog_provider_order;
+            const keys = sourceDefinitions.value.map(source => source.key);
+            const order = Array.isArray(saved) ? saved.filter(key => keys.includes(key)) : [];
+            return [...order, ...keys.filter(key => !order.includes(key))];
+        });
+        const sources = computed(() => [...sourceDefinitions.value].sort(
+            (left, right) => providerOrder.value.indexOf(left.key) - providerOrder.value.indexOf(right.key)
+        ));
+        const endpointProviders = computed(() => sources.value.filter(
+            source => source.endpoint_protocols?.length
+        ));
+        const endpointProtocolLabel = protocol => ({
+            sru: 'SRU',
+            'z3950-intermarc': 'Z39.50 · INTERMARC',
+            'z3950-unimarc': 'Z39.50 · UNIMARC'
+        }[protocol] || protocol);
         const coverSources = [
             { key: 'custom_url', labelKey: 'settings.cover_source_custom_url', enabledKey: 'cover_custom_url_enabled', timeoutKey: 'cover_custom_url_timeout' },
             { key: 'amazon', labelKey: 'settings.cover_source_amazon', enabledKey: 'cover_amazon_enabled', timeoutKey: 'cover_amazon_timeout' },
@@ -61,6 +168,25 @@ export default defineComponent({
                     query: source.sample
                 });
                 showTestResult(source, result, source.key);
+            } catch (error) {
+                handleError(error);
+            } finally {
+                testing.value = null;
+            }
+        };
+
+        const testEndpoint = async (source, endpoint) => {
+            const statusKey = `endpoint:${endpoint.id}`;
+            testing.value = statusKey;
+            try {
+                const result = await apiClient.post(
+                    `/admin/settings/external-sources/${source.key}/endpoints/test`,
+                    {
+                        endpoint: { ...endpoint },
+                        timeout: props.settings.catalog_provider_settings[source.key]?.timeout || source.timeout
+                    }
+                );
+                showTestResult(source, result, statusKey);
             } catch (error) {
                 handleError(error);
             } finally {
@@ -125,7 +251,10 @@ export default defineComponent({
         };
 
         return {
-            t, sources, coverSources, testing, testStatus, testSource, testCoverSource,
+            t, sources, endpointProviders, endpointProtocolLabel, providerOrder, moveProvider, setProviderIdentifierType, endpointsFor,
+            canTestEndpoint, testEndpoint, endpointTimeoutValue, setEndpointTimeout,
+            moveEndpoint, addProviderEndpoint, removeEndpoint, coverSources, testing, testStatus, testSource, testCoverSource,
+            visibleEndpointPasswords, toggleEndpointPassword,
             coverArchiveInput, importingCovers, exportingCovers,
             importCoverArchive, exportCoverArchive
         };
@@ -140,6 +269,8 @@ export default defineComponent({
                     :columns="[
                         { key: 'source', label: t('settings.external_source') },
                         { key: 'enabled', label: t('settings.external_source_enabled') },
+                        { key: 'isbn', label: t('settings.provider_isbn'), width: '8rem' },
+                        { key: 'issn', label: t('settings.provider_issn'), width: '8rem' },
                         { key: 'timeout', label: t('settings.external_source_timeout'), width: '12rem' },
                         { key: 'test', label: t('settings.external_source_test'), width: '8rem' },
                     ]"
@@ -149,21 +280,37 @@ export default defineComponent({
                     bare
                 >
                     <template #row="{ row: source }">
-                        <td class="fw-semibold">{{ t(source.labelKey) }}</td>
-                        <td>
-                            <div class="form-check form-switch mb-0">
-                                <input :id="source.key + '-enabled'" v-model="settings[source.enabledKey]" type="checkbox" class="form-check-input" />
-                                <label class="form-check-label" :for="source.key + '-enabled'">{{ settings[source.enabledKey] ? t('common.yes') : t('common.no') }}</label>
+                        <td class="fw-semibold">
+                            <div class="d-flex align-items-center gap-2">
+                                <span>{{ t(source.labelKey) }}</span>
+                                <span class="badge text-bg-light">{{ t('settings.provider_priority', { position: providerOrder.indexOf(source.key) + 1 }) }}</span>
+                                <span class="d-inline-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0" :aria-label="t('settings.move_up')" :disabled="providerOrder.indexOf(source.key) === 0" @click="moveProvider(source.key, -1)">↑</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0" :aria-label="t('settings.move_down')" :disabled="providerOrder.indexOf(source.key) === providerOrder.length - 1" @click="moveProvider(source.key, 1)">↓</button>
+                                </span>
                             </div>
                         </td>
                         <td>
+                            <div class="form-check form-switch mb-0">
+                                <input :id="source.key + '-enabled'" v-model="settings.catalog_provider_settings[source.key].enabled" type="checkbox" class="form-check-input" />
+                                <label class="form-check-label" :for="source.key + '-enabled'">{{ settings.catalog_provider_settings[source.key].enabled ? t('common.yes') : t('common.no') }}</label>
+                            </div>
+                        </td>
+                        <td v-for="identifierType in ['isbn', 'issn']" :key="source.key + '-' + identifierType">
+                            <div v-if="source.identifier_types?.includes(identifierType)" class="form-check form-switch mb-0">
+                                <input :id="source.key + '-' + identifierType + '-enabled'" :checked="settings.catalog_provider_settings[source.key].identifier_types?.includes(identifierType)" type="checkbox" class="form-check-input" @change="setProviderIdentifierType(source, identifierType, $event.target.checked)" />
+                                <label class="form-check-label" :for="source.key + '-' + identifierType + '-enabled'">{{ settings.catalog_provider_settings[source.key].identifier_types?.includes(identifierType) ? t('common.yes') : t('common.no') }}</label>
+                            </div>
+                            <span v-else class="text-muted">—</span>
+                        </td>
+                        <td>
                             <div class="input-group input-group-sm">
-                                <input :id="source.key + '-timeout'" v-model.number="settings[source.timeoutKey]" type="number" min="1" max="60" class="form-control" />
+                                <input :id="source.key + '-timeout'" v-model.number="settings.catalog_provider_settings[source.key].timeout" type="number" min="1" max="60" class="form-control" />
                                 <span class="input-group-text">{{ t('settings.seconds') }}</span>
                             </div>
                         </td>
                         <td>
-                            <button type="button" class="btn btn-sm btn-outline-primary" :disabled="testing === source.key" @click="testSource(source)">
+                            <button v-if="source.sample" type="button" class="btn btn-sm btn-outline-primary" :disabled="testing === source.key" @click="testSource(source)">
                                 <span v-if="testing === source.key" class="spinner-border spinner-border-sm"></span>
                                 <span v-else>{{ t('settings.test') }}</span>
                             </button>
@@ -171,6 +318,74 @@ export default defineComponent({
                         </td>
                     </template>
                 </data-table>
+            </div>
+            <div class="mt-4" data-testid="catalog-endpoints">
+                <h5 class="mb-2">{{ t('settings.catalog_endpoints_title') }}</h5>
+                <p class="text-muted small">{{ t('settings.catalog_endpoints_help') }}</p>
+                <section v-for="source in endpointProviders" :key="source.key" class="border rounded p-3 mb-3">
+                    <h6>{{ t(source.labelKey) }}</h6>
+                    <div v-for="(endpoint, index) in endpointsFor(source.key)" :key="endpoint.id" class="border-top pt-3 mt-3" :data-testid="'catalog-endpoint-' + endpoint.id">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <strong>{{ t('settings.catalog_endpoint_position', { position: index + 1 }) }}</strong>
+                                <span class="d-inline-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0" :aria-label="t('settings.move_up')" :disabled="index === 0" @click="moveEndpoint(source.key, index, -1)">↑</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0" :aria-label="t('settings.move_down')" :disabled="index === endpointsFor(source.key).length - 1" @click="moveEndpoint(source.key, index, 1)">↓</button>
+                                </span>
+                            </div>
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="form-check form-switch mb-0">
+                                    <input :id="endpoint.id + '-enabled'" v-model="endpoint.enabled" type="checkbox" class="form-check-input" />
+                                    <label class="form-check-label" :for="endpoint.id + '-enabled'">{{ t('settings.external_source_enabled') }}</label>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-primary" :disabled="testing === 'endpoint:' + endpoint.id || !canTestEndpoint(endpoint)" @click="testEndpoint(source, endpoint)">
+                                    <span v-if="testing === 'endpoint:' + endpoint.id" class="spinner-border spinner-border-sm"></span>
+                                    <span v-else>{{ t('settings.test') }}</span>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger" :disabled="endpointsFor(source.key).length <= 1" @click="removeEndpoint(source.key, index)">{{ t('settings.remove') }}</button>
+                            </div>
+                        </div>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-3">
+                                <label :for="endpoint.id + '-protocol'" class="form-label">{{ t('settings.catalog_endpoint_protocol') }}</label>
+                                <select :id="endpoint.id + '-protocol'" v-model="endpoint.protocol" class="form-select form-select-sm">
+                                    <option v-for="protocol in source.endpoint_protocols" :key="protocol" :value="protocol">{{ endpointProtocolLabel(protocol) }}</option>
+                                </select>
+                            </div>
+                            <div v-if="endpoint.protocol === 'sru'" class="col-md-7">
+                                <label :for="endpoint.id + '-url'" class="form-label">{{ t('settings.catalog_endpoint_url') }}</label>
+                                <input :id="endpoint.id + '-url'" v-model="endpoint.url" type="url" class="form-control form-control-sm" placeholder="https://catalogue.example.org/sru" />
+                            </div>
+                            <template v-else>
+                                <div class="col-md-3"><label :for="endpoint.id + '-host'" class="form-label">{{ t('settings.catalog_endpoint_host') }}</label><input :id="endpoint.id + '-host'" v-model="endpoint.host" class="form-control form-control-sm" /></div>
+                                <div class="col-md-2"><label :for="endpoint.id + '-port'" class="form-label">{{ t('settings.catalog_endpoint_port') }}</label><input :id="endpoint.id + '-port'" v-model.number="endpoint.port" type="number" min="1" max="65535" class="form-control form-control-sm" /></div>
+                                <div class="col-md-4"><label :for="endpoint.id + '-database'" class="form-label">{{ t('settings.catalog_endpoint_database') }}</label><input :id="endpoint.id + '-database'" v-model="endpoint.database" class="form-control form-control-sm" /></div>
+                                <div class="col-md-3"><label :for="endpoint.id + '-username'" class="form-label">{{ t('settings.catalog_endpoint_username') }}</label><input :id="endpoint.id + '-username'" v-model="endpoint.username" class="form-control form-control-sm" autocomplete="off" /></div>
+                                <div class="col-md-4">
+                                    <label :for="endpoint.id + '-password'" class="form-label">{{ t('settings.catalog_endpoint_password') }}</label>
+                                    <div class="input-group input-group-sm">
+                                        <input :id="endpoint.id + '-password'" v-model="endpoint.password" :type="visibleEndpointPasswords[endpoint.id] ? 'text' : 'password'" class="form-control" autocomplete="new-password" />
+                                        <button type="button" class="btn btn-outline-secondary" :aria-label="t(visibleEndpointPasswords[endpoint.id] ? 'settings.hide_password' : 'settings.show_password')" :title="t(visibleEndpointPasswords[endpoint.id] ? 'settings.hide_password' : 'settings.show_password')" @click="toggleEndpointPassword(endpoint.id)">
+                                            <i :class="visibleEndpointPasswords[endpoint.id] ? 'bi bi-eye-slash' : 'bi bi-eye'" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="col-md-4"><label :for="endpoint.id + '-encoding'" class="form-label">{{ t('settings.catalog_endpoint_encoding') }}</label><select :id="endpoint.id + '-encoding'" v-model="endpoint.record_encoding" class="form-select form-select-sm"><option value="utf-8">UTF-8</option><option value="iso-8859-1">ISO-8859-1</option></select></div>
+                            </template>
+                            <div class="col-md-2">
+                                <label :for="endpoint.id + '-timeout'" class="form-label">{{ t('settings.catalog_endpoint_timeout') }}</label>
+                                <div class="input-group input-group-sm">
+                                    <input :id="endpoint.id + '-timeout'" :value="endpointTimeoutValue(source, endpoint)" @input="setEndpointTimeout(endpoint, $event.target.value)" type="number" min="1" max="60" class="form-control" />
+                                    <span class="input-group-text">{{ t('settings.seconds') }}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div v-if="testStatus['endpoint:' + endpoint.id]" class="small text-muted mt-2">
+                            {{ t('settings.external_source_status_' + testStatus['endpoint:' + endpoint.id].status) }}
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-primary mt-3" @click="addProviderEndpoint(source)">{{ t('settings.add_catalog_endpoint') }}</button>
+                </section>
             </div>
         </div>
 

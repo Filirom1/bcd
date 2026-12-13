@@ -140,12 +140,9 @@ def update_settings(
         "catalog_medium_types",
         "catalog_languages",
         "catalog_levels",
-        "bnf_enabled",
-        "bnf_timeout",
-        "google_books_enabled",
-        "google_books_timeout",
-        "sudoc_enabled",
-        "sudoc_timeout",
+        "catalog_provider_order",
+        "catalog_provider_settings",
+        "catalog_endpoints",
         "cover_custom_url_enabled",
         "cover_custom_url_timeout",
         "cover_image_url_pattern",
@@ -167,10 +164,20 @@ def update_settings(
 
     for key, value in updates.items():
         if key in allowed_fields and hasattr(settings, key):
-            if key in ("dewey_colors", "catalog_shelf_locations", "catalog_call_number_rules") and (
-                isinstance(value, list) or isinstance(value, dict)
-            ):
-                value = json.dumps(value)
+            if key in (
+                "dewey_colors",
+                "catalog_shelf_locations",
+                "catalog_call_number_rules",
+                "catalog_provider_order",
+                "catalog_provider_settings",
+                "catalog_endpoints",
+            ) and (isinstance(value, list) or isinstance(value, dict)):
+                value = json.dumps(
+                    value,
+                    default=lambda item: (
+                        item.model_dump() if hasattr(item, "model_dump") else str(item)
+                    ),
+                )
             setattr(settings, key, value)
 
     db.commit()
@@ -189,6 +196,7 @@ def reset_to_defaults(db: Session) -> SystemSettings:
         Reset SystemSettings object
     """
     settings = get_settings(db)
+    from ...services.external.catalog.configuration import CATALOG_PROVIDER_DEFINITIONS
 
     # Reset to defaults
     settings.library_name = "Bibliothèque que Claude a Développée"
@@ -211,12 +219,14 @@ def reset_to_defaults(db: Session) -> SystemSettings:
     settings.id_length_min = 1
     settings.id_length_max = 10
     settings.catalog_medium_types = "Livre, Périodique, Audio, Vidéo, Jeu, Numérique, Autre"
-    settings.bnf_enabled = True
-    settings.bnf_timeout = 2
-    settings.google_books_enabled = True
-    settings.google_books_timeout = 2
-    settings.sudoc_enabled = True
-    settings.sudoc_timeout = 3
+    settings.catalog_provider_order = json.dumps(list(CATALOG_PROVIDER_DEFINITIONS))
+    settings.catalog_provider_settings = json.dumps(
+        {
+            source: {"enabled": provider.default_enabled, "timeout": provider.default_timeout}
+            for source, provider in CATALOG_PROVIDER_DEFINITIONS.items()
+        }
+    )
+    settings.catalog_endpoints = None
     settings.cover_custom_url_enabled = True
     settings.cover_custom_url_timeout = 2
     settings.cover_image_url_pattern = None

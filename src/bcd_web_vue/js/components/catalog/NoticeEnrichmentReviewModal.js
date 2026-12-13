@@ -6,6 +6,7 @@ import {
     formatEditableValue,
     resolveNoticeEnrichmentField,
 } from '../../utils/noticeEnrichment.js';
+import { BINDING_TYPE_VALUES } from '../../utils/domain.js';
 import NoticeCandidateOption from './NoticeCandidateOption.js';
 import { altHeld } from '../../composables/useKeyboardShortcuts.js';
 
@@ -28,8 +29,12 @@ export default defineComponent({
     emits: ['approve', 'cancel'],
 
     setup(props, { emit }) {
-        const { t } = useI18n();
+        const { t, te } = useI18n();
         const isCataloging = computed(() => props.context === 'cataloging');
+        const bindingTypeOptions = computed(() => BINDING_TYPE_VALUES.map(value => ({
+            value,
+            label: t(`bibliographic.binding_${value}`)
+        })));
         const policy = ref('fill_missing');
         const fieldChoices = ref({});
         const fieldEdits = ref({});
@@ -75,7 +80,6 @@ export default defineComponent({
         const getCandidateFields = candidate => Object.entries(candidate?.fields || {}).map(
             ([field, change]) => ({ field, ...change })
         );
-
         const records = computed(() => (props.preview?.records || []).map(record => {
             const selectedId = candidateSelections.value[record.record_id] || record.selected_candidate_id;
             const selectedCandidate = (record.candidates || []).find(item => item.candidate_id === selectedId) || null;
@@ -138,10 +142,13 @@ export default defineComponent({
             selectedCatalogingCandidate.value?.candidate_type === 'local'
             || Boolean(selectedCatalogingCandidate.value?.matching_local_candidate_id)
         );
-        const formatValue = value => {
+        const formatValue = (value, field) => {
             if (Array.isArray(value)) return value.join(', ');
             if (typeof value === 'boolean') return t(value ? 'common.yes' : 'common.no');
             if (value === null || value === undefined || value === '') return t('catalog.notice_enrichment.empty_value');
+            if (field === 'binding_type' && BINDING_TYPE_VALUES.includes(value)) {
+                return t(`bibliographic.binding_${value}`);
+            }
             return String(value);
         };
         const hasCurrentFieldValue = value => value !== null && value !== undefined
@@ -200,6 +207,10 @@ export default defineComponent({
                     if (input?.tagName === 'TEXTAREA') resizeDescriptionTextarea(input);
                 });
             }
+        };
+        const referenceSourceLabel = source => {
+            const key = `catalog.notice_enrichment.providers.${source}`;
+            return typeof te === 'function' && te(key) ? t(key) : String(source || '').toUpperCase();
         };
         const editInputId = key => `notice-enrichment-edit-${encodeURIComponent(key)}`;
         const resizeDescriptionTextarea = textarea => {
@@ -269,8 +280,10 @@ export default defineComponent({
             t, isCataloging, altHeld, policy, fieldChoices, fieldEdits, editingFieldKey, candidateSelections, currentPage,
             records, pageRecords, pageCount, applicableCount, hasCatalogingCandidate,
             selectedCandidateIsLocal,
-            formatValue, formatEditableValue, statusLabel, statusIcon, hasCurrentFieldValue, coverImageSource,
-            selectCandidate, showNextCandidates, setFieldChoice, selectFieldValue, editInputId, setFieldEdit,
+            bindingTypeOptions, formatValue, formatEditableValue, statusLabel, statusIcon,
+            hasCurrentFieldValue, coverImageSource,
+            selectCandidate, showNextCandidates, setFieldChoice, selectFieldValue,
+            referenceSourceLabel, editInputId, setFieldEdit,
             resizeDescriptionTextarea, handleDescriptionInput, isBooleanValue,
             previousPage, nextPage, approve, cancel, PAGE_SIZE
         };
@@ -351,6 +364,21 @@ export default defineComponent({
                                             </template>
                                         </span>
                                     </template>
+                                    <template #trailing="{ candidate: option }">
+                                        <a v-if="option.reference_url" :href="option.reference_url"
+                                            class="link-secondary flex-shrink-0 p-1 align-self-center"
+                                            target="_blank" rel="noopener noreferrer"
+                                            :aria-label="t('catalog.notice_enrichment.open_reference', {
+                                                source: referenceSourceLabel(option.source)
+                                            })"
+                                            :title="t('catalog.notice_enrichment.open_reference', {
+                                                source: referenceSourceLabel(option.source)
+                                            })"
+                                            data-testid="candidate-reference-link"
+                                            @click.stop>
+                                            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                                        </a>
+                                    </template>
                                 </NoticeCandidateOption>
                             </template>
                         </div>
@@ -390,11 +418,12 @@ export default defineComponent({
                                                         style="width: 4rem; height: 5.5rem; object-fit: contain;" />
                                                 </span>
                                             </template>
-                                            <template v-else>{{ formatValue(change.current) }}</template>
+                                            <template v-else>{{ formatValue(change.current, change.field) }}</template>
                                         </button>
-                                        <textarea v-else-if="change.field === 'description'"
+                                        <textarea v-else-if="change.field === 'description' || change.field === 'external_links'"
                                             :id="editInputId(change.currentEditKey)"
-                                            class="form-control form-control-sm border-0 bg-transparent shadow-none p-0" rows="1"
+                                            class="form-control form-control-sm border-0 bg-transparent shadow-none p-0"
+                                            :rows="change.field === 'external_links' ? 3 : 1"
                                             style="overflow-y: hidden; resize: none;"
                                             :aria-label="t('catalog.notice_enrichment.current_value') + ' — ' + t('catalog.notice_enrichment.fields.' + change.field)"
                                             :value="fieldEdits[change.currentEditKey]"
@@ -410,6 +439,18 @@ export default defineComponent({
                                             <option value="">{{ t('catalog.notice_enrichment.empty_value') }}</option>
                                             <option value="true">{{ t('common.yes') }}</option>
                                             <option value="false">{{ t('common.no') }}</option>
+                                        </select>
+                                        <select v-else-if="change.field === 'binding_type'"
+                                            :id="editInputId(change.currentEditKey)"
+                                            class="form-select form-select-sm"
+                                            :aria-label="t('catalog.notice_enrichment.current_value') + ' — ' + t('catalog.notice_enrichment.fields.' + change.field)"
+                                            :value="fieldEdits[change.currentEditKey]"
+                                            :disabled="busy"
+                                            @change="setFieldEdit(change.currentEditKey, $event.target.value)">
+                                            <option value="">{{ t('catalog.notice_enrichment.empty_value') }}</option>
+                                            <option v-for="binding in bindingTypeOptions" :key="binding.value" :value="binding.value">
+                                                {{ binding.label }}
+                                            </option>
                                         </select>
                                         <input v-else-if="!isBooleanValue(change.current)"
                                             :id="editInputId(change.currentEditKey)"
@@ -438,11 +479,12 @@ export default defineComponent({
                                                         style="width: 4rem; height: 5.5rem; object-fit: contain;" />
                                                 </span>
                                             </template>
-                                            <template v-else>{{ formatValue(change.proposed) }}</template>
+                                            <template v-else>{{ formatValue(change.proposed, change.field) }}</template>
                                         </button>
-                                        <textarea v-else-if="change.field === 'description'"
+                                        <textarea v-else-if="change.field === 'description' || change.field === 'external_links'"
                                             :id="editInputId(change.proposedEditKey)"
-                                            class="form-control form-control-sm border-0 bg-transparent shadow-none p-0" rows="1"
+                                            class="form-control form-control-sm border-0 bg-transparent shadow-none p-0"
+                                            :rows="change.field === 'external_links' ? 3 : 1"
                                             style="overflow-y: hidden; resize: none;"
                                             :aria-label="t('catalog.notice_enrichment.proposed_value') + ' — ' + t('catalog.notice_enrichment.fields.' + change.field)"
                                             :value="fieldEdits[change.proposedEditKey]"
@@ -458,6 +500,18 @@ export default defineComponent({
                                             <option value="">{{ t('catalog.notice_enrichment.empty_value') }}</option>
                                             <option value="true">{{ t('common.yes') }}</option>
                                             <option value="false">{{ t('common.no') }}</option>
+                                        </select>
+                                        <select v-else-if="change.field === 'binding_type'"
+                                            :id="editInputId(change.proposedEditKey)"
+                                            class="form-select form-select-sm"
+                                            :aria-label="t('catalog.notice_enrichment.proposed_value') + ' — ' + t('catalog.notice_enrichment.fields.' + change.field)"
+                                            :value="fieldEdits[change.proposedEditKey]"
+                                            :disabled="busy"
+                                            @change="setFieldEdit(change.proposedEditKey, $event.target.value)">
+                                            <option value="">{{ t('catalog.notice_enrichment.empty_value') }}</option>
+                                            <option v-for="binding in bindingTypeOptions" :key="binding.value" :value="binding.value">
+                                                {{ binding.label }}
+                                            </option>
                                         </select>
                                         <input v-else-if="!isBooleanValue(change.proposed)"
                                             :id="editInputId(change.proposedEditKey)"

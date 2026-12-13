@@ -1,5 +1,6 @@
 """SystemSettings model - stores configurable system parameters (singleton table)."""
 
+import json
 from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Integer, String, Text
@@ -19,6 +20,13 @@ from src.shared.constants import (
     Language,
 )
 from src.shared.field_constraints import persisted_max_length
+
+
+def _default_catalog_provider_order() -> str:
+    """Use the registered providers for new settings rows without a DB migration."""
+    from src.bcd_api.services.external.catalog.configuration import CATALOG_PROVIDER_IDS
+
+    return json.dumps(list(CATALOG_PROVIDER_IDS))
 
 
 class SystemSettings(Base):
@@ -113,15 +121,10 @@ class SystemSettings(Base):
         Text, nullable=True, default="CP, CE1, CE2, CM1, CM2, 6e, 5e, 4e, 3e, Lycée, Adulte"
     )
 
-    # External catalog sources used by the Find a notice workflow.  These are
-    # per-school settings rather than environment-only switches so a librarian
-    # can disable a slow source without editing deployment files.
-    bnf_enabled = Column(Boolean, nullable=False, default=True)
-    bnf_timeout = Column(Integer, nullable=False, default=2)
-    google_books_enabled = Column(Boolean, nullable=False, default=True)
-    google_books_timeout = Column(Integer, nullable=False, default=2)
-    sudoc_enabled = Column(Boolean, nullable=False, default=True)
-    sudoc_timeout = Column(Integer, nullable=False, default=3)
+    # Provider priority and generic per-provider switches/timeouts.
+    catalog_provider_order = Column(Text, nullable=True, default=_default_catalog_provider_order)
+    catalog_provider_settings = Column(Text, nullable=True, default=None)
+    catalog_endpoints = Column(Text, nullable=True, default=None)
 
     # Cover providers used when downloading and caching cover images.
     cover_custom_url_enabled = Column(Boolean, nullable=False, default=True)
@@ -197,12 +200,6 @@ class SystemSettings(Base):
         CheckConstraint(
             "academic_year_start_month >= 1 AND academic_year_start_month <= 12",
             name="check_academic_year_start_month",
-        ),
-        CheckConstraint(
-            "bnf_timeout >= 1 AND bnf_timeout <= 60 AND "
-            "google_books_timeout >= 1 AND google_books_timeout <= 60 AND "
-            "sudoc_timeout >= 1 AND sudoc_timeout <= 60",
-            name="check_external_catalog_timeouts",
         ),
         CheckConstraint(
             "cover_custom_url_timeout >= 1 AND cover_custom_url_timeout <= 60 AND "

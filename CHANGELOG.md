@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 - Export selected catalog records.
+- Added asynchronous SRU/Z39.50 catalog clients and shared MARC parsing for BnF and SUDOC.
+- Added configurable external providers, ISSN Portal lookup, and catalog reference links.
+- New catalog forms leave the language unset.
 
 ## [1.8.0]
 

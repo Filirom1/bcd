@@ -13,7 +13,11 @@ from ..core.database import SessionLocal
 from ..models.bibliographic_record import BibliographicRecord
 from ..models.system_settings import SystemSettings
 from .admin_service import clean_broken_cover_references, get_records_without_covers
-from .external.cover import download_cover, find_cached_cover, snapshot_cover_source_settings
+from .external.covers.service import (
+    download_cover,
+    find_cached_cover,
+    snapshot_cover_source_settings,
+)
 
 logger = logging.getLogger(__name__)
 

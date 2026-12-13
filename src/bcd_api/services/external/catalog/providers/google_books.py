@@ -10,12 +10,27 @@ import re
 from typing import Optional
 
 import httpx
+from marc_records import normalize_isbns
 
-from ....shared.constants import MediumType, TargetAudience
-from .._catalog_utils import token_overlap as _token_overlap
-from .catalog_client import AsyncHTTPProviderClient, normalize_isbns
+from src.bcd_api.services._catalog_utils import token_overlap as _token_overlap
+from src.shared.catalog_providers import CatalogProviderDefinition
+from src.shared.constants import MediumType, TargetAudience
+
+from ..client import AsyncHTTPProviderClient
 
 logger = logging.getLogger(__name__)
+
+CATALOG_PROVIDER = CatalogProviderDefinition(
+    source="google_books",
+    default_timeout=2,
+    default_enabled=True,
+    identifier_types=frozenset({"isbn"}),
+    profile_id="google_books",
+    label_key="cataloging.source_google_books",
+    coverage_label="International",
+    test_query="9782070612758",
+    cover_setting_fields=("cover_google_books_enabled",),
+)
 
 GOOGLE_BOOKS_URL = "https://www.googleapis.com/books/v1/volumes"
 _MIN_REQUEST_INTERVAL = 1.0
@@ -154,9 +169,16 @@ class AsyncGoogleBooksClient(AsyncHTTPProviderClient):
         return [cover_url] if cover_url else []
 
     async def search_by_title_author(
-        self, title: str, author_lastname: str, *, timeout: Optional[float] = None
+        self,
+        title: str,
+        author_lastname: str,
+        *,
+        limit: int = 10,
+        timeout: Optional[float] = None,
     ) -> list[dict]:
-        """Search and score title/author candidates, preserving the old policy."""
+        """Search and score title/author candidates, returning at most one match."""
+        if limit < 1:
+            raise ValueError("limit must be positive")
         if not title:
             return []
         clean_title = re.sub(r'["\']', " ", title).strip()

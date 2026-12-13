@@ -32,7 +32,7 @@ def test_test_cover_image_source_uses_current_cover_settings(monkeypatch):
     calls = []
     monkeypatch.setattr(admin.settings_service, "get_settings", lambda db: settings)
     monkeypatch.setattr(
-        "src.bcd_api.services.external.cover.test_cover_source",
+        "src.bcd_api.services.external.covers.service.test_cover_source",
         lambda source, options: calls.append((source, options)) or {"status": "reachable"},
     )
 

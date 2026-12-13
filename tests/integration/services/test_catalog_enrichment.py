@@ -82,6 +82,19 @@ def test_apply_schema_rejects_mixed_document_provenance_for_one_notice():
         )
 
 
+def test_isbn_matching_uses_all_format_level_isbns_and_keeps_the_matched_identifier():
+    primary = "9780747568971"
+    alternate = "9781582348261"
+    notices = enrichment._map_notices_to_isbns(
+        [{"isbn": primary, "isbns": [primary, alternate], "title": "Koha title"}],
+        {alternate},
+    )
+
+    assert notices[alternate]["isbn"] == primary
+    assert notices[alternate]["_matched_isbn"] == alternate
+    assert enrichment._candidate_identifier(notices[alternate]) == alternate
+
+
 def test_isbn10_and_isbn13_normalize_to_same_valid_key():
     assert enrichment._isbn13_key(ISBN_10) == ISBN_13
     assert enrichment._isbn13_key(ISBN_13) == ISBN_13
@@ -100,16 +113,18 @@ def test_remote_cover_preview_rejects_non_http_and_credentialed_urls():
 async def test_bulk_enrichment_previews_cover_against_local_filename(db_session, monkeypatch):
     record = _record(db_session, f"isbn:{ISBN_13}", cover_image="local-cover.jpg")
     cover_url = "https://openapi.bnf.fr/couverture/image/cover"
+    ark = "ark:/12148/cb123456789"
     bnf = SimpleNamespace(
         search_many=AsyncMock(
             return_value=[
                 {
                     "isbn": ISBN_13,
                     "title": "External title",
-                    "cover_url": cover_url,
+                    "ark": ark,
                 }
             ]
         ),
+        find_cover_by_ark=AsyncMock(return_value=cover_url),
         search_by_title_author=AsyncMock(side_effect=AssertionError("exact candidate has a cover")),
     )
     google = SimpleNamespace(
@@ -131,6 +146,7 @@ async def test_bulk_enrichment_previews_cover_against_local_filename(db_session,
     assert str(candidate.cover_url) == cover_url
     assert candidate.fields["cover_image"].current == "local-cover.jpg"
     assert candidate.fields["cover_image"].proposed == cover_url
+    bnf.find_cover_by_ark.assert_awaited_once_with(ark, timeout=2)
 
 
 @pytest.mark.asyncio
@@ -171,6 +187,50 @@ async def test_title_author_candidate_exposes_cover_without_an_isbn(db_session, 
     assert candidate.source == "google_books"
     assert candidate.external_identifier is None
     assert candidate.fields["cover_image"].proposed == cover_url
+
+
+@pytest.mark.asyncio
+async def test_bnf_title_author_candidate_resolves_cover_from_notice_ark(db_session, monkeypatch):
+    record = _record(
+        db_session,
+        f"isbn:{ISBN_13}",
+        title="Book title",
+        authors='["Example, Author"]',
+    )
+    cover_url = "https://openapi.bnf.fr/couverture/image/cover"
+    ark = "ark:/12148/cb123456789"
+    bnf = SimpleNamespace(
+        search_many=AsyncMock(return_value=[]),
+        search_by_title_author=AsyncMock(
+            return_value=[
+                {
+                    "title": "Book title",
+                    "authors": ["Example, Author"],
+                    "ark": ark,
+                    "isbn": ISBN_13,
+                }
+            ]
+        ),
+        find_cover_by_ark=AsyncMock(return_value=cover_url),
+    )
+    google = SimpleNamespace(
+        search_many=AsyncMock(return_value=[]), search_by_title_author=AsyncMock(return_value=[])
+    )
+    sudoc = SimpleNamespace(search_by_issn=AsyncMock(), search_by_title_author=AsyncMock())
+    _install_sources(
+        monkeypatch,
+        {"bnf": bnf, "google_books": google, "sudoc": sudoc},
+        {"bnf": (True, 2), "google_books": (True, 2), "sudoc": (True, 3)},
+    )
+
+    preview = await enrichment.preview_notice_enrichment(
+        db_session, [record.id], ["cover_image"], use_identifiers=False
+    )
+
+    candidate = _selected(preview.records[0])
+    assert str(candidate.cover_url) == cover_url
+    assert candidate.fields["cover_image"].proposed == cover_url
+    bnf.find_cover_by_ark.assert_awaited_once_with(ark, timeout=2)
 
 
 @pytest.mark.asyncio
@@ -284,6 +344,7 @@ async def test_identifier_candidate_is_deduplicated_and_keeps_field_provenance(
                     ),
                     "medium_type": "Livre",
                     "target_audience": "child",
+                    "catalog_protocol": "z3950-intermarc",
                 }
             ]
         ),
@@ -313,6 +374,11 @@ async def test_identifier_candidate_is_deduplicated_and_keeps_field_provenance(
     assert len(preview.records[0].candidates) == 1
     first_candidate = _selected(preview.records[0])
     assert first_candidate.source == "bnf"
+    assert first_candidate.catalog_protocol == "z3950-intermarc"
+    assert (
+        preview.model_dump(mode="json")["records"][0]["candidates"][0]["catalog_protocol"]
+        == "z3950-intermarc"
+    )
     assert first_candidate.fields["authors"].current == ["Existing Author"]
     assert first_candidate.fields["authors"].proposed == ["External Author"]
     assert first_candidate.fields["authors"].identifier_type == "isbn"
@@ -529,7 +595,12 @@ async def test_issn_candidate_uses_sudoc_and_exact_identifier_provenance(db_sess
     google = SimpleNamespace(search_many=AsyncMock(), search_by_title_author=AsyncMock())
     sudoc = SimpleNamespace(
         search_by_issn=AsyncMock(
-            return_value={"issn": ISSN, "title": "Magazine", "publisher": "SUDOC"}
+            return_value={
+                "issn": ISSN,
+                "title": "Magazine",
+                "publisher": "SUDOC",
+                "catalog_protocol": "z3950-sudoc",
+            }
         ),
         search_by_title_author=AsyncMock(
             side_effect=AssertionError("identifier candidate is complete")
@@ -545,6 +616,7 @@ async def test_issn_candidate_uses_sudoc_and_exact_identifier_provenance(db_sess
 
     candidate = _selected(preview.records[0])
     assert candidate.source == "sudoc"
+    assert candidate.catalog_protocol == "z3950-sudoc"
     assert candidate.fields["publisher"].identifier_type == "issn"
     assert "medium_type" not in candidate.fields
     google.search_many.assert_not_awaited()

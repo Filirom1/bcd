@@ -40,8 +40,8 @@ from ...schemas.bibliographic_record import (
     BibliographicRecordUpdate,
 )
 from ...schemas.cataloging import ExternalSourceTestRequest, NoticeLookupRequest
-from ...schemas.export import CatalogExportSelectionRequest
 from ...schemas.common import PaginatedResponse
+from ...schemas.export import CatalogExportSelectionRequest
 from ...schemas.item import (
     AvailableIDsResponse,
     ItemCreate,
@@ -148,9 +148,7 @@ async def stream_notice_enrichment_preview_endpoint(
                 if event is None:
                     break
                 event_name, payload = event
-                yield (
-                    f"event: {event_name}\n" f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
-                )
+                yield (f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n")
         except asyncio.CancelledError:
             task.cancel()
             raise
@@ -211,13 +209,15 @@ def search_cataloging_notices(
 ):
     """Search the local catalog for the Find a notice workflow.
 
-    This endpoint is intentionally database-only.  It classifies the input and
-    tells the client which fixed external route is available, but it never
-    calls BnF, Google Books, or SUDOC.
+    This endpoint is intentionally database-only. It classifies the input and
+    reports which registered external providers can search it, but never calls
+    those providers.
     """
     items, total, classified = catalog_service.search_local_notices(
         db, q, limit=limit, offset=offset
     )
+    from ...services.catalog.notice_lookup import external_sources_for
+
     return {
         "items": items,
         "total": total,
@@ -227,7 +227,7 @@ def search_cataloging_notices(
         "normalized_identifier": classified.normalized_identifier,
         "identifier_type": classified.identifier_type,
         "derived_from_ean": classified.derived_from_ean,
-        "external_sources": classified.external_sources,
+        "external_sources": external_sources_for(classified, db),
     }
 
 
@@ -316,7 +316,7 @@ async def lookup_cataloging_notice_source(
 
 @router.get("/external-sources")
 def get_external_catalog_sources(db: Session = Depends(get_db)):
-    """Return the fixed external source configuration for cataloging."""
+    """Return the registered external source configuration for cataloging."""
     return {"sources": catalog_service.source_configuration(db)}
 
 

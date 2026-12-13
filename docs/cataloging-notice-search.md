@@ -1,11 +1,13 @@
 # Find a notice API/client contract
 
-The cataloging client searches the local catalog before it requests an external
-source. The source route is deliberately fixed:
+The cataloging client searches the local catalog before it requests external
+sources. External providers are selected from their declared identifier
+capabilities and the current settings:
 
-- `isbn` → `bnf`, then `google_books`
-- `issn` or `ean977` → `sudoc`
-- `unsupported_barcode` and free text → local search/manual entry only
+- `isbn` → enabled providers configured for ISBN, in provider priority order
+- `issn` or `ean977` → enabled ISSN-capable providers with periodical lookup on
+- `unsupported_barcode` → local search/manual entry only
+- free text → enabled text-search providers
 
 ## Local search
 
@@ -13,7 +15,7 @@ source. The source route is deliberately fixed:
 GET /api/v1/catalog/notices/search?q=Wapiti&limit=20&offset=0
 ```
 
-This endpoint never calls BnF, Google Books, or SUDOC. The response contains
+This endpoint never calls external catalog providers. The response contains
 `items`, `total`, `input_type`, `identifier_type`, `normalized_identifier`,
 `derived_from_ean`, and `external_sources`. Notice items include the
 identifier, publisher, publication year, medium type, copy count, authors, and
@@ -28,11 +30,12 @@ Content-Type: application/json
 {"query":"9782070612758","source":"bnf"}
 ```
 
-`source` is one of `bnf`, `google_books`, or `sudoc`. The service rechecks the
-local catalog before making the request. It returns `found`, `not_found`,
+`source` is a registered catalog provider. The service rechecks the local
+catalog and provider settings before making the request. It returns `found`, `not_found`,
 `disabled`, `error`, or `local` in `status`; external responses include
-`elapsed_ms` and `data` when available. An ISBN request is never sent to
-SUDOC.
+`elapsed_ms` and `data` when available. An ISBN request is sent only to
+providers that support ISBN and have ISBN lookup enabled. SUDOC can receive ISBN
+requests when enabled in its provider settings.
 
 The aliases `GET /api/v1/catalog/external-sources` and
 `POST /api/v1/catalog/external-sources/{source}/test` expose source status and
@@ -41,22 +44,29 @@ the Settings test action. The Settings page also uses
 
 ## Source settings
 
-The admin settings response/update contains these fields:
+The admin settings response/update contains a generic configuration for each
+registered catalog provider:
 
 ```json
 {
-  "bnf_enabled": true,
-  "bnf_timeout": 4,
-  "google_books_enabled": true,
-  "google_books_timeout": 4,
-  "sudoc_enabled": true,
-  "sudoc_timeout": 5
+  "catalog_provider_settings": {
+    "bnf": {"enabled": true, "timeout": 4, "identifier_types": ["isbn"]},
+    "google_books": {"enabled": true, "timeout": 4, "identifier_types": ["isbn"]},
+    "sudoc": {"enabled": true, "timeout": 5, "identifier_types": ["issn"]}
+  }
 }
 ```
 
-Timeouts are in seconds and are bounded to 1–60. Disabling a source does not
-change routing; it makes that source return `disabled` so the client can
-continue to the next applicable source or manual entry.
+Timeouts are in seconds and are bounded to 1–60. `identifier_types` can only
+contain types declared by that provider; an empty list disables its identifier
+lookups. The Settings page exposes independent ISBN and ISSN switches for each
+provider that supports those identifier types. Disabled providers, providers
+with no enabled endpoint, and disabled identifier types are omitted from
+automatic source selection. A direct request to a disabled provider returns
+`disabled`.
+
+BnF supports both ISBN and ISSN lookup, with ISSN disabled by default. Google
+Books currently exposes ISBN lookup only.
 
 ## Periodical copies
 

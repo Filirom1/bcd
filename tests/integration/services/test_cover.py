@@ -8,8 +8,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.bcd_api.services.external import cover as cover_service
-from src.bcd_api.services.external.cover import configure, download_cover
+from src.bcd_api.services.external.covers import service as cover_service
+from src.bcd_api.services.external.covers.service import configure, download_cover
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -357,8 +357,8 @@ class TestConfigureIntegration:
         with patch("httpx.Client", return_value=client):
             # Amazon and OL miss → hits Google API
             with (
-                patch("src.bcd_api.services.external.cover._try_amazon", return_value=None),
-                patch("src.bcd_api.services.external.cover._try_openlibrary", return_value=None),
+                patch("src.bcd_api.services.external.covers.service._try_amazon", return_value=None),
+                patch("src.bcd_api.services.external.covers.service._try_openlibrary", return_value=None),
             ):
                 download_cover("9782211056465", covers_dir=covers_dir)
 
@@ -376,7 +376,7 @@ class TestCatalogServiceIntegration:
     def test_download_cover_delegates_to_cover_service(self, covers_dir):
         from src.bcd_api.services.catalog_service import _download_cover
 
-        with patch("src.bcd_api.services.external.cover.download_cover") as mock_dl:
+        with patch("src.bcd_api.services.external.covers.service.download_cover") as mock_dl:
             mock_dl.return_value = "2211056466.jpg"
             result = _download_cover("2211056466")
 
@@ -390,7 +390,7 @@ class TestCatalogServiceIntegration:
         # catalog_service._download_cover delegates unconditionally and
         # returns whatever cover_service returns (None for ISSNs).
         with patch(
-            "src.bcd_api.services.external.cover.download_cover", return_value=None
+            "src.bcd_api.services.external.covers.service.download_cover", return_value=None
         ) as mock_dl:
             result = _download_cover("issn:0295-7736")
         assert result is None

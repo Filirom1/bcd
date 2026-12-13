@@ -1,57 +1,48 @@
 """Unit tests for BNF SRU API service."""
 
 import pytest
+from marc_records import format_personal_name, parse_page_count
 
-from src.bcd_api.services.external.bnf import (
-    _has_illustrations,
-    _normalize_isbn,
-    _parse_author_name,
-    _parse_binding_type,
-    _parse_page_count,
-    parse_unimarc_xml,
+from src.bcd_api.services.external.catalog.providers.bnf.marc_policy import (
+    has_illustrations,
+    parse_binding_type,
 )
+from src.bcd_api.services.external.catalog.providers.bnf.sru import parse_unimarc_xml
 
 
 class TestHelperFunctions:
     """Test utility/helper functions."""
 
-    def test_normalize_isbn(self):
-        """Test ISBN normalization."""
-        assert _normalize_isbn("978-2-8006-8734-6") == "9782800687346"
-        assert _normalize_isbn("2-8006-8734-7") == "2800687347"
-        assert _normalize_isbn("978 2 8006 8734 6") == "9782800687346"
-        assert _normalize_isbn("9782800687346") == "9782800687346"
-
-    def test_parse_page_count(self):
+    def testparse_page_count(self):
         """Test page count extraction."""
-        assert _parse_page_count("83 p.") == 83
-        assert _parse_page_count("128 p. ; 21 cm") == 128
-        assert _parse_page_count("1 vol. (352 p.)") == 352
-        assert _parse_page_count("invalid") is None
+        assert parse_page_count("83 p.") == 83
+        assert parse_page_count("128 p. ; 21 cm") == 128
+        assert parse_page_count("1 vol. (352 p.)") == 352
+        assert parse_page_count("invalid") is None
 
-    def test_parse_binding_type(self):
+    def testparse_binding_type(self):
         """Test binding type parsing."""
-        assert _parse_binding_type("rel.") == "hardcover"
-        assert _parse_binding_type("relié") == "hardcover"
-        assert _parse_binding_type("cart.") == "hardcover"
-        assert _parse_binding_type("br.") == "paperback"
-        assert _parse_binding_type("broché") == "paperback"
-        assert _parse_binding_type("unknown") is None
+        assert parse_binding_type("rel.") == "hardcover"
+        assert parse_binding_type("relié") == "hardcover"
+        assert parse_binding_type("cart.") == "hardcover"
+        assert parse_binding_type("br.") == "paperback"
+        assert parse_binding_type("broché") == "paperback"
+        assert parse_binding_type("unknown") is None
 
-    def test_has_illustrations(self):
+    def testhas_illustrations(self):
         """Test illustration detection."""
-        assert _has_illustrations("ill. en coul.") is True
-        assert _has_illustrations("couv. ill.") is True
-        assert _has_illustrations("Illustré par") is True
-        assert _has_illustrations("texte seulement") is False
-        assert _has_illustrations("sans images") is False
+        assert has_illustrations("ill. en coul.") is True
+        assert has_illustrations("couv. ill.") is True
+        assert has_illustrations("Illustré par") is True
+        assert has_illustrations("texte seulement") is False
+        assert has_illustrations("sans images") is False
 
-    def test_parse_author_name(self):
+    def testformat_personal_name(self):
         """Test author name parsing."""
-        assert _parse_author_name("Petit", "Dominique") == "Petit, Dominique"
-        assert _parse_author_name("Rowling", None) == "Rowling"
-        assert _parse_author_name(None, "J.K.") == "J.K."
-        assert _parse_author_name(None, None) is None
+        assert format_personal_name("Petit", "Dominique") == "Petit, Dominique"
+        assert format_personal_name("Rowling", None) == "Rowling"
+        assert format_personal_name(None, "J.K.") == "J.K."
+        assert format_personal_name(None, None) is None
 
 
 def _with_cover_reference(xml: bytes, label: str, ark: str = "ark:/12148/cb44216916w") -> bytes:
@@ -116,26 +107,27 @@ class TestParseUnimarcXML:
           <mxc:datafield tag="702" ind1=" " ind2="|">
             <mxc:subfield code="a">Rouzé</mxc:subfield>
             <mxc:subfield code="b">Marina</mxc:subfield>
+            <mxc:subfield code="4">440</mxc:subfield>
           </mxc:datafield>
         </mxc:record>
       </srw:recordData>
     </srw:record>
   </srw:records>
-</srw:searchRetrieveResponse>""".encode(
-            "utf-8"
-        )
+</srw:searchRetrieveResponse>""".encode("utf-8")
 
     def test_parse_unimarc_success(self, sample_unimarc_xml):
         """Test successful parsing of UNIMARC XML."""
         result = parse_unimarc_xml(sample_unimarc_xml)
 
         assert result is not None
-        assert result["isbn"] == "2800687347"
+        assert result["isbn"] == "9782800687346"
+        assert result["isbns"] == ["9782800687346"]
         assert result["title"] == "L'équipe des mascrottes"
         assert result["publisher"] == "Hemma"
         assert result["publication_year"] == 2004
         assert result["language"] == "fr"
         assert result["country_code"] == "BE"
+        assert "marc_country_code" not in result
         assert result["binding_type"] == "hardcover"
         assert result["page_count"] == 83
         assert result["has_illustrations"] is True
@@ -154,6 +146,8 @@ class TestParseUnimarcXML:
 
         result = parse_unimarc_xml(xml)
 
+        assert result["ark"] == "ark:/12148/cb44216916w"
+        assert result["binding_type"] == "hardcover"
         assert result["cover_url"] == (
             "https://openapi.bnf.fr/couverture/image/image/recupererImage"
             "?idArk=ark%3A%2F12148%2Fcb44216916w&couverture=1"
@@ -178,9 +172,7 @@ class TestParseUnimarcXML:
         xml = """<?xml version="1.0" encoding="UTF-8"?>
 <srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/">
   <srw:numberOfRecords>0</srw:numberOfRecords>
-</srw:searchRetrieveResponse>""".encode(
-            "utf-8"
-        )
+</srw:searchRetrieveResponse>""".encode("utf-8")
 
         result = parse_unimarc_xml(xml)
         assert result is None

@@ -16,7 +16,7 @@ from src.bcd_api.core.middleware import register_middlewares
 from src.bcd_api.core.spa import serve_spa
 from src.bcd_api.core.startup import run_startup_tasks
 from src.bcd_api.core.web_assets import get_web_assets
-from src.bcd_api.services.external.catalog_clients import (
+from src.bcd_api.services.external.catalog.registry import (
     close_shared_clients,
     start_shared_clients,
 )

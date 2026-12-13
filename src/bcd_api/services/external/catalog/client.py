@@ -9,13 +9,15 @@ import asyncio
 import inspect
 import logging
 import random
-import re
 from collections.abc import AsyncIterator, Awaitable, Iterable
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Callable, Optional, Protocol, TypeVar, runtime_checkable
 
 import httpx
+from marc_records import normalize_isbns
+
+from .models import CatalogRecord
 
 logger = logging.getLogger(__name__)
 _RETRYABLE_STATUS_CODES = {408, 425, 429, 500, 502, 503, 504}
@@ -34,19 +36,20 @@ class AsyncCatalogClient(Protocol):
 
     async def search_by_isbn(
         self, isbn: str, *, timeout: Optional[float] = None
-    ) -> Optional[dict]: ...
+    ) -> Optional[CatalogRecord]: ...
 
     async def search_by_text(
         self, query: str, *, limit: int = 10, timeout: Optional[float] = None
-    ) -> list[dict]: ...
+    ) -> list[CatalogRecord]: ...
 
     async def search_by_title_author(
         self,
         title: str,
         author_lastname: str,
         *,
+        limit: int = 10,
         timeout: Optional[float] = None,
-    ) -> list[dict]: ...
+    ) -> list[CatalogRecord]: ...
 
     async def search_many(
         self,
@@ -54,7 +57,7 @@ class AsyncCatalogClient(Protocol):
         *,
         batch_size: Optional[int] = None,
         timeout: Optional[float] = None,
-    ) -> list[dict]: ...
+    ) -> list[CatalogRecord]: ...
 
     def iter_many(
         self,
@@ -62,41 +65,7 @@ class AsyncCatalogClient(Protocol):
         *,
         batch_size: Optional[int] = None,
         timeout: Optional[float] = None,
-    ) -> AsyncIterator[dict]: ...
-
-
-def normalize_isbns(isbns: Iterable[str], *, strict: bool = True) -> list[str]:
-    """Normalize and deduplicate ISBNs, optionally rejecting malformed values.
-
-    Storage uses the historic ``isbn:`` prefix. Bulk callers are tolerant by
-    default at their API boundary and skip invalid values with one aggregate
-    warning; single-ISBN calls use strict validation.
-    """
-    if isinstance(isbns, str):
-        raise ValueError("Pass an iterable of ISBNs, not a single string")
-
-    normalized = []
-    seen = set()
-    invalid_count = 0
-    for isbn in isbns:
-        raw = str(isbn or "").strip()
-        if not raw:
-            continue
-        if raw.lower().startswith("isbn:"):
-            raw = raw[5:]
-        value = re.sub(r"[-\s]", "", raw).upper()
-        if not re.fullmatch(r"(?:[0-9]{9}[0-9X]|[0-9]{13})", value):
-            invalid_count += 1
-            if strict:
-                raise ValueError(f"Invalid ISBN: {isbn!r}")
-            continue
-        if value not in seen:
-            seen.add(value)
-            normalized.append(value)
-
-    if invalid_count:
-        logger.warning("Skipped %d invalid ISBN value(s) in bulk catalog lookup", invalid_count)
-    return normalized
+    ) -> AsyncIterator[CatalogRecord]: ...
 
 
 def retry_after_seconds(value: Optional[str]) -> Optional[float]:
@@ -269,6 +238,7 @@ class AsyncHTTPProviderClient(AsyncISBNBulkMixin):
         *,
         params: Optional[dict] = None,
         data: Optional[dict] = None,
+        headers: Optional[dict[str, str]] = None,
         timeout: Optional[float] = None,
         response_parser: Optional[
             Callable[[httpx.Response], _ResponseT | Awaitable[_ResponseT]]
@@ -287,6 +257,7 @@ class AsyncHTTPProviderClient(AsyncISBNBulkMixin):
                         url,
                         params=params,
                         data=data,
+                        headers=headers,
                         timeout=self.timeout if timeout is None else timeout,
                     )
                 response.raise_for_status()
@@ -329,8 +300,11 @@ class AsyncHTTPProviderClient(AsyncISBNBulkMixin):
         url: str,
         *,
         params: dict,
+        headers: Optional[dict[str, str]] = None,
         timeout: Optional[float] = None,
     ) -> httpx.Response:
-        response = await self._request("GET", url, params=params, timeout=timeout)
+        response = await self._request(
+            "GET", url, params=params, headers=headers, timeout=timeout
+        )
         assert isinstance(response, httpx.Response)
         return response

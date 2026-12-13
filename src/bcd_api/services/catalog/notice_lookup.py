@@ -35,20 +35,19 @@ from src.bcd_api.utils.catalog_input import (
 from src.shared.constants import MediumType
 
 from .._catalog_utils import normalize as normalize_catalog_text
-from ..external.catalog_clients import use_catalog_client
+from ..external.catalog.configuration import (
+    CATALOG_PROVIDER_DEFINITIONS,
+    CATALOG_PROVIDER_IDS,
+    effective_provider_settings,
+)
+from ..external.catalog.registry import use_catalog_client
 from ._serialization import decode_list
 from ._validation import item_id_search_values
 from .projections import availability_by_record
 
 logger = logging.getLogger(__name__)
 
-EXTERNAL_SOURCES = ("bnf", "google_books", "sudoc")
-_SOURCE_DEFAULTS = {
-    "bnf": {"enabled": True, "timeout": 2},
-    "google_books": {"enabled": True, "timeout": 2},
-    "sudoc": {"enabled": True, "timeout": 3},
-}
-
+EXTERNAL_SOURCES = CATALOG_PROVIDER_IDS
 # SQLite does not provide a portable accent-insensitive collation.  Normalize
 # the small set of French diacritics in SQL, and normalize separators so that
 # searches such as "sorciere"/"Sorcière" and "j magazine"/"J-Magazine"
@@ -192,23 +191,14 @@ def _identifier_search_expressions(classified: CatalogInput) -> tuple[Any, Any]:
 def _settings_value(db: Session, source: str, field: str) -> Any:
     """Read a source setting, falling back to the application default."""
     row = db.query(SystemSettings).first()
-    key = f"{source}_{field}"
-    if row is not None and hasattr(row, key):
-        value = getattr(row, key)
-        if value is not None:
-            return value
-    return _SOURCE_DEFAULTS[source][field]
+    return effective_provider_settings(row)[source][field]
 
 
 def _source_settings(db: Session, source: str) -> tuple[bool, int]:
     """Read both source settings in one synchronous DB round-trip."""
     row = db.query(SystemSettings).first()
-    enabled = getattr(row, f"{source}_enabled", None) if row is not None else None
-    timeout = getattr(row, f"{source}_timeout", None) if row is not None else None
-    return (
-        bool(_SOURCE_DEFAULTS[source]["enabled"] if enabled is None else enabled),
-        int(_SOURCE_DEFAULTS[source]["timeout"] if timeout is None else timeout),
-    )
+    source_settings = effective_provider_settings(row)[source]
+    return bool(source_settings["enabled"]), int(source_settings["timeout"])
 
 
 def source_settings(db: Session, source: str) -> tuple[bool, int]:
@@ -217,14 +207,84 @@ def source_settings(db: Session, source: str) -> tuple[bool, int]:
 
 
 def source_configuration(db: Session) -> list[dict[str, Any]]:
-    """Return the small, fixed source configuration used by the UI."""
+    """Return discovered provider metadata and current settings for the UI."""
+    from ..external.catalog.configuration import (
+        effective_catalog_endpoints,
+        effective_provider_order,
+    )
+
+    row = db.query(SystemSettings).first()
+    source_order = effective_provider_order(row)
+    provider_settings = effective_provider_settings(row)
+    catalog_endpoints = effective_catalog_endpoints(row)
     return [
         {
             "source": source,
-            "enabled": bool(_settings_value(db, source, "enabled")),
-            "timeout": int(_settings_value(db, source, "timeout")),
+            "label": CATALOG_PROVIDER_DEFINITIONS[source].label_key,
+            "coverage_label": CATALOG_PROVIDER_DEFINITIONS[source].coverage_label,
+            "identifier_types": sorted(CATALOG_PROVIDER_DEFINITIONS[source].identifier_types),
+            "enabled_identifier_types": provider_settings[source]["identifier_types"],
+            "profile_id": CATALOG_PROVIDER_DEFINITIONS[source].profile_id,
+            "test_query": CATALOG_PROVIDER_DEFINITIONS[source].test_query,
+            "default_z3950_port": CATALOG_PROVIDER_DEFINITIONS[source].default_z3950_port,
+            "endpoint_protocols": sorted(CATALOG_PROVIDER_DEFINITIONS[source].endpoint_protocols),
+            "has_enabled_endpoints": (
+                not CATALOG_PROVIDER_DEFINITIONS[source].endpoint_protocols
+                or any(
+                    endpoint.get("enabled", True)
+                    for endpoint in catalog_endpoints.get(source, [])
+                )
+            ),
+            "enabled": provider_settings[source]["enabled"],
+            "timeout": provider_settings[source]["timeout"],
+            "order": source_order.index(source),
         }
+        for source in source_order
+    ]
+
+
+def _capable_sources_for(classified: CatalogInput) -> list[str]:
+    """Return discovered providers that implement the query's input type."""
+    if classified.kind == "text":
+        return [
+            source
+            for source in EXTERNAL_SOURCES
+            if CATALOG_PROVIDER_DEFINITIONS[source].supports_text_search
+        ]
+    if classified.identifier_type is None:
+        return []
+    return [
+        source
         for source in EXTERNAL_SOURCES
+        if classified.identifier_type in CATALOG_PROVIDER_DEFINITIONS[source].identifier_types
+    ]
+
+
+def external_sources_for(classified: CatalogInput, db: Session | None = None) -> list[str]:
+    """Select capable providers enabled globally and for this identifier type."""
+    sources = _capable_sources_for(classified)
+    if db is None:
+        return sources
+    from ..external.catalog.configuration import effective_catalog_endpoints
+
+    row = db.query(SystemSettings).first()
+    provider_settings = effective_provider_settings(row)
+    catalog_endpoints = effective_catalog_endpoints(row)
+    return [
+        source
+        for source in sources
+        if provider_settings[source]["enabled"]
+        and (
+            not CATALOG_PROVIDER_DEFINITIONS[source].endpoint_protocols
+            or any(
+                endpoint.get("enabled", True)
+                for endpoint in catalog_endpoints.get(source, [])
+            )
+        )
+        and (
+            classified.identifier_type is None
+            or classified.identifier_type in provider_settings[source]["identifier_types"]
+        )
     ]
 
 
@@ -402,6 +462,7 @@ def _normalised_external_data(
         logger.info("Ignoring external catalog result without a title from %s", source)
         return None
     result["title"] = title.strip()
+    reference_url = CATALOG_PROVIDER_DEFINITIONS[source].reference_url(result)
     if classified.normalized_identifier:
         result["isbn"] = classified.normalized_identifier
     if classified.identifier_type == "issn":
@@ -412,6 +473,8 @@ def _normalised_external_data(
         result["identifier_type"] = "issn"
         result["medium_type"] = MediumType.PERIODIQUE.value
     result["_source"] = source
+    if reference_url:
+        result["reference_url"] = reference_url
     return result
 
 
@@ -425,11 +488,18 @@ async def _call_source(
             if classified.kind == "text":
                 return await client.search_by_text(classified.raw, timeout=timeout, limit=10)
             identifier = classified.identifier_value or ""
-            if classified.identifier_type == "issn":
-                if source != "sudoc":
-                    raise ValidationError(f"External source {source} does not search ISSNs")
-                return await client.search_by_issn(identifier, timeout=timeout)
-            return await client.search_by_isbn(identifier, timeout=timeout)
+            identifier_type = classified.identifier_type or "isbn"
+            definition = CATALOG_PROVIDER_DEFINITIONS[source]
+            if identifier_type not in definition.identifier_types:
+                raise ValidationError(
+                    f"External source {source} does not search {identifier_type.upper()} values"
+                )
+            method = getattr(client, f"search_by_{identifier_type}", None)
+            if not callable(method):
+                raise ValidationError(
+                    f"External source {source} does not implement {identifier_type.upper()} search"
+                )
+            return await method(identifier, timeout=timeout)
 
 
 async def _lookup_external(
@@ -518,10 +588,20 @@ async def lookup_notice_source(
             "normalized_identifier": classified.normalized_identifier,
         }
 
-    if source not in classified.external_sources:
+    if source not in _capable_sources_for(classified):
         raise ValidationError(
             f"External source {source} is not applicable to {classified.kind} input"
         )
+
+    if source not in external_sources_for(classified, db):
+        return {
+            "status": "disabled",
+            "source": source,
+            "items": [],
+            "total": 0,
+            "input_type": classified.kind,
+            "normalized_identifier": classified.normalized_identifier,
+        }
 
     enabled, timeout = await run_in_threadpool(_source_settings, db, source)
     if not enabled:
@@ -544,12 +624,11 @@ async def test_external_source(
 ) -> dict[str, Any]:
     """Make one explicit test request for the Settings screen."""
     source = source.strip().lower()
-    samples = {"bnf": "9782070612758", "google_books": "9782070612758", "sudoc": "1163-7706"}
-    value = (query or samples.get(source, "")).strip()
     if source not in EXTERNAL_SOURCES:
         raise ValidationError(f"Unknown external catalog source: {source}")
+    value = (query or CATALOG_PROVIDER_DEFINITIONS[source].test_query).strip()
     classified = classify_catalog_input(value)
-    if source not in classified.external_sources:
+    if source not in _capable_sources_for(classified):
         raise ValidationError(f"Invalid test identifier for source {source}: {value}")
     enabled, timeout = await run_in_threadpool(_source_settings, db, source)
     if not enabled:

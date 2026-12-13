@@ -1,14 +1,30 @@
 """Pydantic schemas for bibliographic notice enrichment."""
 
-from typing import Any, Dict, Literal, Optional
+from typing import Annotated, Any, Dict, Literal, Optional
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, HttpUrl, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
+from src.bcd_api.services.external.catalog.configuration import CATALOG_PROVIDER_DEFINITIONS
 from src.shared.constants import NOTICE_ENRICHMENT_LOT_SIZE
 
 NoticeEnrichmentApplyMode = Literal["fill_missing", "overwrite"]
-NoticeEnrichmentProvider = Literal["bnf", "google_books", "sudoc"]
+CatalogProtocol = Annotated[
+    str,
+    StringConstraints(
+        min_length=3,
+        max_length=64,
+        pattern=r"^(sru|jsonld|z3950-[a-z0-9-]+)$",
+    ),
+]
 
 
 NoticeEnrichmentField = Literal[
@@ -29,6 +45,7 @@ NoticeEnrichmentField = Literal[
     "keywords",
     "description",
     "cover_image",
+    "external_links",
 ]
 
 
@@ -38,7 +55,7 @@ class NoticeEnrichmentPreviewRequest(BaseModel):
     record_ids: list[int] = Field(..., min_length=1, max_length=NOTICE_ENRICHMENT_LOT_SIZE)
     fields: list[NoticeEnrichmentField] = Field(..., min_length=1)
     preferred_fields: list[NoticeEnrichmentField] = Field(default_factory=list)
-    providers: Optional[list[NoticeEnrichmentProvider]] = Field(default=None, min_length=1)
+    providers: Optional[list[str]] = Field(default=None, min_length=1)
     use_identifiers: bool = True
     use_title_author: bool = True
     minimum_match_score: float = Field(0.75, ge=0.5, le=1.0)
@@ -78,6 +95,8 @@ class NoticeEnrichmentPreviewRequest(BaseModel):
     def validate_providers(cls, values):
         if values is not None and len(values) != len(set(values)):
             raise ValueError("providers must be unique")
+        if values is not None and set(values) - set(CATALOG_PROVIDER_DEFINITIONS):
+            raise ValueError("providers contains an unknown catalog provider")
         return values
 
 
@@ -95,8 +114,10 @@ class NoticeEnrichmentCandidate(BaseModel):
     authors: list[str] = Field(default_factory=list)
     publication_year: Optional[int] = None
     external_identifier: Optional[str] = None
+    reference_url: Optional[str] = None
     cover_url: Optional[HttpUrl] = None
-    source: Literal["bnf", "google_books", "sudoc"]
+    source: str
+    catalog_protocol: Optional[CatalogProtocol] = None
     fields: Dict[str, NoticeEnrichmentFieldPreview] = Field(default_factory=dict)
     field_count: int = Field(..., ge=0)
 
@@ -129,10 +150,20 @@ class NoticeEnrichmentPreviewResponse(BaseModel):
 class NoticeEnrichmentCoverSelection(BaseModel):
     """Approved provider cover URL plus an optional edition ISBN for revalidation."""
 
-    source: Literal["bnf", "google_books"]
+    source: str
     identifier_type: Literal["isbn", "title_author"]
     identifier: Optional[str] = Field(None, max_length=22)
     cover_url: str = Field(..., min_length=8, max_length=2048)
+
+    @field_validator("source")
+    @classmethod
+    def validate_cover_provider(cls, source):
+        provider = CATALOG_PROVIDER_DEFINITIONS.get(source)
+        if provider is None or not (
+            provider.cover_resolver_method or provider.cover_setting_fields
+        ):
+            raise ValueError("Provider does not support cover enrichment")
+        return source
 
     @field_validator("cover_url")
     @classmethod
@@ -155,7 +186,7 @@ class NoticeEnrichmentApprovedValue(BaseModel):
     value: Any
     # Older clients omit this snapshot; they may fill an empty field but cannot overwrite.
     expected_current: Any = None
-    source: Literal["bnf", "google_books", "sudoc"] = Field(
+    source: str = Field(
         ..., description="Client-provided audit label; not evidence of authorization."
     )
     identifier_type: Literal["isbn", "issn", "title_author"]
@@ -163,6 +194,13 @@ class NoticeEnrichmentApprovedValue(BaseModel):
     apply_mode: NoticeEnrichmentApplyMode
     manual_edit: bool = False
     cover_selection: Optional[NoticeEnrichmentCoverSelection] = None
+
+    @field_validator("source")
+    @classmethod
+    def validate_provider_source(cls, source):
+        if source not in CATALOG_PROVIDER_DEFINITIONS:
+            raise ValueError("Unknown catalog provider")
+        return source
 
 
 class NoticeEnrichmentApprovedRecord(BaseModel):
@@ -172,7 +210,12 @@ class NoticeEnrichmentApprovedRecord(BaseModel):
     candidate_id: str = Field(
         ..., description="Client-provided correlation label, not verified server-side."
     )
-    values: Dict[str, NoticeEnrichmentApprovedValue] = Field(..., min_length=1)
+    values: Dict[str, NoticeEnrichmentApprovedValue] = Field(default_factory=dict)
+    @model_validator(mode="after")
+    def require_approved_values(self):
+        if not self.values:
+            raise ValueError("an enrichment must contain approved field values")
+        return self
 
     @field_validator("values")
     @classmethod
@@ -194,8 +237,11 @@ class NoticeEnrichmentApprovedRecord(BaseModel):
                     raise ValueError("cover selection source must match field provenance")
                 if item.identifier_type != item.cover_selection.identifier_type:
                     raise ValueError("cover selection lookup mode must match field provenance")
-                if item.source not in {"bnf", "google_books"}:
-                    raise ValueError("cover_image is only supported for BnF and Google Books")
+                provider = CATALOG_PROVIDER_DEFINITIONS.get(item.source)
+                if provider is None or not (
+                    provider.cover_resolver_method or provider.cover_setting_fields
+                ):
+                    raise ValueError("cover_image is not supported by this provider")
             elif item.cover_selection is not None:
                 raise ValueError("cover selection is only valid for cover_image")
         provenance = {

@@ -126,7 +126,30 @@ export default defineComponent({
                 date: new Intl.DateTimeFormat(locale.value || undefined, { dateStyle: 'medium' }).format(date)
             });
         });
-
+        const externalReferenceLinks = computed(() => (record.value?.external_links || '')
+            .split(/\r?\n/)
+            .map(value => value.trim())
+            .filter(value => {
+                try {
+                    return ['http:', 'https:'].includes(new URL(value).protocol);
+                } catch {
+                    return false;
+                }
+            }));
+        const externalReferenceLabel = value => {
+            const host = new URL(value).hostname.toLowerCase();
+            if (host === 'catalogue.bnf.fr') return t('catalog.notice_enrichment.providers.bnf');
+            if (host === 'sudoc.fr' || host === 'www.sudoc.fr') {
+                return t('catalog.notice_enrichment.providers.sudoc');
+            }
+            if (host === 'portal.issn.org') {
+                return t('catalog.notice_enrichment.providers.issn_portal');
+            }
+            if (host === 'wikidata.org' || host.endsWith('.wikidata.org')) {
+                return t('catalog.notice_enrichment.providers.wikidata');
+            }
+            return host.replace(/^www\./, '');
+        };
         const openCoverPicker = () => {
             if (canOpenCoverPicker.value && !isSavingCover.value) coverPickerOpen.value = true;
         };
@@ -762,6 +785,8 @@ export default defineComponent({
             isSavingCover,
             coverPreviewUrl,
             coverAttribution,
+            externalReferenceLinks,
+            externalReferenceLabel,
             openCoverPicker,
             applyCoverSelection,
             applyEnrichedValues
@@ -839,6 +864,21 @@ export default defineComponent({
                                 <div v-if="coverAttribution" class="small text-muted mb-3"
                                     data-testid="record-detail-bnf-cover-attribution">
                                     {{ coverAttribution }}
+                                </div>
+                                <div v-if="externalReferenceLinks.length" class="mt-2 mb-3"
+                                    data-testid="record-reference-links">
+                                    <ul class="list-unstyled mb-0 d-flex flex-wrap justify-content-center gap-2">
+                                        <li v-for="url in externalReferenceLinks" :key="url"
+                                            class="d-inline-flex align-items-center">
+                                            <a :href="url"
+                                                class="btn btn-sm btn-outline-primary rounded-pill text-break"
+                                                target="_blank" rel="noopener noreferrer">
+                                                <i class="bi bi-journal-bookmark me-1" aria-hidden="true"></i>
+                                                {{ externalReferenceLabel(url) }}
+                                                <i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+                                            </a>
+                                        </li>
+                                    </ul>
                                 </div>
                                 <h6>{{ t('catalog.total_copies') }}</h6>
                                 <h2 class="mb-0">{{ items.length }}</h2>

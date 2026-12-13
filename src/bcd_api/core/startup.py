@@ -5,15 +5,15 @@ import logging
 
 from src.bcd_api.core import mdns
 from src.bcd_api.core.auth import is_auth_enabled
-from src.bcd_api.services.external.bnf import configure as configure_bnf
-from src.bcd_api.services.external.cover import (
+from src.bcd_api.services.external.catalog.providers.google_books import (
+    configure as configure_google_books,
+)
+from src.bcd_api.services.external.covers.service import (
     configure as configure_covers,
 )
-from src.bcd_api.services.external.cover import (
+from src.bcd_api.services.external.covers.service import (
     migrate_covers_to_isbn13,
 )
-from src.bcd_api.services.external.google_books import configure as configure_google_books
-from src.bcd_api.services.external.sudoc import configure as configure_sudoc
 
 logger = logging.getLogger(__name__)
 
@@ -43,13 +43,11 @@ def _log_startup_info(config_settings, is_portable_fn) -> None:
 
 
 def _configure_external_services(config_settings) -> None:
-    configure_bnf(url=config_settings.bnf_api_url, rate_limit=config_settings.bnf_rate_limit)
     configure_google_books(
         api_key=config_settings.google_books_api_key or None,
         rate_limit=config_settings.google_books_rate_limit,
     )
     configure_covers(google_api_key=config_settings.google_books_api_key or None)
-    configure_sudoc(url=config_settings.sudoc_api_url, rate_limit=config_settings.sudoc_rate_limit)
 
 
 async def init_system_settings() -> str:
@@ -62,6 +60,14 @@ async def init_system_settings() -> str:
         try:
             settings_service.initialize_default_settings(db)
             sys_settings = settings_service.get_settings(db)
+            from src.bcd_api.services.external.catalog.configuration import (
+                effective_catalog_endpoints,
+            )
+            from src.bcd_api.services.external.catalog.registry import (
+                configure_catalog_endpoints,
+            )
+
+            configure_catalog_endpoints(effective_catalog_endpoints(sys_settings))
             from src.bcd_api.services.shelving import suggestion as shelf_suggestion_service
 
             if not shelf_suggestion_service.is_enabled():
@@ -169,8 +175,4 @@ def init_database_if_needed(config_settings=None) -> None:
     """Run Alembic migrations synchronously to ensure the schema is up to date."""
     from src.bcd_api.core.database_migrations import upgrade_database
 
-    try:
-        upgrade_database(config_settings)
-    except Exception as e:
-        logger.error(f"Error running database migrations: {e}")
-        logger.error("Please run 'alembic upgrade head' manually.")
+    upgrade_database(config_settings)
