@@ -222,7 +222,10 @@ def reset_to_defaults(db: Session) -> SystemSettings:
     settings.catalog_provider_order = json.dumps(list(CATALOG_PROVIDER_DEFINITIONS))
     settings.catalog_provider_settings = json.dumps(
         {
-            source: {"enabled": provider.default_enabled, "timeout": provider.default_timeout}
+            source: {
+                "enabled": provider.enabled_by_default_for_language(settings.language),
+                "timeout": provider.default_timeout,
+            }
             for source, provider in CATALOG_PROVIDER_DEFINITIONS.items()
         }
     )

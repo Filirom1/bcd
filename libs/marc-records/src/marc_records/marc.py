@@ -276,6 +276,7 @@ def format_personal_name(surname: Optional[str], forename: Optional[str]) -> Opt
 def parse_page_count(value: str) -> Optional[int]:
     for pattern in (
         r"(\d+)\s*p\.",
+        r"\[(\d+)\]\s*p\.",
         r"\((\d+)\s*p\.\)",
         r"(\d+)\s+pages?\b",
         r"(\d+)\s+leaves?\b",

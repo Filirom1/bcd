@@ -5,7 +5,7 @@ import logging
 import time
 from collections.abc import Callable, Iterable
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, AsyncIterator, Optional
 
 from async_z3950 import (
@@ -26,6 +26,7 @@ _active_bnf_protocol: str | None = None
 _active_sudoc_protocol: str | None = None
 _configured_catalog_endpoints: dict[str, list[dict[str, Any]]] | None = None
 _active_catalog_endpoints: dict[str, list[dict[str, Any]]] | None = None
+_configured_catalog_language: str | None = None
 logger = logging.getLogger(__name__)
 
 _BNF_Z3950_PROTOCOLS = frozenset({"z3950-intermarc", "z3950-unimarc"})
@@ -39,13 +40,49 @@ def configure_catalog_endpoints(endpoints: dict[str, list[dict[str, Any]]] | Non
     _configured_catalog_endpoints = endpoints
 
 
+def configure_catalog_language(language: str | None) -> None:
+    """Set the language used by catalog query profiles and localized mappings."""
+    global _configured_catalog_language
+    language_value = getattr(language, "value", language)
+    _configured_catalog_language = (
+        str(language_value).strip() if language_value is not None else None
+    )
+    for client in (*_shared_clients.values(), *_shared_bulk_clients.values()):
+        _set_client_catalog_language(client, _configured_catalog_language)
+
+
+def _set_client_catalog_language(client: Any, language: str | None) -> None:
+    """Update localized SPARQL adapters through the catalog client wrappers."""
+    from .providers.sparql import AsyncSparqlCatalogClient
+
+    visited: set[int] = set()
+    pending = [client]
+    while pending:
+        current = pending.pop()
+        if current is None or id(current) in visited:
+            continue
+        visited.add(id(current))
+        if isinstance(current, AsyncSparqlCatalogClient):
+            current.set_language(language)
+            continue
+        for name in ("_client", "_primary", "_fallback_client"):
+            nested = getattr(current, name, None)
+            if nested is not None:
+                pending.append(nested)
+
+
 def _configured_endpoints(source: str) -> list[dict[str, Any]] | None:
     config = _active_catalog_endpoints or _configured_catalog_endpoints
     provider = catalog_provider_map().get(source)
     if config is None or provider is None or not provider.endpoint_protocols:
         return None
     endpoints = config.get(source, [])
-    return [endpoint for endpoint in endpoints if endpoint.get("enabled", True)]
+    return [
+        endpoint
+        for endpoint in endpoints
+        if endpoint.get("enabled", True)
+        and endpoint.get("protocol") in provider.endpoint_protocols
+    ]
 
 
 class _InteractiveClientView:
@@ -265,7 +302,12 @@ def _create_bnf_endpoint_client(endpoint: dict[str, Any], **client_options: Any)
 
     protocol = endpoint["protocol"]
     options = dict(client_options)
-    options.setdefault("max_attempts", 2 if protocol.startswith("z3950-") else 1)
+    options.setdefault(
+        "max_attempts",
+        2 if protocol.startswith("z3950-") or protocol == "sparql" else 1,
+    )
+    if protocol == "sparql":
+        return _create_sparql_endpoint_client("bnf", endpoint, **options)
     if protocol == "sru":
         from .providers.bnf.sru import AsyncBNFClient
 
@@ -296,13 +338,18 @@ def _create_sudoc_endpoint_client(endpoint: dict[str, Any], **client_options: An
     from src.bcd_api.core.config import settings
 
     options = dict(client_options)
-    options.setdefault("max_attempts", 2 if endpoint["protocol"].startswith("z3950-") else 1)
+    options.setdefault(
+        "max_attempts",
+        2 if endpoint["protocol"].startswith("z3950-") else 1,
+    )
     if endpoint["protocol"] == "sru":
         from .providers.sudoc.sru import AsyncSudocClient
 
         return AsyncSudocClient(
             url=endpoint["url"], rate_limit=settings.sudoc_rate_limit, **options
         )
+    if endpoint["protocol"] != "z3950-unimarc":
+        raise ValueError(f"Unsupported SUDOC endpoint protocol: {endpoint['protocol']}")
     from .providers.sudoc.z3950 import SUDOC_UNIMARC_PROFILE
 
     username = str(endpoint.get("username") or "").strip()
@@ -318,6 +365,39 @@ def _create_sudoc_endpoint_client(endpoint: dict[str, Any], **client_options: An
     from .adapters import BCDSudocZ3950CatalogClient
 
     return BCDSudocZ3950CatalogClient(target=target, profile=SUDOC_UNIMARC_PROFILE, **options)
+
+
+def _create_sparql_endpoint_client(source: str, endpoint: dict[str, Any], **options: Any):
+    """Create a generic SPARQL catalog adapter with the source's query profile."""
+    from async_sparql import SPARQL_PROVIDER_PROFILES
+
+    from .providers.sparql import AsyncSparqlCatalogClient
+
+    try:
+        profile, defaults = SPARQL_PROVIDER_PROFILES[source]
+    except KeyError as exc:
+        raise ValueError(f"No SPARQL profile is registered for {source}") from exc
+    provider = catalog_provider_map().get(source)
+    username = str(endpoint.get("username") or "")
+    password = str(endpoint.get("password") or "")
+    if bool(username) != bool(password):
+        raise ValueError("SPARQL username and password must be provided together")
+    target = replace(
+        defaults,
+        endpoint=endpoint["url"],
+        timeout=float(endpoint.get("timeout") or defaults.timeout),
+        auth=(username, password) if username and password else defaults.auth,
+    )
+    return AsyncSparqlCatalogClient(
+        source=source,
+        target=target,
+        profile=profile,
+        language=_configured_catalog_language,
+        control_identifier_field=provider.control_identifier_field if provider else None,
+        control_identifier_pattern=provider.control_identifier_pattern if provider else None,
+        identifier_medium_types=(provider.identifier_medium_types if provider else None),
+        **options,
+    )
 
 
 @dataclass(frozen=True)
@@ -336,6 +416,11 @@ _ENDPOINT_PROVIDER_ADAPTERS = {
         ),
     ),
     "sudoc": _EndpointProviderAdapter(create_client=_create_sudoc_endpoint_client),
+    "wikidata": _EndpointProviderAdapter(
+        create_client=lambda endpoint, **options: _create_sparql_endpoint_client(
+            "wikidata", endpoint, **options
+        )
+    ),
 }
 
 
@@ -352,12 +437,19 @@ def _is_retryable_endpoint_error(error: Exception) -> bool:
     if isinstance(error, Z3950Error):
         return bool(error.retryable)
     import httpx
+    from async_sparql.errors import SparqlResponseError, SparqlTransportError
     from async_sru.errors import SRUResponseError, SRUTransientError
 
     from .providers.bnf.sru import BNFResponseError, BNFTransientError
 
     if isinstance(error, (SRUTransientError, BNFTransientError)):
         return True
+    if isinstance(error, SparqlTransportError):
+        return True
+    if isinstance(error, SparqlResponseError):
+        return error.status_code in {408, 429} or bool(
+            error.status_code and 500 <= error.status_code <= 599
+        )
     if not isinstance(error, (SRUResponseError, BNFResponseError)):
         return False
     current: BaseException | None = error
@@ -532,11 +624,31 @@ def _create_issn_portal_client(**client_options: Any) -> AsyncCatalogClient:
     return AsyncISSNPortalClient(**options)
 
 
+def _create_legacy_wikidata_client(**client_options: Any) -> AsyncCatalogClient:
+    from async_sparql import SPARQL_PROVIDER_PROFILES
+
+    from .providers.sparql import AsyncSparqlCatalogClient
+
+    profile, target = SPARQL_PROVIDER_PROFILES["wikidata"]
+    provider = catalog_provider_map().get("wikidata")
+    return AsyncSparqlCatalogClient(
+        source="wikidata",
+        target=target,
+        profile=profile,
+        language=_configured_catalog_language,
+        control_identifier_field=provider.control_identifier_field if provider else None,
+        control_identifier_pattern=provider.control_identifier_pattern if provider else None,
+        identifier_medium_types=(provider.identifier_medium_types if provider else None),
+        **client_options,
+    )
+
+
 _LEGACY_CLIENT_FACTORIES: dict[str, Callable[..., AsyncCatalogClient]] = {
     "bnf": _create_legacy_bnf_client,
     "google_books": _create_google_books_client,
     "issn_portal": _create_issn_portal_client,
     "sudoc": _create_legacy_sudoc_client,
+    "wikidata": _create_legacy_wikidata_client,
 }
 
 
@@ -624,17 +736,27 @@ async def test_catalog_endpoint(
 
         from src.bcd_api.utils.catalog_input import classify_catalog_input
 
-        classified = classify_catalog_input(provider.test_query)
+        test_query = provider.protocol_test_queries.get(
+            endpoint["protocol"], provider.test_query
+        )
+        classified = classify_catalog_input(test_query)
         identifier_type = classified.identifier_type
-        if identifier_type not in provider.identifier_types:
+        text_query = endpoint["protocol"] == "sparql" and identifier_type is None
+        if not text_query and identifier_type not in provider.identifier_types:
             raise ValueError(f"Invalid test query for external catalog source: {source}")
         client = _create_endpoint_client(source, endpoint)
         async with asyncio.timeout(request_timeout):
             async with client as opened:
-                method = getattr(opened, f"search_by_{identifier_type}", None)
+                method = (
+                    getattr(opened, "search_by_text", None)
+                    if text_query
+                    else getattr(opened, f"search_by_{identifier_type}", None)
+                )
                 if not callable(method):
-                    raise ValueError(f"{source} does not implement {identifier_type.upper()} search")
-                result = await method(classified.identifier_value, timeout=request_timeout)
+                    search_type = "text" if text_query else identifier_type.upper()
+                    raise ValueError(f"{source} does not implement {search_type} search")
+                search_value = test_query if text_query else classified.identifier_value
+                result = await method(search_value, timeout=request_timeout)
         return {
             "source": source,
             "status": "reachable" if result else "not_found",
@@ -717,10 +839,14 @@ async def close_shared_clients() -> None:
 
 async def reconfigure_shared_clients(
     endpoints: dict[str, list[dict[str, Any]]] | None,
+    *,
+    language: str | None = None,
 ) -> None:
     """Replace app-scoped clients after an administrator changes endpoints."""
     was_running = _shared_stack is not None
     configure_catalog_endpoints(endpoints)
+    if language is not None:
+        configure_catalog_language(language)
     if was_running:
         await close_shared_clients()
         await start_shared_clients()

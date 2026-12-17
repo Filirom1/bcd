@@ -618,6 +618,7 @@ def _build_candidate(
     return NoticeEnrichmentCandidate(
         candidate_id=_candidate_id(source, criterion, external, candidate_index),
         title=title,
+        title_language=external.get("title_language"),
         authors=[str(author) for author in authors if str(author).strip()],
         publication_year=_normalise_external_value(
             "publication_year", external.get("publication_year")

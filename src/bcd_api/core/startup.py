@@ -65,9 +65,11 @@ async def init_system_settings() -> str:
             )
             from src.bcd_api.services.external.catalog.registry import (
                 configure_catalog_endpoints,
+                configure_catalog_language,
             )
 
             configure_catalog_endpoints(effective_catalog_endpoints(sys_settings))
+            configure_catalog_language(sys_settings.language)
             from src.bcd_api.services.shelving import suggestion as shelf_suggestion_service
 
             if not shelf_suggestion_service.is_enabled():

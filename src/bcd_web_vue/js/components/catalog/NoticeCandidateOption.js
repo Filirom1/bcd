@@ -2,6 +2,7 @@
 
 const { defineComponent, computed, ref, watch } = Vue;
 const { useI18n } = VueI18n;
+import { endpointProtocolLabel } from '../../utils/catalogProtocol.js';
 
 export default defineComponent({
     name: 'NoticeCandidateOption',
@@ -15,7 +16,7 @@ export default defineComponent({
     },
     emits: ['select'],
     setup(props, { emit }) {
-        const { t, te, locale } = useI18n();
+        const { t, locale } = useI18n();
         const coverFailed = ref(false);
         const coverLoaded = ref(false);
         const coverIndex = ref(0);
@@ -27,6 +28,18 @@ export default defineComponent({
             const value = props.candidate.authors ?? data.value.authors;
             if (Array.isArray(value)) return value.filter(Boolean).join(', ');
             return typeof value === 'string' ? value : '';
+        });
+        const titleLanguage = computed(() => {
+            const rawLanguage = String(
+                props.candidate.title_language
+                || data.value.title_language
+                || data.value.language
+                || ''
+            ).trim();
+            if (!rawLanguage) return '';
+            const languageCode = rawLanguage.split(/[-_]/, 1)[0].toLowerCase();
+            if (['und', 'mul', 'zxx'].includes(languageCode)) return '';
+            return languageCode;
         });
         const coverUrls = computed(() => {
             const urls = [];
@@ -67,28 +80,13 @@ export default defineComponent({
                 || props.candidate._catalog_protocol
                 || data.value.catalog_protocol
                 || data.value._catalog_protocol;
-            if (candidateSource.value === 'bnf' && protocol === 'sru') {
-                return t('cataloging.source_bnf_sru');
-            }
-            if (candidateSource.value === 'bnf' && protocol === 'z3950-intermarc') {
-                return t('cataloging.source_bnf_z3950');
-            }
-            if (candidateSource.value === 'bnf' && protocol === 'z3950-unimarc') {
-                return t('cataloging.source_bnf_z3950_unimarc');
-            }
-            if (candidateSource.value === 'sudoc' && protocol === 'z3950-sudoc') {
-                return t('cataloging.source_sudoc_z3950');
-            }
-            if (candidateSource.value === 'sudoc' && protocol === 'sru') {
-                return t('cataloging.source_sudoc_sru');
-            }
-            if (protocol && protocol.startsWith('z3950-') && candidateSource.value) {
-                const z3950LabelKey = `cataloging.source_${candidateSource.value}_z3950`;
-                return typeof te === 'function' && te(z3950LabelKey)
-                    ? t(z3950LabelKey)
-                    : t(`cataloging.source_${candidateSource.value}`);
-            }
-            return candidateSource.value ? t(`cataloging.source_${candidateSource.value}`) : '';
+            if (!candidateSource.value) return '';
+            const sourceLabel = t(`cataloging.source_${candidateSource.value}`);
+            if (!protocol) return sourceLabel;
+            return t('cataloging.source_with_protocol', {
+                source: sourceLabel,
+                protocol: endpointProtocolLabel(protocol)
+            });
         });
         const matchedSources = computed(() => (props.candidate.matched_sources || [])
             .map(source => t(`cataloging.source_${source}`))
@@ -105,7 +103,15 @@ export default defineComponent({
         const select = () => emit('select', props.candidate);
 
         return {
-            t, data, authors, coverUrl, coverLoaded, coverAttribution, sourceName, matchedSources,
+            t,
+            data,
+            authors,
+            titleLanguage,
+            coverUrl,
+            coverLoaded,
+            coverAttribution,
+            sourceName,
+            matchedSources,
             handleImageLoad, handleImageError, select
         };
     },
@@ -134,6 +140,7 @@ export default defineComponent({
                 </span>
                 <span class="small d-block text-muted">
                     <span>{{ sourceName }}</span>
+                    <span v-if="titleLanguage"> · {{ titleLanguage }}</span>
                     <span v-if="candidate.local_copies !== undefined"> · {{ t('cataloging.copies_count', { count: candidate.local_copies }) }}</span>
                     <span v-if="matchedSources.length"> · {{ matchedSources.join(', ') }}</span>
                     <slot name="details" :candidate="candidate" />
@@ -168,6 +175,7 @@ export default defineComponent({
                     </span>
                     <span class="d-block small text-muted">
                         {{ sourceName }}
+                        <span v-if="titleLanguage"> · {{ titleLanguage }}</span>
                         <span v-if="candidate.local_copies !== undefined"> · {{ t('cataloging.copies_count', { count: candidate.local_copies }) }}</span>
                         <span v-if="matchedSources.length"> · {{ matchedSources.join(', ') }}</span>
                         <slot name="details" :candidate="candidate" />

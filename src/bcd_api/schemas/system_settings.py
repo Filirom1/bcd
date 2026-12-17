@@ -30,10 +30,10 @@ class CallNumberRuleSchema(BaseModel):
 
 
 class CatalogEndpointSettings(BaseModel):
-    """Connection details for one registered SRU or Z39.50 endpoint."""
+    """Connection details for one registered SRU, Z39.50, or SPARQL endpoint."""
 
     id: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
-    protocol: Literal["sru", "z3950-intermarc", "z3950-unimarc"]
+    protocol: Literal["sru", "sparql", "z3950-intermarc", "z3950-unimarc"]
     enabled: bool = True
     url: Optional[str] = Field(default=None, max_length=2000)
     host: Optional[str] = Field(default=None, max_length=255)
@@ -46,14 +46,14 @@ class CatalogEndpointSettings(BaseModel):
 
     @model_validator(mode="after")
     def validate_endpoint(self):
-        if self.protocol == "sru":
+        if self.protocol in {"sru", "sparql"}:
             parsed = urlsplit(self.url or "")
             if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-                raise ValueError("An SRU endpoint must have an HTTP or HTTPS URL")
+                raise ValueError("An SRU or SPARQL endpoint must have an HTTP or HTTPS URL")
         elif not self.host or not self.database or self.port is None:
             raise ValueError("A Z39.50 endpoint needs a host, port, and database")
         if bool(self.username) != bool(self.password):
-            raise ValueError("Z39.50 username and password must be provided together")
+            raise ValueError("Endpoint username and password must be provided together")
         return self
 
 
@@ -198,18 +198,22 @@ class SystemSettingsResponse(BaseModel):
     @field_validator("catalog_endpoints", mode="before")
     @classmethod
     def parse_catalog_endpoints(cls, value):
+        from src.bcd_api.services.external.catalog.configuration import (
+            default_catalog_endpoints,
+            normalize_catalog_endpoint_protocols,
+        )
+
         if isinstance(value, str):
             try:
                 value = json.loads(value)
             except (TypeError, ValueError):
                 value = None
         if value is None:
-            from src.bcd_api.services.external.catalog.configuration import (
-                default_catalog_endpoints,
-            )
-
             return default_catalog_endpoints()
-        return _validate_catalog_endpoint_map(value)
+        value = normalize_catalog_endpoint_protocols(value, default_catalog_endpoints())
+        configured = _validate_catalog_endpoint_map(value)
+        defaults = default_catalog_endpoints()
+        return {**defaults, **configured}
 
     @field_validator("catalog_endpoints")
     @classmethod
@@ -244,7 +248,7 @@ class SystemSettingsResponse(BaseModel):
                 enabled=(
                     configured.enabled
                     if configured and configured.enabled is not None
-                    else provider.default_enabled
+                    else provider.enabled_by_default_for_language(self.language)
                 ),
                 timeout=(
                     configured.timeout

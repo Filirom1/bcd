@@ -33,6 +33,7 @@ dependencies = [
     "httpx>=0.28.1",
     "lxml>=5.3.0",
     "zeroconf>=0.131.0",
+    "python-stdnum>=2.2",
     "pywebview>=5.0",
     "stopwordsiso>=0.6.1",
 ]
@@ -79,17 +80,20 @@ packages = [
     "shared",
     "async_z3950",
     "async_sru",
+    "async_sparql",
+    "async_sparql.providers",
     "marc_records",
 ]
 [tool.setuptools.package-dir]
 "" = "src"
 async_z3950 = "libs/async-z3950/src/async_z3950"
 async_sru = "libs/async-sru/src/async_sru"
+async_sparql = "libs/async-sparql/src/async_sparql"
 marc_records = "libs/marc-records/src/marc_records"
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "libs/async-z3950/tests"]
-pythonpath = ["src", "libs/async-z3950/src", "libs/async-sru/src", "libs/marc-records/src"]
+pythonpath = ["src", "libs/async-z3950/src", "libs/async-sru/src", "libs/async-sparql/src", "libs/marc-records/src"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]

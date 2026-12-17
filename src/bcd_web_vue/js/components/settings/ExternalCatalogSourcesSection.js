@@ -5,6 +5,7 @@ const { useI18n } = VueI18n;
 import { apiClient } from '../../api/client.js';
 import { useNotification } from '../../composables/useNotification.js';
 import { useErrorHandler } from '../../composables/useErrorHandler.js';
+import { endpointProtocolLabel } from '../../utils/catalogProtocol.js';
 import DataTable from '../ui/DataTable.js';
 
 export default defineComponent({
@@ -48,10 +49,14 @@ export default defineComponent({
 
         const endpointsFor = source => props.settings.catalog_endpoints?.[source] || [];
         const canTestEndpoint = endpoint => {
-            if (endpoint.protocol === 'sru') {
+            if (endpoint.protocol === 'sru' || endpoint.protocol === 'sparql') {
                 try {
                     const url = new URL(String(endpoint.url || '').trim());
-                    return ['http:', 'https:'].includes(url.protocol) && Boolean(url.hostname);
+                    const hasUsername = Boolean(String(endpoint.username || '').trim());
+                    const hasPassword = Boolean(String(endpoint.password || '').trim());
+                    return ['http:', 'https:'].includes(url.protocol)
+                        && Boolean(url.hostname)
+                        && hasUsername === hasPassword;
                 } catch {
                     return false;
                 }
@@ -74,12 +79,27 @@ export default defineComponent({
             if (next < 0 || next >= endpoints.length) return;
             [endpoints[index], endpoints[next]] = [endpoints[next], endpoints[index]];
         };
+        const endpointDefaultsFor = (source, protocol, excludeEndpointId = null) => {
+            const defaults = { ...(source.endpoint_defaults?.[protocol] || {}) };
+            const configured = endpointsFor(source.key).find(endpoint => (
+                endpoint.id !== excludeEndpointId && endpoint.protocol === protocol
+            ));
+            if (configured) {
+                for (const field of ['url', 'host', 'port', 'database', 'username', 'password', 'record_encoding']) {
+                    const value = configured[field];
+                    if (value !== undefined && value !== null && value !== '') defaults[field] = value;
+                }
+            }
+            return defaults;
+        };
         const addEndpoint = (source, protocol, defaultPort) => {
             if (!props.settings.catalog_endpoints) props.settings.catalog_endpoints = {};
-            const endpoints = props.settings.catalog_endpoints[source] || (props.settings.catalog_endpoints[source] = []);
-            const id = `${source}-${protocol}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-            if (protocol === 'sru') {
-                endpoints.push({ id, protocol, enabled: true, url: '', timeout: null });
+            const endpoints = props.settings.catalog_endpoints[source.key]
+                || (props.settings.catalog_endpoints[source.key] = []);
+            const id = `${source.key}-${protocol}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            const defaults = endpointDefaultsFor(source, protocol);
+            if (protocol === 'sru' || protocol === 'sparql') {
+                endpoints.push({ ...defaults, id, protocol, enabled: true, url: defaults.url || '', timeout: null });
             } else {
                 endpoints.push({
                     id, protocol, enabled: true, host: '', port: defaultPort || 210,
@@ -91,7 +111,23 @@ export default defineComponent({
             const protocol = source.endpoint_protocols.includes('sru')
                 ? 'sru'
                 : source.endpoint_protocols[0];
-            if (protocol) addEndpoint(source.key, protocol, source.default_z3950_port);
+            if (protocol) addEndpoint(source, protocol, source.default_z3950_port);
+        };
+        const setEndpointProtocol = (source, endpoint, protocol) => {
+            const retained = {
+                id: endpoint.id,
+                enabled: endpoint.enabled,
+                timeout: endpoint.timeout
+            };
+            for (const field of ['url', 'host', 'port', 'database', 'username', 'password', 'record_encoding']) {
+                delete endpoint[field];
+            }
+            Object.assign(
+                endpoint,
+                endpointDefaultsFor(source, protocol, endpoint.id),
+                retained,
+                { protocol }
+            );
         };
         const endpointTimeoutValue = (source, endpoint) => endpoint.timeout
             ?? props.settings.catalog_provider_settings[source.key]?.timeout
@@ -133,11 +169,6 @@ export default defineComponent({
         const endpointProviders = computed(() => sources.value.filter(
             source => source.endpoint_protocols?.length
         ));
-        const endpointProtocolLabel = protocol => ({
-            sru: 'SRU',
-            'z3950-intermarc': 'Z39.50 · INTERMARC',
-            'z3950-unimarc': 'Z39.50 · UNIMARC'
-        }[protocol] || protocol);
         const coverSources = [
             { key: 'custom_url', labelKey: 'settings.cover_source_custom_url', enabledKey: 'cover_custom_url_enabled', timeoutKey: 'cover_custom_url_timeout' },
             { key: 'amazon', labelKey: 'settings.cover_source_amazon', enabledKey: 'cover_amazon_enabled', timeoutKey: 'cover_amazon_timeout' },
@@ -253,7 +284,7 @@ export default defineComponent({
         return {
             t, sources, endpointProviders, endpointProtocolLabel, providerOrder, moveProvider, setProviderIdentifierType, endpointsFor,
             canTestEndpoint, testEndpoint, endpointTimeoutValue, setEndpointTimeout,
-            moveEndpoint, addProviderEndpoint, removeEndpoint, coverSources, testing, testStatus, testSource, testCoverSource,
+            moveEndpoint, addProviderEndpoint, setEndpointProtocol, removeEndpoint, coverSources, testing, testStatus, testSource, testCoverSource,
             visibleEndpointPasswords, toggleEndpointPassword,
             coverArchiveInput, importingCovers, exportingCovers,
             importCoverArchive, exportCoverArchive
@@ -348,13 +379,13 @@ export default defineComponent({
                         <div class="row g-2 align-items-end">
                             <div class="col-md-3">
                                 <label :for="endpoint.id + '-protocol'" class="form-label">{{ t('settings.catalog_endpoint_protocol') }}</label>
-                                <select :id="endpoint.id + '-protocol'" v-model="endpoint.protocol" class="form-select form-select-sm">
+                                <select :id="endpoint.id + '-protocol'" v-model="endpoint.protocol" class="form-select form-select-sm" @change="setEndpointProtocol(source, endpoint, $event.target.value)">
                                     <option v-for="protocol in source.endpoint_protocols" :key="protocol" :value="protocol">{{ endpointProtocolLabel(protocol) }}</option>
                                 </select>
                             </div>
-                            <div v-if="endpoint.protocol === 'sru'" class="col-md-7">
-                                <label :for="endpoint.id + '-url'" class="form-label">{{ t('settings.catalog_endpoint_url') }}</label>
-                                <input :id="endpoint.id + '-url'" v-model="endpoint.url" type="url" class="form-control form-control-sm" placeholder="https://catalogue.example.org/sru" />
+                            <div v-if="endpoint.protocol === 'sru' || endpoint.protocol === 'sparql'" class="col-md-7">
+                                <label :for="endpoint.id + '-url'" class="form-label">{{ t(endpoint.protocol === 'sparql' ? 'settings.catalog_endpoint_sparql_url' : 'settings.catalog_endpoint_url') }}</label>
+                                <input :id="endpoint.id + '-url'" v-model="endpoint.url" type="url" class="form-control form-control-sm" :placeholder="source.endpoint_defaults?.[endpoint.protocol]?.url || 'https://catalogue.example.org/sru'" />
                             </div>
                             <template v-else>
                                 <div class="col-md-3"><label :for="endpoint.id + '-host'" class="form-label">{{ t('settings.catalog_endpoint_host') }}</label><input :id="endpoint.id + '-host'" v-model="endpoint.host" class="form-control form-control-sm" /></div>
@@ -377,6 +408,21 @@ export default defineComponent({
                                 <div class="input-group input-group-sm">
                                     <input :id="endpoint.id + '-timeout'" :value="endpointTimeoutValue(source, endpoint)" @input="setEndpointTimeout(endpoint, $event.target.value)" type="number" min="1" max="60" class="form-control" />
                                     <span class="input-group-text">{{ t('settings.seconds') }}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div v-if="endpoint.protocol === 'sparql'" class="row g-2 mt-1">
+                            <div class="col-md-4">
+                                <label :for="endpoint.id + '-username'" class="form-label">{{ t('settings.catalog_endpoint_username') }}</label>
+                                <input :id="endpoint.id + '-username'" v-model="endpoint.username" class="form-control form-control-sm" autocomplete="off" />
+                            </div>
+                            <div class="col-md-4">
+                                <label :for="endpoint.id + '-password'" class="form-label">{{ t('settings.catalog_endpoint_password') }}</label>
+                                <div class="input-group input-group-sm">
+                                    <input :id="endpoint.id + '-password'" v-model="endpoint.password" :type="visibleEndpointPasswords[endpoint.id] ? 'text' : 'password'" class="form-control" autocomplete="new-password" />
+                                    <button type="button" class="btn btn-outline-secondary" :aria-label="t(visibleEndpointPasswords[endpoint.id] ? 'settings.hide_password' : 'settings.show_password')" :title="t(visibleEndpointPasswords[endpoint.id] ? 'settings.hide_password' : 'settings.show_password')" @click="toggleEndpointPassword(endpoint.id)">
+                                        <i :class="visibleEndpointPasswords[endpoint.id] ? 'bi bi-eye-slash' : 'bi bi-eye'" aria-hidden="true"></i>
+                                    </button>
                                 </div>
                             </div>
                         </div>

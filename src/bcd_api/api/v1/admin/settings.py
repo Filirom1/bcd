@@ -82,7 +82,13 @@ async def update_settings(
         from ....services.external.catalog.configuration import effective_catalog_endpoints
         from ....services.external.catalog.registry import reconfigure_shared_clients
 
-        await reconfigure_shared_clients(effective_catalog_endpoints(settings))
+        await reconfigure_shared_clients(
+            effective_catalog_endpoints(settings), language=settings.language
+        )
+    elif "language" in updates:
+        from ....services.external.catalog.registry import configure_catalog_language
+
+        configure_catalog_language(settings.language)
 
     if "library_code" in updates:
         try:
@@ -151,5 +157,7 @@ async def reset_settings(db: Session = Depends(get_db)):
     from ....services.external.catalog.configuration import effective_catalog_endpoints
     from ....services.external.catalog.registry import reconfigure_shared_clients
 
-    await reconfigure_shared_clients(effective_catalog_endpoints(settings))
+    await reconfigure_shared_clients(
+        effective_catalog_endpoints(settings), language=settings.language
+    )
     return settings

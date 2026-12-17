@@ -49,3 +49,17 @@ def test_notice_candidate_accepts_bnf_unimarc_protocol_provenance():
     )
 
     assert candidate.catalog_protocol == "z3950-unimarc"
+
+
+def test_notice_candidate_accepts_sparql_protocol_provenance():
+    candidate = NoticeEnrichmentCandidate(
+        candidate_id="wikidata:title-author:1",
+        title="Harry Potter et la Chambre des Secrets",
+        title_language="fr",
+        source="wikidata",
+        catalog_protocol="sparql",
+        field_count=0,
+    )
+
+    assert candidate.catalog_protocol == "sparql"
+    assert candidate.title_language == "fr"

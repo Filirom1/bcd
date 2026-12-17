@@ -208,26 +208,50 @@ def source_settings(db: Session, source: str) -> tuple[bool, int]:
 
 def source_configuration(db: Session) -> list[dict[str, Any]]:
     """Return discovered provider metadata and current settings for the UI."""
+    from async_sparql import SPARQL_PROVIDER_PROFILES
+
     from ..external.catalog.configuration import (
+        default_catalog_endpoints,
         effective_catalog_endpoints,
         effective_provider_order,
     )
 
     row = db.query(SystemSettings).first()
+    preferred_language = getattr(row, "language", "fr") or "fr"
     source_order = effective_provider_order(row)
     provider_settings = effective_provider_settings(row)
     catalog_endpoints = effective_catalog_endpoints(row)
+    default_endpoints = default_catalog_endpoints()
+    endpoint_defaults = {}
+    safe_default_fields = {"url", "host", "port", "database", "record_encoding"}
+    for source, endpoints in default_endpoints.items():
+        supported = CATALOG_PROVIDER_DEFINITIONS[source].endpoint_protocols
+        endpoint_defaults[source] = {
+            endpoint["protocol"]: {
+                field: endpoint[field]
+                for field in safe_default_fields
+                if field in endpoint
+            }
+            for endpoint in endpoints
+            if endpoint["protocol"] in supported
+        }
+    for source, (_profile, target) in SPARQL_PROVIDER_PROFILES.items():
+        endpoint_defaults.setdefault(source, {})["sparql"] = {"url": target.endpoint}
     return [
         {
             "source": source,
             "label": CATALOG_PROVIDER_DEFINITIONS[source].label_key,
             "coverage_label": CATALOG_PROVIDER_DEFINITIONS[source].coverage_label,
+            "default_enabled": CATALOG_PROVIDER_DEFINITIONS[
+                source
+            ].enabled_by_default_for_language(preferred_language),
             "identifier_types": sorted(CATALOG_PROVIDER_DEFINITIONS[source].identifier_types),
             "enabled_identifier_types": provider_settings[source]["identifier_types"],
             "profile_id": CATALOG_PROVIDER_DEFINITIONS[source].profile_id,
             "test_query": CATALOG_PROVIDER_DEFINITIONS[source].test_query,
             "default_z3950_port": CATALOG_PROVIDER_DEFINITIONS[source].default_z3950_port,
             "endpoint_protocols": sorted(CATALOG_PROVIDER_DEFINITIONS[source].endpoint_protocols),
+            "endpoint_defaults": endpoint_defaults.get(source, {}),
             "has_enabled_endpoints": (
                 not CATALOG_PROVIDER_DEFINITIONS[source].endpoint_protocols
                 or any(

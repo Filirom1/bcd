@@ -58,7 +58,41 @@ def default_catalog_endpoints() -> dict[str, list[dict[str, Any]]]:
     if sudoc_protocol == "z3950-unimarc":
         sudoc_endpoints = [sudoc_z3950, sudoc_sru]
 
-    return {"bnf": bnf_endpoints, "sudoc": sudoc_endpoints}
+    return {
+        "bnf": bnf_endpoints,
+        "sudoc": sudoc_endpoints,
+        "wikidata": [
+            {
+                "id": "wikidata-sparql",
+                "protocol": "sparql",
+                "enabled": True,
+                "url": "https://query.wikidata.org/sparql",
+            }
+        ],
+    }
+
+
+def normalize_catalog_endpoint_protocols(
+    configured: Any, fallback: dict[str, list[dict[str, Any]]]
+) -> Any:
+    """Drop endpoint protocols no longer supported by their catalog provider."""
+    if not isinstance(configured, dict):
+        return configured
+    providers = catalog_provider_map()
+    normalized = {}
+    for source, rows in configured.items():
+        provider = providers.get(source)
+        if provider is None or not provider.endpoint_protocols or not isinstance(rows, list):
+            normalized[source] = rows
+            continue
+        valid_rows = [
+            endpoint
+            for endpoint in rows
+            if isinstance(endpoint, dict)
+            and endpoint.get("protocol") in provider.endpoint_protocols
+        ]
+        normalized[source] = valid_rows or (fallback.get(source, []) if rows else [])
+    return normalized
 
 
 def decode_json_setting(value: Any, fallback: Any) -> Any:
@@ -84,11 +118,13 @@ def effective_catalog_endpoints(system_settings=None) -> dict[str, list[dict[str
     if not isinstance(configured, dict):
         return fallback
     providers = catalog_provider_map()
-    result = {
-        source: rows
-        for source, rows in configured.items()
-        if source in providers and providers[source].endpoint_protocols and isinstance(rows, list)
-    }
+    configured = normalize_catalog_endpoint_protocols(configured, fallback)
+    result = {}
+    for source, rows in configured.items():
+        provider = providers.get(source)
+        if provider is None or not provider.endpoint_protocols or not isinstance(rows, list):
+            continue
+        result[source] = rows
     for source, provider in providers.items():
         if not provider.endpoint_protocols or source in result:
             continue
@@ -110,6 +146,7 @@ def effective_provider_settings(system_settings=None) -> dict[str, dict[str, Any
     """Return generic provider settings, using provider metadata for defaults."""
     saved = decode_json_setting(getattr(system_settings, "catalog_provider_settings", None), {})
     saved = saved if isinstance(saved, dict) else {}
+    language = getattr(system_settings, "language", None)
     result = {}
     for source, provider in CATALOG_PROVIDER_DEFINITIONS.items():
         configured = saved.get(source, {})
@@ -127,7 +164,11 @@ def effective_provider_settings(system_settings=None) -> dict[str, dict[str, Any
             )
         )
         result[source] = {
-            "enabled": bool(provider.default_enabled if enabled is None else enabled),
+            "enabled": bool(
+                provider.enabled_by_default_for_language(language)
+                if enabled is None
+                else enabled
+            ),
             "timeout": int(provider.default_timeout if timeout is None else timeout),
             "identifier_types": [
                 identifier_type

@@ -12,11 +12,23 @@ from src.bcd_api.services.external.catalog.providers.bnf.z3950 import (
 )
 from src.bcd_api.services.external.catalog.providers.bnf.z3950_errors import BNFZ3950Error
 from src.bcd_api.services.external.catalog.registry import create_catalog_client
+from src.shared.constants import Language
 
 
 def test_bnf_catalog_defaults_to_z3950_intermarc():
     assert settings.bnf_catalog_protocol == "z3950-intermarc"
     assert isinstance(create_catalog_client("bnf"), AsyncBNFIntermarcClient)
+
+
+def test_catalog_language_configuration_preserves_the_settings_value(monkeypatch):
+    monkeypatch.setattr(catalog_clients, "_shared_clients", {})
+    monkeypatch.setattr(catalog_clients, "_shared_bulk_clients", {})
+    previous_language = catalog_clients._configured_catalog_language
+    monkeypatch.setattr(catalog_clients, "_configured_catalog_language", previous_language)
+
+    catalog_clients.configure_catalog_language(Language.ENGLISH)
+
+    assert catalog_clients._configured_catalog_language == Language.ENGLISH.value
 
 
 def test_catalog_factory_selects_bnf_unimarc_profile(monkeypatch):
@@ -42,6 +54,36 @@ def test_sudoc_catalog_defaults_to_sru():
 
     assert settings.sudoc_catalog_protocol == "sru"
     assert isinstance(create_catalog_client("sudoc"), AsyncSudocClient)
+
+
+def test_wikidata_is_registered_as_a_sparql_catalog_source():
+    from async_sparql import WIKIDATA_PROFILE, WIKIDATA_TARGET
+
+    from src.bcd_api.services.external.catalog.provider_registry import catalog_provider_map
+    from src.bcd_api.services.external.catalog.providers.sparql import AsyncSparqlCatalogClient
+
+    provider = catalog_provider_map()["wikidata"]
+    client = create_catalog_client("wikidata")
+
+    assert provider.endpoint_protocols == frozenset({"sparql"})
+    assert isinstance(client, AsyncSparqlCatalogClient)
+    assert client.profile is WIKIDATA_PROFILE
+    assert client._sparql.target is WIKIDATA_TARGET
+
+
+def test_bnf_sparql_endpoint_factory_uses_bnf_profile():
+    from async_sparql import BNF_PROFILE
+
+    from src.bcd_api.services.external.catalog.providers.sparql import AsyncSparqlCatalogClient
+
+    client = catalog_clients._create_endpoint_client(
+        "bnf",
+        {"id": "bnf-sparql", "protocol": "sparql", "url": "https://example.org/sparql"},
+    )
+
+    assert isinstance(client, AsyncSparqlCatalogClient)
+    assert client.profile is BNF_PROFILE
+    assert client._sparql.target.endpoint == "https://example.org/sparql"
 
 
 def test_catalog_factory_selects_sudoc_unimarc_profile(monkeypatch):

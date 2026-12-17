@@ -109,6 +109,7 @@ export default defineComponent({
                     <option value="fr">{{ t('settings.language_french') }}</option>
                     <option value="en">{{ t('settings.language_english') }}</option>
                 </select>
+                <small class="form-text text-muted">{{ t('settings.language_catalog_help') }}</small>
             </div>
             <div class="col-md-4">
                 <label for="date_format" class="form-label">{{ t('settings.date_format') }}</label>

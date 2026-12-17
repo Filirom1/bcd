@@ -23,7 +23,6 @@ logger = logging.getLogger(__name__)
 CATALOG_PROVIDER = CatalogProviderDefinition(
     source="google_books",
     default_timeout=2,
-    default_enabled=True,
     identifier_types=frozenset({"isbn"}),
     profile_id="google_books",
     label_key="cataloging.source_google_books",

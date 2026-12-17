@@ -3,10 +3,14 @@ import { mount } from '@vue/test-utils';
 
 import NoticeCandidateOption from '../../../../src/bcd_web_vue/js/components/catalog/NoticeCandidateOption.js';
 
-const mountOption = candidate => mount(NoticeCandidateOption, {
-    props: { candidate, mode: 'radio' },
-    global: { mocks: { $t: key => key } }
-});
+const mountOption = candidate => {
+    globalThis.__testTranslate = (key, values = {}) => key === 'cataloging.source_with_protocol'
+        ? `${values.source} (${values.protocol})`
+        : key;
+    return mount(NoticeCandidateOption, {
+        props: { candidate, mode: 'radio' }
+    });
+};
 
 afterEach(() => {
     document.body.innerHTML = '';
@@ -14,13 +18,14 @@ afterEach(() => {
 
 describe('NoticeCandidateOption', () => {
     it.each([
-        ['catalog_protocol', 'sru', 'cataloging.source_bnf_sru'],
-        ['catalog_protocol', 'z3950-intermarc', 'cataloging.source_bnf_z3950'],
-        ['catalog_protocol', 'z3950-unimarc', 'cataloging.source_bnf_z3950_unimarc'],
-        ['_catalog_protocol', 'sru', 'cataloging.source_bnf_sru'],
-        ['_catalog_protocol', 'z3950-intermarc', 'cataloging.source_bnf_z3950'],
-        ['_catalog_protocol', 'z3950-unimarc', 'cataloging.source_bnf_z3950_unimarc']
-    ])('labels BnF %s results by their catalog protocol', (protocolField, protocol, labelKey) => {
+        ['catalog_protocol', 'sparql', 'cataloging.source_bnf (SPARQL)'],
+        ['catalog_protocol', 'sru', 'cataloging.source_bnf (SRU)'],
+        ['catalog_protocol', 'z3950-intermarc', 'cataloging.source_bnf (Z39.50 · INTERMARC)'],
+        ['catalog_protocol', 'z3950-unimarc', 'cataloging.source_bnf (Z39.50 · UNIMARC)'],
+        ['_catalog_protocol', 'sru', 'cataloging.source_bnf (SRU)'],
+        ['_catalog_protocol', 'z3950-intermarc', 'cataloging.source_bnf (Z39.50 · INTERMARC)'],
+        ['_catalog_protocol', 'z3950-unimarc', 'cataloging.source_bnf (Z39.50 · UNIMARC)']
+    ])('labels external %s results with generic source and protocol notation', (protocolField, protocol, label) => {
         const wrapper = mountOption({
             candidate_id: `bnf:${protocol}`,
             candidate_type: 'external',
@@ -29,10 +34,10 @@ describe('NoticeCandidateOption', () => {
             title: 'A BnF book'
         });
 
-        expect(wrapper.text()).toContain(labelKey);
+        expect(wrapper.text()).toContain(label);
     });
 
-    it('labels Sudoc Z39.50 results separately from SRU', () => {
+    it('uses the same source and protocol notation for SUDOC', () => {
         const wrapper = mountOption({
             candidate_id: 'sudoc:z3950:1',
             candidate_type: 'external',
@@ -41,7 +46,7 @@ describe('NoticeCandidateOption', () => {
             title: 'A Sudoc book'
         });
 
-        expect(wrapper.text()).toContain('cataloging.source_sudoc_z3950');
+        expect(wrapper.text()).toContain('cataloging.source_sudoc (z3950-sudoc)');
     });
 
     it('uses a provider-specific translation key for future Z39.50 sources', () => {
@@ -53,8 +58,24 @@ describe('NoticeCandidateOption', () => {
             title: 'A catalog book'
         });
 
-        expect(wrapper.text()).toContain('cataloging.source_future_library');
-        expect(wrapper.text()).not.toContain('cataloging.source_future_library_z3950');
+        expect(wrapper.text()).toContain(
+            'cataloging.source_future_library (z3950-future-library-unimarc)'
+        );
+    });
+
+    it('shows the language of the localized title instead of the work language', () => {
+        const wrapper = mountOption({
+            candidate_id: 'wikidata:book:1',
+            candidate_type: 'external',
+            source: 'wikidata',
+            catalog_protocol: 'sparql',
+            title: 'Harry Potter et la Chambre des Secrets',
+            title_language: 'fr',
+            language: 'en'
+        });
+
+        expect(wrapper.text()).toContain(' · fr');
+        expect(wrapper.text()).not.toContain(' · en');
     });
 
     it('keeps a fixed cover frame and placeholder until the image loads', async () => {

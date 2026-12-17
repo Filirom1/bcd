@@ -17,7 +17,9 @@ class TestHelperFunctions:
         """Test page count extraction."""
         assert parse_page_count("83 p.") == 83
         assert parse_page_count("128 p. ; 21 cm") == 128
+        assert parse_page_count("245 p.-[16] p. de pl.") == 245
         assert parse_page_count("1 vol. (352 p.)") == 352
+        assert parse_page_count("Non paginé [24] p.") == 24
         assert parse_page_count("invalid") is None
 
     def testparse_binding_type(self):

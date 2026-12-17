@@ -22,7 +22,7 @@ CatalogProtocol = Annotated[
     StringConstraints(
         min_length=3,
         max_length=64,
-        pattern=r"^(sru|jsonld|z3950-[a-z0-9-]+)$",
+        pattern=r"^(sru|jsonld|sparql|z3950-[a-z0-9-]+)$",
     ),
 ]
 
@@ -111,6 +111,7 @@ class NoticeEnrichmentFieldPreview(BaseModel):
 class NoticeEnrichmentCandidate(BaseModel):
     candidate_id: str
     title: str
+    title_language: Optional[str] = None
     authors: list[str] = Field(default_factory=list)
     publication_year: Optional[int] = None
     external_identifier: Optional[str] = None

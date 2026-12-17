@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 - Added asynchronous SRU/Z39.50 catalog clients and shared MARC parsing for BnF and SUDOC.
 - Added configurable external providers, ISSN Portal lookup, and catalog reference links.
 - New catalog forms leave the language unset.
+- Added configurable SPARQL catalog search for BnF and Wikidata.
 
 ## [1.8.0]
 

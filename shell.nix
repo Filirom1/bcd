@@ -18,6 +18,7 @@ let
     pydantic
     pydantic-settings
     python-multipart
+    python-stdnum
     jinja2
 
     # CLI dependencies
@@ -86,7 +87,7 @@ pkgs.mkShell {
     export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
 
     # Expose the BCD source and all standalone local catalog dependencies.
-    export PYTHONPATH="${toString ./.}/src:${toString ./.}/libs/async-z3950/src:${toString ./.}/libs/async-sru/src:${toString ./.}/libs/marc-records/src"
+    export PYTHONPATH="${toString ./.}/src:${toString ./.}/libs/async-z3950/src:${toString ./.}/libs/async-sru/src:${toString ./.}/libs/async-sparql/src:${toString ./.}/libs/marc-records/src"
 
     # Create .env only when the path is genuinely absent. Some CI/dev
     # harnesses expose secrets as a special file at .env; never overwrite it.
