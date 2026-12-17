@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - Added configurable external providers, ISSN Portal lookup, and catalog reference links.
 - New catalog forms leave the language unset.
 - Added configurable SPARQL catalog search for BnF and Wikidata.
+- Google Books title searches use the configured language.
 
 ## [1.8.0]
 

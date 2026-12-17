@@ -110,6 +110,7 @@ class AsyncGoogleBooksClient(AsyncHTTPProviderClient):
         max_attempts: int = 1,
         retry_base_delay: float = 0.5,
         retry_max_delay: float = 30,
+        language: str | None = None,
         transport: Optional[httpx.AsyncBaseTransport] = None,
         sleep=None,
     ) -> None:
@@ -125,6 +126,19 @@ class AsyncGoogleBooksClient(AsyncHTTPProviderClient):
             sleep=sleep,
         )
         self.api_key = _api_key if api_key is None else api_key or None
+        self.set_language(language)
+
+    def set_language(self, language: str | None) -> None:
+        """Set the configured language used to filter text search results."""
+        value = str(language or "").strip().lower()
+        self.language = value.split("-", 1)[0]
+
+    def _language_params(self, params: dict) -> dict:
+        """Add Google Books' language restriction when a setting is available."""
+        result = dict(params)
+        if self.language:
+            result["langRestrict"] = self.language
+        return result
 
     async def _get_data(self, params: dict, timeout: Optional[float]) -> Optional[dict]:
         request_params = dict(params)
@@ -185,7 +199,7 @@ class AsyncGoogleBooksClient(AsyncHTTPProviderClient):
         query = f"intitle:{clean_title}"
         if clean_author:
             query += f" inauthor:{clean_author}"
-        data = await self._get_data({"q": query, "maxResults": 5, "langRestrict": "fr"}, timeout)
+        data = await self._get_data(self._language_params({"q": query, "maxResults": 5}), timeout)
         if not data or data.get("totalItems", 0) == 0:
             return []
 
@@ -226,13 +240,13 @@ class AsyncGoogleBooksClient(AsyncHTTPProviderClient):
         limit: int = 10,
         timeout: Optional[float] = None,
     ) -> list[dict]:
-        """Search French-language Google Books titles and return bounded records."""
+        """Search titles in the configured language and return bounded records."""
         clean_query = re.sub(r'["\\]', " ", (query or "")).strip()
         if not clean_query:
             return []
         result_limit = min(max(int(limit), 1), 10)
         data = await self._get_data(
-            {"q": clean_query, "maxResults": result_limit, "langRestrict": "fr"},
+            self._language_params({"q": clean_query, "maxResults": result_limit}),
             timeout,
         )
         if not data:

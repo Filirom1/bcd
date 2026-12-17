@@ -52,9 +52,7 @@ def configure_catalog_language(language: str | None) -> None:
 
 
 def _set_client_catalog_language(client: Any, language: str | None) -> None:
-    """Update localized SPARQL adapters through the catalog client wrappers."""
-    from .providers.sparql import AsyncSparqlCatalogClient
-
+    """Update clients with language-sensitive searches through wrappers."""
     visited: set[int] = set()
     pending = [client]
     while pending:
@@ -62,8 +60,9 @@ def _set_client_catalog_language(client: Any, language: str | None) -> None:
         if current is None or id(current) in visited:
             continue
         visited.add(id(current))
-        if isinstance(current, AsyncSparqlCatalogClient):
-            current.set_language(language)
+        set_language = getattr(current, "set_language", None)
+        if callable(set_language):
+            set_language(language)
             continue
         for name in ("_client", "_primary", "_fallback_client"):
             nested = getattr(current, name, None)
@@ -613,6 +612,7 @@ def _create_google_books_client(**client_options: Any) -> AsyncCatalogClient:
 
     options = dict(client_options)
     options.setdefault("max_attempts", 1)
+    options.setdefault("language", _configured_catalog_language)
     return AsyncGoogleBooksClient(**options)
 
 

@@ -120,14 +120,14 @@ async def test_google_text_and_title_author_search_preserve_provider_behavior(sa
         return _google_response(request, {"totalItems": 1, "items": [sample_volume]})
 
     async with AsyncGoogleBooksClient(
-        transport=httpx.MockTransport(handler), rate_limit=0
+        transport=httpx.MockTransport(handler), rate_limit=0, language="en"
     ) as client:
         text_results = await client.search_by_text("Le Petit Prince", limit=30, timeout=4)
         ranked = await client.search_by_title_author("Stuart Little", "White")
 
     assert len(text_results) == 1
     assert observed[0]["maxResults"] == "10"
-    assert observed[0]["langRestrict"] == "fr"
+    assert observed[0]["langRestrict"] == "en"
     assert ranked[0]["_confidence"] == "high"
     assert "intitle:Stuart Little" in observed[1]["q"]
     assert "inauthor:White" in observed[1]["q"]
