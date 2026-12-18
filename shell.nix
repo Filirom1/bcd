@@ -1,10 +1,23 @@
 { pkgs ? import <nixpkgs> {} }:
 
 let
+  cqlParser = pkgs.python3Packages.buildPythonPackage {
+    pname = "cql-parser";
+    version = "1.0.2";
+    format = "pyproject";
+    src = pkgs.fetchPypi {
+      pname = "cql-parser";
+      version = "1.0.2";
+      hash = "sha256-xbgnrdnzdTuqyIRQ6IzOn+memZt/Adz7M+34EFCmHzc=";
+    };
+    nativeBuildInputs = [ pkgs.python3Packages.setuptools ];
+    doCheck = false;
+  };
+
   # Keep the interpreter and its libraries/plugins in one Python environment.
   # Listing python3Packages individually in mkShell only adds their executables
   # to PATH; `python -m pytest` then cannot import them.
-  pythonEnv = pkgs.python3.withPackages (ps: with ps; [
+  pythonEnv = pkgs.python3.withPackages (ps: (with ps; [
     pip
     setuptools
     wheel
@@ -45,7 +58,7 @@ let
     mypy
     ipython
     pyinstaller
-  ]);
+  ]) ++ [ cqlParser ]);
 in
 pkgs.mkShell {
   name = "bcd-dev-environment";

@@ -30,23 +30,33 @@ def require_item(db: Session, item_id: str) -> Item:
 def normalize_item_id(item_id: str, prefix: Optional[str] = None) -> str:
     """Clean item ID and strip barcode prefix if configured."""
     cleaned = item_id.strip()
-    if prefix:
-        prefix_strip = prefix.strip()
-        if prefix_strip and cleaned.startswith(prefix_strip):
-            cleaned = cleaned[len(prefix_strip) :]
+    for prefix_value in sorted(item_barcode_prefixes(prefix), key=len, reverse=True):
+        if cleaned.startswith(prefix_value) and len(cleaned) > len(prefix_value):
+            return cleaned[len(prefix_value) :]
     return cleaned
+
+
+def item_barcode_prefixes(prefix: Optional[str]) -> tuple[str, ...]:
+    """Parse configured item barcode prefix alternatives in configured order."""
+    return tuple(dict.fromkeys((prefix or "").split()))
+
+
+def primary_item_barcode_prefix(prefix: Optional[str]) -> str:
+    """Return the first configured item prefix for generated barcode labels."""
+    prefixes = item_barcode_prefixes(prefix)
+    return prefixes[0] if prefixes else ""
 
 
 def item_id_search_values(item_id: str, prefix: Optional[str] = None) -> set[str]:
     """Return item ID values that should match a prefixed or raw barcode search."""
     cleaned = item_id.strip()
-    prefix_strip = (prefix or "").strip()
+    prefixes = item_barcode_prefixes(prefix)
     values = {cleaned}
 
-    if prefix_strip:
-        raw_id = normalize_item_id(cleaned, prefix_strip)
+    if prefixes:
+        raw_id = normalize_item_id(cleaned, prefix)
         values.add(raw_id)
-        values.add(f"{prefix_strip}{raw_id}")
+        values.update(f"{prefix_value}{raw_id}" for prefix_value in prefixes)
 
     return values
 

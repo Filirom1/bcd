@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 
 import BreakdownPanel from '../../../../src/bcd_web_vue/js/components/reports/BreakdownPanel.js';
+import MetricDistributionPanel from '../../../../src/bcd_web_vue/js/components/reports/MetricDistributionPanel.js';
 import PubYearPanel from '../../../../src/bcd_web_vue/js/components/reports/PubYearPanel.js';
 
 const currentYear = new Date().getFullYear();
@@ -120,5 +121,32 @@ describe('PubYearPanel', () => {
         wrapper.vm.sliderMax = 2020;
         wrapper.vm.clampMax();
         expect(wrapper.vm.sliderMax).toBe(2021);
+    });
+});
+
+describe('MetricDistributionPanel', () => {
+    it('keeps the range slider within its track when selected bounds exceed the histogram range', () => {
+        const wrapper = mount(MetricDistributionPanel, {
+            props: {
+                metric: 'rotation',
+                metricOptions: [{ value: 'rotation', label: 'Rotation' }],
+                histogram: {
+                    min_value: 1.5,
+                    max_value: 2.5,
+                    bins: [{ start: 1.5, end: 2.5, count: 1 }],
+                },
+                modelMin: 0.8,
+                modelMax: 5.7,
+                step: 0.1,
+                metricLabel: 'Rotation',
+                minimumLabel: 'Minimum',
+                maximumLabel: 'Maximum',
+                valueCountLabel: '1 group',
+            },
+        });
+
+        expect(wrapper.vm.range).toEqual({ min: 0.8, max: 5.7 });
+        expect(wrapper.vm.fillStyle).toEqual({ left: '0%', right: '0%' });
+        wrapper.unmount();
     });
 });

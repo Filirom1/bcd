@@ -8,6 +8,7 @@ import { useGlobalModal } from '../../../../src/bcd_web_vue/js/composables/useGl
 import { consumeSelectionTransfer, storeSelectionTransfer } from '../../../../src/bcd_web_vue/js/composables/useSelectionTransfer.js';
 import { setTestTranslator } from '../../helpers/i18n.js';
 import { NOTICE_ENRICHMENT_FIELDS } from '../../../../src/bcd_web_vue/js/utils/noticeEnrichment.js';
+import { DEFAULT_CATALOG_FILTERS } from '../../../../src/bcd_web_vue/js/utils/catalogCqlFilters.js';
 import { primeOpenApiCache, resetOpenApiDocumentCache } from '../../helpers/openapi.js';
 
 const records = [
@@ -19,6 +20,7 @@ const searchResponse = {
     limit: 10,
     offset: 0
 };
+const catalogCqlSchema = { indexes: [], aliases: {}, barcodePrefixes: [] };
 const mountedWrappers = [];
 
 function mountCatalogPage(options = {}) {
@@ -27,16 +29,31 @@ function mountCatalogPage(options = {}) {
     return wrapper;
 }
 
-function mockCatalogApi() {
-    return vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
-        if (endpoint === '/catalog/locations') return { locations: ['Romans'] };
-        if (endpoint === '/catalog/bibliographic/search') return searchResponse;
+function mockCatalogApi({
+    locations = ['Romans'],
+    total = searchResponse.total,
+    translateQuery = query => query,
+} = {}) {
+    const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+        if (endpoint === '/catalog/locations') return { locations };
+        if (endpoint === '/catalog/cql/schema') return catalogCqlSchema;
+        if (endpoint === '/catalog/cql/values') return { values: [] };
         throw new Error(`Unexpected GET request: ${endpoint}`);
     });
+    const post = vi.spyOn(apiClient, 'post').mockImplementation(async (endpoint, params) => {
+        if (endpoint === '/catalog/bibliographic/search') {
+            return { ...searchResponse, total };
+        }
+        if (endpoint === '/catalog/cql/translate') return { cql: translateQuery(params.query) };
+        if (endpoint === '/catalog/bibliographic/batch') return [];
+        return {};
+    });
+    return { get, post };
 }
 
 beforeEach(async () => {
     await primeOpenApiCache();
+    globalThis.__testRoute.query = {};
     useNotification().clear();
     const pendingEnrichment = useGlobalModal().pendingNoticeEnrichment.value;
     if (pendingEnrichment) useGlobalModal().consumeNoticeEnrichment(pendingEnrichment);
@@ -51,6 +68,21 @@ afterEach(() => {
 });
 
 describe('CatalogPage', () => {
+    it('ignores removed legacy search and filter URL parameters', async () => {
+        globalThis.__testRoute.query = { q: 'harry potter', language: 'fr', shelf_location: 'BD-A' };
+        const { post } = mockCatalogApi();
+        const wrapper = mountCatalogPage();
+        await flushPromises();
+
+        expect(wrapper.vm.cqlQuery).toBe('');
+        expect(post).not.toHaveBeenCalledWith('/catalog/cql/translate', expect.anything());
+        expect(post).toHaveBeenCalledWith('/catalog/bibliographic/search', {
+            cql: null,
+            limit: 10,
+            offset: 0,
+        });
+    });
+
     it('uses the shared search-progress panel during bulk preview loading', async () => {
         mockCatalogApi();
         const wrapper = mountCatalogPage({
@@ -123,12 +155,14 @@ describe('CatalogPage', () => {
         const token = storeSelectionTransfer({ target: 'catalog', source: 'reports', record_ids: recordIds });
         globalThis.__testRoute.path = '/catalog';
         globalThis.__testRoute.query = { selection_transfer: token };
-        const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
-            if (endpoint === '/catalog/locations') return { locations: [] };
+        const { get, post } = mockCatalogApi({ locations: [], total: 30 });
+        post.mockImplementation(async (endpoint, payload) => {
             if (endpoint === '/catalog/bibliographic/search') return { ...searchResponse, total: 30 };
-            throw new Error(`Unexpected GET request: ${endpoint}`);
+            if (endpoint === '/catalog/bibliographic/batch') {
+                return payload.record_ids.map(id => transferredRecords.find(record => record.id === id));
+            }
+            return {};
         });
-        const post = vi.spyOn(apiClient, 'post').mockResolvedValue(transferredRecords);
         const push = vi.fn().mockResolvedValue();
         globalThis.__testRouter.push = push;
         const wrapper = mountCatalogPage();
@@ -165,14 +199,14 @@ describe('CatalogPage', () => {
         const token = storeSelectionTransfer({ target: 'catalog', source: 'reports', record_ids: recordIds });
         globalThis.__testRoute.path = '/catalog';
         globalThis.__testRoute.query = { selection_transfer: token };
-        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
-            if (endpoint === '/catalog/locations') return { locations: [] };
+        const { post } = mockCatalogApi({ locations: [] });
+        post.mockImplementation(async (endpoint, payload) => {
             if (endpoint === '/catalog/bibliographic/search') return searchResponse;
-            throw new Error(`Unexpected GET request: ${endpoint}`);
+            if (endpoint === '/catalog/bibliographic/batch') {
+                return payload.record_ids.map(id => ({ id, title: `Notice ${id}` }));
+            }
+            return {};
         });
-        const post = vi.spyOn(apiClient, 'post').mockImplementation(async (_endpoint, payload) =>
-            payload.record_ids.map(id => ({ id, title: `Notice ${id}` }))
-        );
         const wrapper = mountCatalogPage();
         await flushPromises();
 
@@ -186,12 +220,12 @@ describe('CatalogPage', () => {
         const token = storeSelectionTransfer({ target: 'catalog', source: 'reports', record_ids: [10] });
         globalThis.__testRoute.path = '/catalog';
         globalThis.__testRoute.query = { selection_transfer: token };
-        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
-            if (endpoint === '/catalog/locations') return { locations: [] };
+        const { post } = mockCatalogApi({ locations: [] });
+        post.mockImplementation(async endpoint => {
             if (endpoint === '/catalog/bibliographic/search') return searchResponse;
-            throw new Error(`Unexpected GET request: ${endpoint}`);
+            if (endpoint === '/catalog/bibliographic/batch') return [{ id: 10, title: 'Transferred' }];
+            return {};
         });
-        vi.spyOn(apiClient, 'post').mockResolvedValue([{ id: 10, title: 'Transferred' }]);
         const wrapper = mountCatalogPage();
         await flushPromises();
         expect(wrapper.vm.selectedNoticeIds).toEqual([10]);
@@ -204,60 +238,303 @@ describe('CatalogPage', () => {
         expect(wrapper.vm.selectionTransferSummary).toBeNull();
     });
 
-    it('loads locations and searches the catalog on mount', async () => {
-        const get = mockCatalogApi();
+    it('loads the CQL schema and searches the catalog on mount', async () => {
+        const { get, post } = mockCatalogApi();
         const wrapper = mountCatalogPage();
         await flushPromises();
 
-        expect(get).toHaveBeenCalledWith('/catalog/locations');
-        expect(get).toHaveBeenCalledWith('/catalog/bibliographic/search', {
+        expect(get).toHaveBeenCalledWith('/catalog/cql/schema');
+        expect(post).toHaveBeenCalledWith('/catalog/bibliographic/search', {
+            cql: null,
             limit: 10,
             offset: 0
         });
         expect(wrapper.vm.results).toEqual(records);
         expect(wrapper.vm.totalItems).toBe(1);
-        expect(wrapper.vm.shelfLocations).toEqual(['Romans']);
     });
 
-    it('normalizes ISBN input and resets pagination when searching', async () => {
-        const get = mockCatalogApi();
+    it('submits ISBN input as CQL text and resets pagination when searching', async () => {
+        const { post } = mockCatalogApi();
         const wrapper = mountCatalogPage();
         await flushPromises();
 
         await wrapper.vm.handleSearch('978-2-07-061275-8');
         await flushPromises();
 
-        expect(get).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: '978-2-07-061275-8',
             limit: 10,
-            offset: 0,
-            q: '9782070612758'
+            offset: 0
         });
         expect(wrapper.vm.currentPage).toBe(1);
     });
 
-    it('translates filters into API parameters', async () => {
-        const get = mockCatalogApi();
+    it('submits canonical CQL fields instead of legacy catalog filters', async () => {
+        const { post } = mockCatalogApi();
+        const wrapper = mountCatalogPage();
+        await flushPromises();
+
+        const query = 'dc.type = "Book" AND dc.language = "fr" AND bcd.level = "CM2"';
+        await wrapper.vm.handleSearch(query);
+        await flushPromises();
+
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: query,
+            limit: 10,
+            offset: 0
+        });
+        expect(wrapper.vm.cqlQuery).toBe(query);
+    });
+
+    it.each([
+        'dc.creator = "Ponti" AND (dc.type = "BD" OR dc.type = "Roman")',
+        'dc.language == "fr" AND dc.title all "a" OR dc.title all "b"',
+        'dc.subject all "chat" AND dc.subject all "chien"',
+        'dc.type all "bande"',
+    ])('submits typed CQL unchanged: %s', async query => {
+        const { post } = mockCatalogApi();
+        const wrapper = mountCatalogPage();
+        await flushPromises();
+
+        await wrapper.vm.handleSearch(query);
+        await flushPromises();
+
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: query,
+            limit: 10,
+            offset: 0,
+        });
+        expect(wrapper.vm.cqlQuery).toBe(query);
+    });
+
+    it('adds applied filters to CQL autocomplete context except the suggested field', async () => {
+        const { get } = mockCatalogApi();
+        const wrapper = mountCatalogPage();
+        await flushPromises();
+        wrapper.vm.filters.medium_type = 'Bande dessinée';
+        wrapper.vm.filters.author = 'Selected author';
+
+        await wrapper.vm.loadCqlValues('dc.creator', 'Mr', 'dc.title all "Petit"');
+
+        expect(get).toHaveBeenLastCalledWith('/catalog/cql/values', {
+            index: 'dc.creator',
+            search: 'Mr',
+            cql: '(dc.title all "Petit") AND (dc.type == "Bande dessinée")',
+        });
+    });
+
+    it('translates free text before combining it with CQL autocomplete filters', async () => {
+        const { get, post } = mockCatalogApi();
+        post.mockImplementation(async (endpoint, params) => {
+            if (endpoint === '/catalog/cql/translate') {
+                return { cql: 'cql.serverChoice all "potter"' };
+            }
+            if (endpoint === '/catalog/bibliographic/search') return searchResponse;
+            return {};
+        });
+        const wrapper = mountCatalogPage();
+        await flushPromises();
+        wrapper.vm.filters.medium_type = 'Bande dessinée';
+
+        await wrapper.vm.loadCqlValues('dc.creator', '', 'potter');
+
+        expect(post).toHaveBeenCalledWith('/catalog/cql/translate', { query: 'potter' });
+        expect(get).toHaveBeenLastCalledWith('/catalog/cql/values', {
+            index: 'dc.creator',
+            search: '',
+            cql: '(cql.serverChoice all "potter") AND (dc.type == "Bande dessinée")',
+        });
+    });
+
+    it('translates restored advanced filters into the catalog CQL request', async () => {
+        const { post } = mockCatalogApi();
         const wrapper = mountCatalogPage();
         await flushPromises();
 
         await wrapper.vm.handleFilter({
-            availability: 'available',
-            level: 'CM2',
-            language: 'fr',
-            medium_type: 'Book',
-            shelf_location: 'Romans'
+            ...DEFAULT_CATALOG_FILTERS,
+            status: 'on_loan',
+            condition: 'damaged',
+            medium_type: 'Bande dessinée',
+            publication_year_min: '2010',
         });
         await flushPromises();
 
-        expect(get).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: '(bcd.status == "on_loan" AND bcd.condition == "damaged") AND (dc.type == "Bande dessinée" AND dc.date >= 2010)',
             limit: 10,
             offset: 0,
-            available_only: true,
-            level: 'CM2',
-            language: 'fr',
-            medium_type: 'Book',
-            shelf_location: 'Romans'
         });
+        expect(wrapper.vm.cqlQuery).toBe(
+            '(bcd.status == "on_loan" AND bcd.condition == "damaged") AND (dc.type == "Bande dessinée" AND dc.date >= 2010)'
+        );
+
+        await wrapper.vm.handleSearch(wrapper.vm.cqlQuery);
+        await flushPromises();
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: '(bcd.status == "on_loan" AND bcd.condition == "damaged") AND (dc.type == "Bande dessinée" AND dc.date >= 2010)',
+            limit: 10,
+            offset: 0,
+        });
+    });
+
+    it('keeps unsent CQL intact when applying catalog filters', async () => {
+        const { post } = mockCatalogApi();
+        const wrapper = mountCatalogPage();
+        await flushPromises();
+        const query = 'dc.creator = "Ponti" AND (dc.type = "BD" OR dc.type = "Roman")';
+        wrapper.vm.cqlQuery = query;
+
+        await wrapper.vm.handleFilter({
+            ...DEFAULT_CATALOG_FILTERS,
+            language: 'fr',
+        });
+        await flushPromises();
+
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: `(${query}) AND (dc.language == "fr")`,
+            limit: 10,
+            offset: 0,
+        });
+        expect(wrapper.vm.manualCqlQuery).toBe(query);
+        wrapper.unmount();
+    });
+
+    it('keeps a pending filter selection when advanced filters emits apply', async () => {
+        const { post } = mockCatalogApi();
+        const wrapper = mountCatalogPage();
+        await flushPromises();
+        wrapper.vm.cqlQuery = 'potter';
+        const advancedFilters = wrapper.findComponent({ name: 'AdvancedFilters' });
+        const selectedFilters = { ...DEFAULT_CATALOG_FILTERS, language: 'fr' };
+
+        advancedFilters.vm.$emit('apply', selectedFilters);
+        await flushPromises();
+
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: 'cql.serverChoice all "potter" AND (dc.language == "fr")',
+            limit: 10,
+            offset: 0,
+        });
+        expect(wrapper.vm.filters.language).toBe('fr');
+        wrapper.unmount();
+    });
+
+    it('preserves pending CQL filters and applies an empty search when the input is cleared', async () => {
+        const { post } = mockCatalogApi();
+        const wrapper = mountCatalogPage();
+        await flushPromises();
+
+        wrapper.vm.cqlQuery = 'dc.language == "fr"';
+        await wrapper.vm.handleFilter({ ...DEFAULT_CATALOG_FILTERS });
+        await flushPromises();
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: '(dc.language == "fr")',
+            limit: 10,
+            offset: 0,
+        });
+
+        wrapper.vm.cqlQuery = '';
+        await wrapper.vm.handleFilter({ ...wrapper.vm.filters });
+        await flushPromises();
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: null,
+            limit: 10,
+            offset: 0,
+        });
+        wrapper.unmount();
+    });
+
+    it('translates free text before combining catalog filters', async () => {
+        const { post } = mockCatalogApi();
+        const wrapper = mountCatalogPage();
+        await flushPromises();
+        post.mockImplementation(async (endpoint, params) => {
+            if (endpoint === '/catalog/cql/translate') {
+                return { cql: 'dc.identifier exact "isbn:9782070612758"' };
+            }
+            if (endpoint === '/catalog/bibliographic/search') return searchResponse;
+            return {};
+        });
+        wrapper.vm.cqlQuery = '978-2-07-061275-8';
+
+        await wrapper.vm.handleFilter({
+            ...DEFAULT_CATALOG_FILTERS,
+            language: 'fr',
+        });
+        await flushPromises();
+
+        expect(post).toHaveBeenCalledWith('/catalog/cql/translate', {
+            query: '978-2-07-061275-8',
+        });
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: '(dc.identifier exact "isbn:9782070612758") AND (dc.language == "fr")',
+            limit: 10,
+            offset: 0,
+        });
+        wrapper.unmount();
+    });
+
+    it('restores advanced filter selections from the generated CQL URL', async () => {
+        const query = '(cql.serverChoice all "potter") AND (bcd.status == "on_loan")';
+        globalThis.__testRoute.query = { cql: query };
+        const { post } = mockCatalogApi();
+        const wrapper = mountCatalogPage();
+        await flushPromises();
+
+        expect(wrapper.vm.cqlQuery).toBe(query);
+        expect(wrapper.vm.filters.status).toBe('on_loan');
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: query,
+            limit: 10,
+            offset: 0,
+        });
+    });
+
+    it('shows transferred record IDs as CQL in the catalog search input', async () => {
+        const query = '(bcd.recordId == 42 OR bcd.recordId == 43)';
+        globalThis.__testRoute.query = { cql: query };
+        const { post } = mockCatalogApi();
+        const wrapper = mountCatalogPage({
+            global: {
+                stubs: {
+                    CqlQueryEditor: {
+                        props: ['modelValue'],
+                        template: '<textarea data-testid="catalog-cql-query" :value="modelValue"></textarea>',
+                    },
+                },
+            },
+        });
+        await flushPromises();
+
+        expect(wrapper.vm.cqlQuery).toBe(query);
+        expect(wrapper.get('[data-testid="catalog-cql-query"]').element.value).toBe(query);
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: query,
+            limit: 10,
+            offset: 0,
+        });
+    });
+
+    it('clears stale results and reports a failed search', async () => {
+        const { post } = mockCatalogApi({ locations: [] });
+        post.mockImplementation(async endpoint => {
+            if (endpoint === '/catalog/bibliographic/search') throw new Error('server unavailable');
+            return {};
+        });
+        const wrapper = mountCatalogPage();
+        await flushPromises();
+
+        expect(post).toHaveBeenCalledWith('/catalog/bibliographic/search', {
+            cql: null,
+            limit: 10,
+            offset: 0
+        });
+        expect(wrapper.vm.results).toEqual([]);
+        expect(wrapper.vm.totalItems).toBe(0);
+        expect(useNotification().notifications.value).toEqual([
+            expect.objectContaining({ type: 'error', message: 'server unavailable' })
+        ]);
     });
 
     it('opens the selected record for editing and rejects invalid selection counts', async () => {
@@ -277,55 +554,8 @@ describe('CatalogPage', () => {
         expect(wrapper.vm.showRecordEditModal).toBe(true);
     });
 
-    it('clears stale results and reports a failed search', async () => {
-        const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
-            if (endpoint === '/catalog/locations') return { locations: [] };
-            throw new Error('server unavailable');
-        });
-        const wrapper = mountCatalogPage();
-        await flushPromises();
-
-        expect(get).toHaveBeenCalledWith('/catalog/bibliographic/search', {
-            limit: 10,
-            offset: 0
-        });
-        expect(wrapper.vm.results).toEqual([]);
-        expect(wrapper.vm.totalItems).toBe(0);
-        expect(useNotification().notifications.value).toEqual([
-            expect.objectContaining({ type: 'error', message: 'server unavailable' })
-        ]);
-    });
-
-    it('maps borrowed and reserved availability filters to their API flags', async () => {
-        const get = mockCatalogApi();
-        const wrapper = mountCatalogPage();
-        await flushPromises();
-
-        await wrapper.vm.handleFilter({ availability: 'borrowed' });
-        await flushPromises();
-        expect(get).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
-            limit: 10,
-            offset: 0,
-            borrowed_only: true
-        });
-
-        await wrapper.vm.handleFilter({ availability: 'reserved' });
-        await flushPromises();
-        expect(get).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
-            limit: 10,
-            offset: 0,
-            has_holds: true
-        });
-    });
-
     it('clears the catalog selection when changing page or page size', async () => {
-        const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
-            if (endpoint === '/catalog/locations') return { locations: [] };
-            if (endpoint === '/catalog/bibliographic/search') {
-                return { ...searchResponse, total: 30 };
-            }
-            throw new Error(`Unexpected GET request: ${endpoint}`);
-        });
+        const { post } = mockCatalogApi({ locations: [], total: 30 });
         const wrapper = mountCatalogPage();
         await flushPromises();
 
@@ -336,7 +566,8 @@ describe('CatalogPage', () => {
         await flushPromises();
         expect(wrapper.vm.currentPage).toBe(2);
         expect(wrapper.vm.selectedCount).toBe(0);
-        expect(get).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: null,
             limit: 10,
             offset: 10
         });
@@ -346,15 +577,20 @@ describe('CatalogPage', () => {
         await flushPromises();
         expect(wrapper.vm.currentPage).toBe(1);
         expect(wrapper.vm.selectedCount).toBe(0);
-        expect(get).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+        expect(post).toHaveBeenLastCalledWith('/catalog/bibliographic/search', {
+            cql: null,
             limit: 25,
             offset: 0
         });
     });
 
     it('executes catalog bulk edits, clears selection, and refreshes the results', async () => {
-        const get = mockCatalogApi();
-        const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ modified_count: 1 });
+        const { post } = mockCatalogApi();
+        post.mockImplementation(async endpoint => {
+            if (endpoint === '/catalog/bibliographic/search') return searchResponse;
+            if (endpoint === '/admin/catalog/bulk-edit') return { modified_count: 1 };
+            return {};
+        });
         const wrapper = mountCatalogPage();
         await flushPromises();
         wrapper.vm.handleToggleSelection(10);
@@ -370,7 +606,7 @@ describe('CatalogPage', () => {
             language: 'fr'
         });
         expect(wrapper.vm.selectedCount).toBe(0);
-        expect(get).toHaveBeenCalledTimes(3);
+        expect(post.mock.calls.filter(([endpoint]) => endpoint === '/catalog/bibliographic/search')).toHaveLength(2);
         expect(useNotification().notifications.value).toEqual([
             expect.objectContaining({ type: 'success', message: 'admin.operation_success' })
         ]);
@@ -471,6 +707,7 @@ describe('CatalogPage', () => {
             throw new Error(`Unexpected stream endpoint: ${endpoint}`);
         });
         const post = vi.spyOn(apiClient, 'post').mockImplementation(async (endpoint, payload) => {
+            if (endpoint === '/catalog/bibliographic/search') return searchResponse;
             if (endpoint === '/catalog/notices/enrichment/apply') {
                 return {
                     records_updated: 1,
@@ -516,7 +753,7 @@ describe('CatalogPage', () => {
             phase: 'identifier',
             rows: [{ phase: 'identifier', provider: 'bnf', status: 'found', total: 1, completed: 1, found: 1 }],
             steps: [{
-                label: 'catalog.notice_enrichment.providers.bnf',
+                label: 'cataloging.source_bnf',
                 status: 'found',
                 detail: expect.stringContaining('cataloging.external_found')
             }]
@@ -582,10 +819,16 @@ describe('CatalogPage', () => {
     });
 
     it('merges selected records through the catalog API and clears selection', async () => {
-        const get = mockCatalogApi();
-        const post = vi.spyOn(apiClient, 'post').mockResolvedValue({
-            operation: 'merge_bibliographic_records',
-            successful_count: 1
+        const { post } = mockCatalogApi();
+        post.mockImplementation(async endpoint => {
+            if (endpoint === '/catalog/bibliographic/search') return searchResponse;
+            if (endpoint === '/admin/catalog/merge') {
+                return {
+                    operation: 'merge_bibliographic_records',
+                    successful_count: 1
+                };
+            }
+            return {};
         });
         const wrapper = mountCatalogPage();
         await flushPromises();
@@ -608,11 +851,11 @@ describe('CatalogPage', () => {
         });
         expect(wrapper.vm.showMergeRecordsModal).toBe(false);
         expect(wrapper.vm.selectedCount).toBe(0);
-        expect(get).toHaveBeenCalledTimes(3);
+        expect(post.mock.calls.filter(([endpoint]) => endpoint === '/catalog/bibliographic/search')).toHaveLength(2);
     });
 
     it('closes the edit modal safely after a record is deleted', async () => {
-        const get = mockCatalogApi();
+        const { post } = mockCatalogApi();
         const wrapper = mountCatalogPage();
         await flushPromises();
         wrapper.vm.editingRecord = records[0];
@@ -623,7 +866,7 @@ describe('CatalogPage', () => {
 
         expect(wrapper.vm.editingRecord).toBe(null);
         expect(wrapper.vm.showRecordEditModal).toBe(false);
-        expect(get).toHaveBeenCalledTimes(3);
+        expect(post.mock.calls.filter(([endpoint]) => endpoint === '/catalog/bibliographic/search')).toHaveLength(2);
         expect(useNotification().notifications.value).toEqual([
             expect.objectContaining({ type: 'success', message: 'admin.record_deleted' })
         ]);

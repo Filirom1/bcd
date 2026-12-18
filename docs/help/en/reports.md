@@ -39,6 +39,12 @@ You can change the **grouping**, **period**, **sort order** and filters independ
 
 Periods include the school year, calendar year, last 12 or 24 months, all retained history and dates you choose. The period applies to the loan figures shown. Some filters intentionally use a different time span; their descriptions explain this.
 
+### Searching collection usage
+
+You can type a title, author, ISBN or barcode in the search box. To add a filter, start typing and choose a suggestion; for example, `author = Ponti`. To search several barcodes, paste one barcode per line. ISBNs are recognized automatically.
+
+For operators and examples, open **CQL help** beside the search box.
+
 **Quantitative indicators** can narrow results by the number of books or copies, number of loans, loans per copy or the share with no loans. For example, **Loans = 0** means no loans during the period shown. This filter is still available even though there is no dedicated starting question for it. **No recorded loans**, by contrast, checks all retained history.
 
 Author results may overlap: a book written by two people appears under both names, so do not add those rows together. Shelf and collection groups use the information currently recorded in the catalogue.

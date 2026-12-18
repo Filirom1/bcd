@@ -35,7 +35,7 @@ import { downloadBlob } from '../utils/download.js';
  * @property {number} id_length_max - Maximum ID length
  * @property {string} barcode_type - Barcode type (e.g. code39)
  * @property {string} borrower_barcode_prefix - Borrower barcode prefix (e.g. %)
- * @property {string} item_barcode_prefix - Item barcode prefix (e.g. .)
+ * @property {string} item_barcode_prefix - Space or line break separated item barcode prefixes
  * @property {number} loan_limit_default - Default loan limit
  * @property {number} loan_limit_warning - Warning threshold
  * @property {number} loan_limit_teacher - Teacher loan limit

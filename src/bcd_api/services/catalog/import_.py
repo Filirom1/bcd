@@ -9,42 +9,12 @@ from typing import Optional
 _ISSN_RE = re.compile(r"^\d{4}-\d{3}[\dX]$", re.IGNORECASE)
 
 
-# CSV Column Names (BCD export format)
-class CSVColumns:
-    """Column names for BCD CSV export format."""
-
-    INVENTAIRE = "Inventaire"
-    COTE = "Cote"
-    RUBRIQUE = "Rubrique"
-    GENRE = "Genre"
-    TITRE = "Titre"
-    SOUS_TITRE = "SousTitre"
-    ISBN = "ISBN"
-    AUTEUR = "Auteur"
-    ILLUSTRATEUR = "Illustrateur"
-    ANNEE = "Annee"
-    EDITEUR = "Editeur"
-    COLLECTION = "Collection"
-    NUMERO = "Numero"
-    SUPPORT = "Support"
-    MOTS_CLEFS = "Mots-clefs"
-    NIVEAU = "Niveau"
-    DESCRIPTION = "Description"
-    TAILLE = "Taille"
-    DATE_ACHAT = "Date achat"
-    FINANCEMENT = "Financement"
-    EMPRUNTABLE = "Empruntable"
-
-
-# Dublin Core CSV Column Names (standard format)
 class DublinCoreColumns:
-    """Dublin Core metadata element set (15 core elements)."""
+    """Canonical Dublin Core and BCD CQL column names for catalog CSV."""
 
-    # Required
     TITLE = "dc.title"
-    IDENTIFIER = "dc.identifier"  # ISBN or item ID
-
-    # Recommended
+    SUBTITLE = "dc.subtitle"
+    IDENTIFIER = "dc.identifier"  # ISBN or ISSN, never an item barcode
     CREATOR = "dc.creator"  # Authors (pipe-separated)
     SUBJECT = "dc.subject"  # Keywords (pipe-separated)
     DESCRIPTION = "dc.description"
@@ -54,18 +24,20 @@ class DublinCoreColumns:
     TYPE = "dc.type"  # Medium type
     FORMAT = "dc.format"  # Physical format (e.g., "300 pages")
     LANGUAGE = "dc.language"  # ISO 639 code
-
-    # Optional
-    SOURCE = "dc.source"  # Collection/Series
-    RELATION = "dc.relation"  # Series number
-    COVERAGE = "dc.coverage"  # Target audience/level
+    COVERAGE = "dc.coverage"  # Country code
     RIGHTS = "dc.rights"  # Loanable status
-
-    # Extensions (non-standard but useful)
-    ITEM_ID = "item.id"  # Physical item inventory number
-    CALL_NUMBER = "item.callNumber"
-    ACQUISITION_DATE = "item.acquisitionDate"
-    FUNDING_SOURCE = "item.fundingSource"
+    LEVEL = "bcd.level"
+    TARGET_AUDIENCE = "bcd.targetAudience"
+    COLLECTION = "bcd.collection"
+    SERIES_NUMBER = "bcd.seriesNumber"
+    BINDING_TYPE = "bcd.bindingType"
+    DEWEY_NUMBER = "bcd.deweyNumber"
+    DIMENSIONS = "bcd.dimensions"
+    PHYSICAL_SIZE = "bcd.physicalSize"
+    BARCODE = "bcd.barcode"
+    CALL_NUMBER = "bcd.callNumber"
+    ACQUISITION_DATE = "bcd.acquired"
+    FUNDING_SOURCE = "bcd.fundingSource"
 
 
 class ImportResult:
@@ -77,10 +49,15 @@ class ImportResult:
         self.records_skipped = 0
         self.items_skipped = 0
         self.errors = []
+        self.warnings = []
 
     def add_error(self, row_num: int, error: str):
         """Add an error to the results."""
         self.errors.append({"row": row_num, "error": error})
+
+    def add_warning(self, row_num: int, code: str):
+        """Add a non-blocking import warning."""
+        self.warnings.append({"row": row_num, "code": code})
 
     def to_dict(self):
         """Convert to dictionary."""
@@ -90,6 +67,7 @@ class ImportResult:
             "records_skipped": self.records_skipped,
             "items_skipped": self.items_skipped,
             "errors": self.errors,
+            "warnings": self.warnings,
             "total_rows": self.records_created + self.records_skipped,
         }
 

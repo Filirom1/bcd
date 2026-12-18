@@ -4,12 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Breaking:** catalogue search now uses the CQL POST API instead of the removed legacy GET search and search parameters; legacy CLI search options and `catalog transform` were removed, and BCD catalogue CSV files use canonical CQL field headers.
+- **Breaking:** Usage report requests with unsupported legacy query parameters now return HTTP 422 instead of silently ignoring those filters. Rebuild usage snapshots after upgrading if their schema is older than the current version.
+- Added CQL search to the catalogue and inventory, including POST inventory search for long queries and barcode lists.
+- CQL boolean operators are `AND`, `OR`, and `NOT`; French words remain ordinary search text, including next to CQL clauses.
+- Catalogue and Usage CQL now share field metadata and hybrid-query preparation; the Usage UI keeps CQL together with the derived filter metadata used by its controls.
+- Catalogue CSV import requires canonical column names and ignores empty headers without shifting later columns.
+- Older BCD catalog exports remain importable through a separately selected format; the native CSV importer stays strict.
+- Catalogue CSV exports include the configured barcode prefix in `bcd.barcode` values.
+- Usage CQL now supports independent repeated text-field conditions and discrete publication-year alternatives joined with `OR`.
 - Export selected catalog records.
 - Added asynchronous SRU/Z39.50 catalog clients and shared MARC parsing for BnF and SUDOC.
 - Added configurable external providers, ISSN Portal lookup, and catalog reference links.
 - New catalog forms leave the language unset.
 - Added configurable SPARQL catalog search for BnF and Wikidata.
 - Google Books title searches use the configured language.
+- Added CQL search support to the usage report, with field suggestions and shareable queries.
+- Usage CQL requires `OR` to include records with missing dates alongside a date range; `AND` is rejected because it cannot express that selection.
+- Catalog imports now report when a bibliographic record is imported without a copy because `bcd.barcode` is missing.
 
 ## [1.8.0]
 

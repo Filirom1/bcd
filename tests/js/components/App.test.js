@@ -129,11 +129,14 @@ describe('App', () => {
     it('routes the global edit-modal enrichment request into the active CatalogPage workflow', async () => {
         globalThis.__testRoute.name = 'checkout';
         vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
-            if (endpoint === '/catalog/locations') return { locations: [] };
+            if (endpoint === '/catalog/cql/schema') return { indexes: [], aliases: {}, barcodePrefixes: [] };
+            throw new Error(`Unexpected GET request: ${endpoint}`);
+        });
+        vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => {
             if (endpoint === '/catalog/bibliographic/search') {
                 return { items: [{ id: 42, title: 'Test record' }], total: 1, limit: 10, offset: 0 };
             }
-            throw new Error(`Unexpected GET request: ${endpoint}`);
+            return {};
         });
         const catalog = shallowMount(CatalogPage);
         mountedWrappers.push(catalog);

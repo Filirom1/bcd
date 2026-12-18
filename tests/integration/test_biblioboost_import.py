@@ -71,3 +71,27 @@ def test_biblioboost_api_rejects_missing_inventory_without_importing(db_session)
     assert exc.value.status_code == 400
     assert db_session.query(BibliographicRecord).count() == 0
     assert db_session.query(Item).count() == 0
+
+
+def test_legacy_bcd_format_is_explicitly_listed_and_importable(db_session):
+    content = (
+        "dc.title,dc.source,dc.coverage,item.id\n" "Ancien export,Classe CE1,CE1,OLD-001\n"
+    ).encode("utf-8")
+
+    importers = {entry["name"] for entry in list_importers()["importers"]}
+    assert "legacy_bcd" in importers
+    result = asyncio.run(
+        import_catalog(
+            file=UploadFile(filename="old-bcd-export.csv", file=io.BytesIO(content)),
+            format="legacy_bcd",
+            db=db_session,
+        )
+    )
+
+    assert result["errors"] == []
+    assert result["records_created"] == 1
+    assert result["items_created"] == 1
+    record = db_session.query(BibliographicRecord).one()
+    assert record.collection == "Classe CE1"
+    assert record.level == "CE1"
+    assert record.country_code is None

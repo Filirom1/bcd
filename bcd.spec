@@ -112,6 +112,11 @@ hiddenimports = [
     'bcd_converters.catalog.biblioboost_to_dublin_core',
     'bcd_converters.onde_to_bcd_borrowers',
     'bcd_converters.xls_classes_to_csv',
+    # Catalog provider discovery imports MARC utilities dynamically.
+    'marc_records',
+    'async_sparql',
+    'async_sru',
+    'async_z3950',
     # Native webview window (uses OS WebView2/WebKit — no bundled browser)
     'webview',
     'webview.util',
@@ -127,6 +132,8 @@ hiddenimports = [
 
 # Data files to include in the bundle
 datas = [
+    # Usage CQL aliases are loaded with importlib.resources at runtime.
+    ('src/shared/cql_locales.json', 'src/shared'),
     # stopwordsiso loads its JSON database with pathlib at runtime rather than
     # through an import, so PyInstaller does not discover it automatically.
     # Keep the package data in its original package-relative location.
@@ -158,9 +165,17 @@ datas = [
 # Collect all Python source files
 a = Analysis(
     ['src/bcd_api/main.py'],
-    pathex=['.'],
+    pathex=[
+        '.',
+        'libs/marc-records/src',
+        'libs/async-sparql/src',
+        'libs/async-sru/src',
+        'libs/async-z3950/src',
+    ],
     binaries=[],
     datas=datas,
+    # PLY's CQL lexer and parser use grammar docstrings at runtime.
+    optimize=0,
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},

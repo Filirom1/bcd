@@ -53,11 +53,17 @@ def test_normalize_item_id():
     assert normalize_item_id(" 1234 ") == "1234"
     assert normalize_item_id("BC-1234", prefix="BC-") == "1234"
     assert normalize_item_id("BC-1234", prefix="  ") == "BC-1234"
+    assert normalize_item_id("OLD-1234", prefix="NEW- OLD-") == "1234"
 
 
 def test_item_id_search_values_accepts_prefixed_and_raw_values():
     assert item_id_search_values(".787", prefix=".") == {".787", "787"}
     assert item_id_search_values("787", prefix=".") == {".787", "787"}
+    assert item_id_search_values("OLD-787", prefix="NEW- OLD-") == {
+        "OLD-787",
+        "NEW-787",
+        "787",
+    }
 
 
 def test_validate_item_id_available():

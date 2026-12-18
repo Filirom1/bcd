@@ -6,6 +6,7 @@ from typing import Optional
 
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from ...models.bibliographic_record import BibliographicRecord
 from ...models.item import Item
@@ -51,6 +52,7 @@ def build_item_search_query(
     since_date: Optional[date] = None,
     never_borrowed: Optional[bool] = None,
     loanable: Optional[bool] = None,
+    cql_filter: ColumnElement[bool] | None = None,
 ):
     """
     Constructs the base SQLAlchemy query with all filters applied.
@@ -166,6 +168,9 @@ def build_item_search_query(
     # The cached item timestamp may be missing for imported and archived loans.
     if never_borrowed:
         query = query.filter(circ_subquery.c.item_id.is_(None))
+
+    if cql_filter is not None:
+        query = query.filter(cql_filter)
 
     query = query.add_columns(
         BibliographicRecord.subtitle,

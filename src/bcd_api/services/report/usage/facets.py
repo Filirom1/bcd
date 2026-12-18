@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..periods import resolve_report_period
 from ._common import (
+    EXCLUDED_FILTER_FIELDS,
     FACET_FIELDS,
     GROUP_FIELDS,
     MAX_FILTER_VALUES,
@@ -19,6 +20,13 @@ from ._common import (
     _search_tokens,
     _selected_values,
     _snapshot_filter_clause,
+    _validate_search_field_conditions,
+    _validate_search_fields_all,
+    _validate_search_fields_any,
+    _validate_search_fields_equal,
+    _validate_search_fields_exact,
+    _validate_search_fields_exact_none,
+    _validate_search_fields_none,
     normalize_label,
     normalize_search_text,
 )
@@ -30,7 +38,25 @@ def get_usage_facet_options(
     *,
     search: str = "",
     report_search: str | None = None,
-    barcodes: list[str] | None = None,
+    report_search_any: list[str] | None = None,
+    report_search_any_groups: list[dict[str, Any]] | None = None,
+    search_fields_any: dict[str, list[str]] | None = None,
+    search_fields_any_groups: list[dict[str, list[str]]] | None = None,
+    search_fields_all: dict[str, list[str]] | None = None,
+    search_field_conditions: list[dict[str, Any]] | None = None,
+    search_fields_equal: dict[str, list[str]] | None = None,
+    search_fields_exact: dict[str, list[str]] | None = None,
+    search_fields_none: dict[str, list[str]] | None = None,
+    search_fields_exact_none: dict[str, list[str]] | None = None,
+    exclude_filters: dict[str, list[str]] | None = None,
+    title_search: str | None = None,
+    barcode_constraints: list[list[str]] | None = None,
+    barcode_exclusions: list[list[str]] | None = None,
+    publication_year_not_equal: list[float] | None = None,
+    acquired_not_equal: list[date] | None = None,
+    crew_score_not_equal: list[float] | None = None,
+    reader_age_not_equal: list[int] | None = None,
+    scope_barcodes: list[str] | None = None,
     limit: int = 100,
     offset: int = 0,
     shelf: list[str] | None = None,
@@ -48,6 +74,9 @@ def get_usage_facet_options(
     include_missing_publication_year: bool = False,
     include_missing_acquisition_date: bool = False,
     only_missing_last_inventoried_at: bool = False,
+    only_present_publication_year: bool = False,
+    only_present_acquisition_date: bool = False,
+    only_present_last_inventoried_at: bool = False,
     language: str | None = None,
     condition: str | None = None,
     report_period: str = "all",
@@ -115,6 +144,19 @@ def get_usage_facet_options(
     if group_by not in GROUP_FIELDS:
         raise ValueError("Unsupported grouping")
     _search_tokens(report_search)
+    for term in report_search_any or []:
+        _search_tokens(term)
+    for group in report_search_any_groups or []:
+        for term in group.get("values", []):
+            _search_tokens(term)
+    _validate_search_fields_any(search_fields_any)
+    _validate_search_fields_all(search_fields_all)
+    _validate_search_field_conditions(search_field_conditions)
+    _validate_search_fields_equal(search_fields_equal)
+    _validate_search_fields_exact(search_fields_exact)
+    _validate_search_fields_none(search_fields_none)
+    _validate_search_fields_exact_none(search_fields_exact_none)
+    _search_tokens(title_search)
     filters = {
         "shelf": _selected_values(shelf),
         "medium_type": _selected_values(medium_type),
@@ -123,12 +165,17 @@ def get_usage_facet_options(
         "author": _selected_values(author),
         "collection": _selected_values(collection),
     }
+    if set(exclude_filters or {}) - EXCLUDED_FILTER_FIELDS:
+        raise ValueError("Unsupported excluded CQL field")
+    excluded_values = {
+        key: _selected_values(values) for key, values in (exclude_filters or {}).items()
+    }
     if any(len(values) > MAX_FILTER_VALUES for values in filters.values()):
         raise ValueError(f"At most {MAX_FILTER_VALUES} values may be selected per filter")
-    barcodes = sorted(
-        {str(barcode).strip() for barcode in (barcodes or []) if str(barcode).strip()}
+    scope_barcodes = sorted(
+        {str(barcode).strip() for barcode in (scope_barcodes or []) if str(barcode).strip()}
     )
-    if len(barcodes) > 10000:
+    if len(scope_barcodes) > 10000:
         raise ValueError("At most 10000 barcodes may be selected")
     filters.pop(field, None)
     if field == "language":
@@ -147,6 +194,17 @@ def get_usage_facet_options(
     )
     facet_crew_score_min = None if field == "crew_score" else crew_score_min
     facet_crew_score_max = None if field == "crew_score" else crew_score_max
+    facet_publication_year_not_equal = (
+        None if field == "publication_year" else publication_year_not_equal
+    )
+    facet_acquired_not_equal = None if field == "acquisition_year" else acquired_not_equal
+    facet_crew_score_not_equal = None if field == "crew_score" else crew_score_not_equal
+    facet_missing_last_inventoried = (
+        False if field == "last_inventoried_at" else only_missing_last_inventoried_at
+    )
+    facet_present_last_inventoried = (
+        False if field == "last_inventoried_at" else only_present_last_inventoried_at
+    )
     from ..usage_snapshot import get_usage_snapshot_status, usage_analytics_connection
 
     snapshot_status = _snapshot_status or get_usage_snapshot_status(db)
@@ -163,17 +221,44 @@ def get_usage_facet_options(
     facts_table = "main.bcd_usage_facts"
     where_sql, where_params = _snapshot_filter_clause(
         filters,
+        exclude_filters=excluded_values,
         publication_year_min=facet_publication_year_min,
         publication_year_max=facet_publication_year_max,
         acquired_from=facet_acquired_from,
         acquired_to=facet_acquired_to,
+        publication_year_not_equal=facet_publication_year_not_equal,
+        acquired_not_equal=facet_acquired_not_equal,
+        crew_score_not_equal=facet_crew_score_not_equal,
+        reader_age_not_equal=reader_age_not_equal,
+        report_start_date=resolved_start,
+        report_end_date=resolved_end,
         include_missing_publication_year=facet_missing_publication_year,
+        only_present_publication_year=(
+            False if field == "publication_year" else only_present_publication_year
+        ),
         include_missing_acquisition_date=facet_missing_acquisition_date,
-        only_missing_last_inventoried_at=only_missing_last_inventoried_at,
+        only_present_acquisition_date=(
+            False if field == "acquisition_year" else only_present_acquisition_date
+        ),
+        only_missing_last_inventoried_at=facet_missing_last_inventoried,
+        only_present_last_inventoried_at=facet_present_last_inventoried,
         language=language,
         condition=condition,
         report_search=report_search,
-        barcodes=barcodes,
+        report_search_any=report_search_any,
+        report_search_any_groups=report_search_any_groups,
+        report_search_fields_any=search_fields_any,
+        report_search_fields_any_groups=search_fields_any_groups,
+        report_search_fields_all=search_fields_all,
+        report_search_field_conditions=search_field_conditions,
+        report_search_fields_equal=search_fields_equal,
+        report_search_fields_exact=search_fields_exact,
+        report_search_fields_none=search_fields_none,
+        report_search_fields_exact_none=search_fields_exact_none,
+        title_search=title_search,
+        barcode_constraints=barcode_constraints,
+        barcode_exclusions=barcode_exclusions,
+        scope_barcodes=scope_barcodes,
     )
     where_params = list(where_params)
     where_sql, where_params = _append_crew_score_criteria(

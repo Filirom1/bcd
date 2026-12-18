@@ -29,9 +29,9 @@ beforeEach(() => {
         return key;
     };
 
-    vi.spyOn(apiClient, 'get').mockImplementation(async (endpoint, params = {}) => {
+    vi.spyOn(apiClient, 'post').mockImplementation(async (endpoint, payload = {}) => {
         if (endpoint === '/catalog/bibliographic/search') {
-            if (params && params.include_items) {
+            if (payload.include_items) {
                 return mockSearchResponse;
             }
             // Return copy without physical_items if include_items is false
@@ -39,6 +39,9 @@ beforeEach(() => {
                 items: mockSearchResponse.items.map(({ physical_items, ...rest }) => rest)
             };
         }
+        return [];
+    });
+    vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
         if (endpoint.includes('/items')) {
             return mockItemsResponse;
         }
@@ -177,7 +180,7 @@ describe('ItemScanner', () => {
 
     it('filters return suggestions to copies that are currently on loan', async () => {
         const returnRecord = { id: 2, title: 'Returned candidate', physical_items: [{ item_id: 'I-2', status: 'available' }] };
-        vi.mocked(apiClient.get).mockResolvedValueOnce({ items: [mockSearchResponse.items[0], returnRecord] });
+        vi.mocked(apiClient.post).mockResolvedValueOnce({ items: [mockSearchResponse.items[0], returnRecord] });
         const wrapper = mount(ItemScanner, { props: { mode: 'return' } });
 
         const results = await wrapper.vm.fetchItems('book', new AbortController().signal);
@@ -222,7 +225,7 @@ describe('ItemScanner', () => {
         expect(html).toContain('catalog.unknown_author');
 
         const error = new Error('offline');
-        vi.mocked(apiClient.get).mockRejectedValue(error);
+        vi.mocked(apiClient.post).mockRejectedValue(error);
         await expect(wrapper.vm.fetchItems('x', new AbortController().signal)).rejects.toBe(error);
     });
 });

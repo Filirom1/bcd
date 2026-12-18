@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..periods import resolve_report_period
 from ._common import (
+    EXCLUDED_FILTER_FIELDS,
     GROUP_FIELDS,
     MAX_FILTER_VALUES,
     SNAPSHOT_PERIOD_COLUMNS,
@@ -19,6 +20,13 @@ from ._common import (
     _search_tokens,
     _selected_values,
     _snapshot_filter_clause,
+    _validate_search_field_conditions,
+    _validate_search_fields_all,
+    _validate_search_fields_any,
+    _validate_search_fields_equal,
+    _validate_search_fields_exact,
+    _validate_search_fields_exact_none,
+    _validate_search_fields_none,
     normalize_label,
 )
 
@@ -144,13 +152,17 @@ def _filter_title_rotation_rows(
 def _filter_metric_rows(
     rows: list[dict[str, Any]],
     metric_ranges: dict[str, tuple[float | None, float | None]],
+    metric_not_equal: dict[str, list[float]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     active_ranges = {
         field: bounds
         for field, bounds in metric_ranges.items()
         if any(v is not None for v in bounds)
     }
-    if not active_ranges:
+    active_exclusions = {
+        field: values for field, values in (metric_not_equal or {}).items() if values
+    }
+    if not active_ranges and not active_exclusions:
         return rows, None
     filtered = [
         row
@@ -160,6 +172,10 @@ def _filter_metric_rows(
             and (minimum is None or row[field] >= minimum)
             and (maximum is None or row[field] <= maximum)
             for field, (minimum, maximum) in active_ranges.items()
+        )
+        and all(
+            row.get(field) is None or all(row[field] != excluded for excluded in values)
+            for field, values in active_exclusions.items()
         )
     ]
     copy_count = sum(row["copy_count"] for row in filtered)
@@ -191,6 +207,7 @@ def _get_snapshot_usage_report(
     start_date: date | None,
     end_date: date | None,
     filter_values: dict[str, set[str]],
+    exclude_filter_values: dict[str, set[str]],
     publication_year_min: int | None,
     publication_year_max: int | None,
     acquired_from: date | None,
@@ -203,10 +220,31 @@ def _get_snapshot_usage_report(
     crew_score_min: int | None,
     crew_score_max: int | None,
     report_search: str | None,
-    barcodes: list[str] | None,
+    report_search_any: list[str] | None,
+    report_search_any_groups: list[dict[str, Any]] | None,
+    report_search_fields_any: dict[str, list[str]] | None,
+    report_search_fields_any_groups: list[dict[str, list[str]]] | None,
+    report_search_fields_all: dict[str, list[str]] | None,
+    report_search_field_conditions: list[dict[str, Any]] | None,
+    report_search_fields_equal: dict[str, list[str]] | None,
+    report_search_fields_exact: dict[str, list[str]] | None,
+    report_search_fields_none: dict[str, list[str]] | None,
+    report_search_fields_exact_none: dict[str, list[str]] | None,
+    title_search: str | None,
+    barcode_constraints: list[list[str]] | None,
+    barcode_exclusions: list[list[str]] | None,
+    scope_barcodes: list[str] | None,
+    publication_year_not_equal: list[float] | None,
+    acquired_not_equal: list[date] | None,
+    crew_score_not_equal: list[float] | None,
+    reader_age_not_equal: list[int] | None,
+    only_present_publication_year: bool,
+    only_present_acquisition_date: bool,
+    only_present_last_inventoried_at: bool,
     rotation_min: float | None,
     rotation_max: float | None,
     metric_ranges: dict[str, tuple[float | None, float | None]],
+    metric_not_equal: dict[str, list[float]],
     sort_by: str,
     direction: str,
     limit: int | None,
@@ -268,6 +306,7 @@ def _get_snapshot_usage_report(
         loan_column, last_column = ("loans_reader_age", "last_reader_age")
     where_sql, where_params = _snapshot_filter_clause(
         filter_values,
+        exclude_filters=exclude_filter_values,
         publication_year_min=publication_year_min,
         publication_year_max=publication_year_max,
         acquired_from=acquired_from,
@@ -275,10 +314,32 @@ def _get_snapshot_usage_report(
         include_missing_publication_year=include_missing_publication_year,
         include_missing_acquisition_date=include_missing_acquisition_date,
         only_missing_last_inventoried_at=only_missing_last_inventoried_at,
+        only_present_publication_year=only_present_publication_year,
+        only_present_acquisition_date=only_present_acquisition_date,
+        only_present_last_inventoried_at=only_present_last_inventoried_at,
         language=language,
         condition=condition,
         report_search=report_search,
-        barcodes=barcodes,
+        report_search_any=report_search_any,
+        report_search_any_groups=report_search_any_groups,
+        report_search_fields_any=report_search_fields_any,
+        report_search_fields_any_groups=report_search_fields_any_groups,
+        report_search_fields_all=report_search_fields_all,
+        report_search_field_conditions=report_search_field_conditions,
+        report_search_fields_equal=report_search_fields_equal,
+        report_search_fields_exact=report_search_fields_exact,
+        report_search_fields_none=report_search_fields_none,
+        report_search_fields_exact_none=report_search_fields_exact_none,
+        title_search=title_search,
+        barcode_constraints=barcode_constraints,
+        barcode_exclusions=barcode_exclusions,
+        scope_barcodes=scope_barcodes,
+        publication_year_not_equal=publication_year_not_equal,
+        acquired_not_equal=acquired_not_equal,
+        crew_score_not_equal=crew_score_not_equal,
+        reader_age_not_equal=reader_age_not_equal,
+        report_start_date=start_date,
+        report_end_date=end_date,
     )
     where_params = list(where_params)
     where_sql, where_params = _append_crew_score_criteria(
@@ -321,6 +382,7 @@ def _get_snapshot_usage_report(
     ) and not include_missing_acquisition_date:
         no_acquisition_sql, no_acquisition_params = _snapshot_filter_clause(
             filter_values,
+            exclude_filters=exclude_filter_values,
             publication_year_min=publication_year_min,
             publication_year_max=publication_year_max,
             acquired_from=None,
@@ -331,7 +393,27 @@ def _get_snapshot_usage_report(
             language=language,
             condition=condition,
             report_search=report_search,
-            barcodes=barcodes,
+            report_search_any=report_search_any,
+            report_search_any_groups=report_search_any_groups,
+            report_search_fields_any=report_search_fields_any,
+            report_search_fields_any_groups=report_search_fields_any_groups,
+            report_search_fields_all=report_search_fields_all,
+            report_search_field_conditions=report_search_field_conditions,
+            report_search_fields_equal=report_search_fields_equal,
+            report_search_fields_exact=report_search_fields_exact,
+            report_search_fields_none=report_search_fields_none,
+            report_search_fields_exact_none=report_search_fields_exact_none,
+            title_search=title_search,
+            barcode_constraints=barcode_constraints,
+            barcode_exclusions=barcode_exclusions,
+            scope_barcodes=scope_barcodes,
+            publication_year_not_equal=publication_year_not_equal,
+            crew_score_not_equal=crew_score_not_equal,
+            reader_age_not_equal=reader_age_not_equal,
+            report_start_date=start_date,
+            report_end_date=end_date,
+            only_present_publication_year=only_present_publication_year,
+            only_present_last_inventoried_at=only_present_last_inventoried_at,
             include_acquisition=False,
         )
         no_acquisition_sql, no_acquisition_params = _append_crew_score_criteria(
@@ -351,6 +433,7 @@ def _get_snapshot_usage_report(
                 rotation_parameters.append(rotation_max)
             rotation_scope_where, rotation_scope_params = _snapshot_filter_clause(
                 filter_values,
+                exclude_filters=exclude_filter_values,
                 publication_year_min=publication_year_min,
                 publication_year_max=publication_year_max,
                 acquired_from=None,
@@ -361,7 +444,27 @@ def _get_snapshot_usage_report(
                 language=language,
                 condition=condition,
                 report_search=report_search,
-                barcodes=barcodes,
+                report_search_any=report_search_any,
+                report_search_any_groups=report_search_any_groups,
+                report_search_fields_any=report_search_fields_any,
+                report_search_fields_any_groups=report_search_fields_any_groups,
+                report_search_fields_all=report_search_fields_all,
+                report_search_field_conditions=report_search_field_conditions,
+                report_search_fields_equal=report_search_fields_equal,
+                report_search_fields_exact=report_search_fields_exact,
+                report_search_fields_none=report_search_fields_none,
+                report_search_fields_exact_none=report_search_fields_exact_none,
+                title_search=title_search,
+                barcode_constraints=barcode_constraints,
+                barcode_exclusions=barcode_exclusions,
+                scope_barcodes=scope_barcodes,
+                publication_year_not_equal=publication_year_not_equal,
+                crew_score_not_equal=crew_score_not_equal,
+                reader_age_not_equal=reader_age_not_equal,
+                report_start_date=start_date,
+                report_end_date=end_date,
+                only_present_publication_year=only_present_publication_year,
+                only_present_last_inventoried_at=only_present_last_inventoried_at,
                 include_acquisition=False,
                 alias="r",
             )
@@ -381,7 +484,7 @@ def _get_snapshot_usage_report(
 
         metric_filter_active = any(
             bound is not None for bounds in metric_ranges.values() for bound in bounds
-        )
+        ) or any(metric_not_equal.values())
         if rotation_min is not None or rotation_max is not None or metric_filter_active:
             group_key_expression = {
                 "item": "CAST(f.item_pk AS TEXT)",
@@ -658,7 +761,7 @@ def _get_snapshot_usage_report(
     rows, rotation_scope = _filter_title_rotation_rows(
         rows, rotation_min=rotation_min, rotation_max=rotation_max
     )
-    rows, metric_scope = _filter_metric_rows(rows, metric_ranges)
+    rows, metric_scope = _filter_metric_rows(rows, metric_ranges, metric_not_equal)
     if metric_scope is not None:
         rotation_scope = metric_scope
     if rotation_scope is not None:
@@ -803,10 +906,32 @@ def get_usage_report(
     include_missing_publication_year: bool = False,
     include_missing_acquisition_date: bool = False,
     only_missing_last_inventoried_at: bool = False,
+    only_present_publication_year: bool = False,
+    only_present_acquisition_date: bool = False,
+    only_present_last_inventoried_at: bool = False,
     language: str | None = None,
     condition: str | None = None,
     search: str | None = None,
-    barcodes: list[str] | None = None,
+    search_any: list[str] | None = None,
+    search_any_groups: list[dict[str, Any]] | None = None,
+    search_fields_any: dict[str, list[str]] | None = None,
+    search_fields_any_groups: list[dict[str, list[str]]] | None = None,
+    search_fields_all: dict[str, list[str]] | None = None,
+    search_field_conditions: list[dict[str, Any]] | None = None,
+    search_fields_equal: dict[str, list[str]] | None = None,
+    search_fields_exact: dict[str, list[str]] | None = None,
+    search_fields_none: dict[str, list[str]] | None = None,
+    search_fields_exact_none: dict[str, list[str]] | None = None,
+    exclude_filters: dict[str, list[str]] | None = None,
+    title_search: str | None = None,
+    barcode_constraints: list[list[str]] | None = None,
+    barcode_exclusions: list[list[str]] | None = None,
+    publication_year_not_equal: list[float] | None = None,
+    acquired_not_equal: list[date] | None = None,
+    crew_score_not_equal: list[float] | None = None,
+    reader_age_not_equal: list[int] | None = None,
+    metric_not_equal: dict[str, list[float]] | None = None,
+    scope_barcodes: list[str] | None = None,
     sort_by: str = "rotation",
     direction: str = "desc",
     limit: int | None = 50,
@@ -817,10 +942,23 @@ def get_usage_report(
 ) -> dict[str, Any]:
     """Return complete aggregates for a filtered subset, then paginate groups."""
     _search_tokens(search)
-    barcodes = sorted(
-        {str(barcode).strip() for barcode in (barcodes or []) if str(barcode).strip()}
+    for term in search_any or []:
+        _search_tokens(term)
+    for group in search_any_groups or []:
+        for term in group.get("values", []):
+            _search_tokens(term)
+    _validate_search_fields_any(search_fields_any)
+    _validate_search_fields_all(search_fields_all)
+    _validate_search_field_conditions(search_field_conditions)
+    _validate_search_fields_equal(search_fields_equal)
+    _validate_search_fields_exact(search_fields_exact)
+    _validate_search_fields_none(search_fields_none)
+    _validate_search_fields_exact_none(search_fields_exact_none)
+    _search_tokens(title_search)
+    scope_barcodes = sorted(
+        {str(barcode).strip() for barcode in (scope_barcodes or []) if str(barcode).strip()}
     )
-    if len(barcodes) > 10000:
+    if len(scope_barcodes) > 10000:
         raise ValueError("At most 10000 barcodes may be selected")
     if group_by not in GROUP_FIELDS:
         raise ValueError("Unsupported group_by")
@@ -888,11 +1026,23 @@ def get_usage_report(
             raise ValueError(f"Invalid {field} range")
         if minimum is not None and maximum is not None and minimum > maximum:
             raise ValueError(f"Invalid {field} range")
+    metric_not_equal = metric_not_equal or {}
+    metric_not_equal_limits = {**metric_limits, "rotation": 10000}
+    if set(metric_not_equal) - set(metric_not_equal_limits):
+        raise ValueError("Unsupported metric not-equal field")
+    for field, values in metric_not_equal.items():
+        if any(
+            not isfinite(value) or value < 0 or value > metric_not_equal_limits[field]
+            for value in values
+        ):
+            raise ValueError(f"Invalid {field} not-equal value")
     if (
         any(value is not None for bounds in metric_ranges.values() for value in bounds)
-        and group_by == "author"
-    ):
+        or any(metric_not_equal.values())
+    ) and group_by == "author":
         raise ValueError("Metric ranges are unavailable for overlapping author groups")
+    if metric_not_equal.get("rotation") and group_by != "title":
+        raise ValueError("Rotation filters require title grouping")
     if crew_score_min is not None and not 0 <= crew_score_min <= 9:
         raise ValueError("Invalid CREW score range")
     if crew_score_max is not None and not 0 <= crew_score_max <= 9:
@@ -903,9 +1053,13 @@ def get_usage_report(
         and crew_score_min > crew_score_max
     ):
         raise ValueError("Invalid CREW score range")
-    if (crew_score_min is not None or crew_score_max is not None) and group_by != "item":
+    if (
+        crew_score_min is not None or crew_score_max is not None or crew_score_not_equal
+    ) and group_by != "item":
         raise ValueError("CREW score ranges require item grouping")
-    if only_missing_last_inventoried_at and group_by != "item":
+    if (
+        only_missing_last_inventoried_at or only_present_last_inventoried_at
+    ) and group_by != "item":
         raise ValueError("Missing-inventory filtering requires item grouping")
 
     filter_values = {
@@ -915,6 +1069,11 @@ def get_usage_report(
         "target_audience": _selected_values(target_audience),
         "author": _selected_values(author),
         "collection": _selected_values(collection),
+    }
+    if set(exclude_filters or {}) - EXCLUDED_FILTER_FIELDS:
+        raise ValueError("Unsupported excluded CQL field")
+    exclude_filter_values = {
+        field: _selected_values(values) for field, values in (exclude_filters or {}).items()
     }
     if any(len(values) > MAX_FILTER_VALUES for values in filter_values.values()):
         raise ValueError(f"At most {MAX_FILTER_VALUES} values may be selected per filter")
@@ -945,6 +1104,7 @@ def get_usage_report(
             start_date=resolved_start,
             end_date=resolved_end,
             filter_values=filter_values,
+            exclude_filter_values=exclude_filter_values,
             publication_year_min=publication_year_min,
             publication_year_max=publication_year_max,
             acquired_from=acquired_from,
@@ -952,15 +1112,36 @@ def get_usage_report(
             include_missing_publication_year=include_missing_publication_year,
             include_missing_acquisition_date=include_missing_acquisition_date,
             only_missing_last_inventoried_at=only_missing_last_inventoried_at,
+            only_present_publication_year=only_present_publication_year,
+            only_present_acquisition_date=only_present_acquisition_date,
+            only_present_last_inventoried_at=only_present_last_inventoried_at,
             language=language,
             condition=condition,
             crew_score_min=crew_score_min,
             crew_score_max=crew_score_max,
             report_search=search,
-            barcodes=barcodes,
+            report_search_any=search_any,
+            report_search_any_groups=search_any_groups,
+            report_search_fields_any=search_fields_any,
+            report_search_fields_any_groups=search_fields_any_groups,
+            report_search_fields_all=search_fields_all,
+            report_search_field_conditions=search_field_conditions,
+            report_search_fields_equal=search_fields_equal,
+            report_search_fields_exact=search_fields_exact,
+            report_search_fields_none=search_fields_none,
+            report_search_fields_exact_none=search_fields_exact_none,
+            title_search=title_search,
+            barcode_constraints=barcode_constraints,
+            barcode_exclusions=barcode_exclusions,
+            scope_barcodes=scope_barcodes,
+            publication_year_not_equal=publication_year_not_equal,
+            acquired_not_equal=acquired_not_equal,
+            crew_score_not_equal=crew_score_not_equal,
+            reader_age_not_equal=reader_age_not_equal,
             rotation_min=rotation_min,
             rotation_max=rotation_max,
             metric_ranges=metric_ranges,
+            metric_not_equal=metric_not_equal,
             sort_by=sort_by,
             direction=direction,
             limit=limit,

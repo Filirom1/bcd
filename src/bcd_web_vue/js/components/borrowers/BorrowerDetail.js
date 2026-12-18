@@ -765,9 +765,10 @@ export default {
             holdSearchLoading.value = true;
             holdFormMessage.value = null;
             try {
-                const data = await apiClient.get(
+                const data = await apiClient.post(
                     '/catalog/bibliographic/search',
-                    { q, limit: 6 },
+                    { cql: q, limit: 6 },
+                    {},
                     { skipGlobalLoading: true }
                 );
                 const normalized = normalizeCollection(data);

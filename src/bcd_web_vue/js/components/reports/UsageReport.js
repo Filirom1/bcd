@@ -12,7 +12,16 @@ import ComparisonMetricCell from './ComparisonMetricCell.js';
 import BreakdownPanel from './BreakdownPanel.js';
 import PubYearPanel from './PubYearPanel.js';
 import MetricDistributionPanel from './MetricDistributionPanel.js';
+import CqlQueryEditor from './CqlQueryEditor.js';
 import { printPaginatedSelection } from '../../utils/printSelection.js';
+import { buildUsageCql } from '../../utils/usageCql.js';
+import {
+    queryValue,
+    readRouteQuery,
+    routeQueryString,
+    writeRouteQuery,
+} from '../../utils/routeQueryState.js';
+import { useAppState } from '../../composables/useAppState.js';
 import AdminDropdown from '../admin/AdminDropdown.js';
 import {
     consumeSelectionTransfer, navigateWithSelectionTransfer, withoutSelectionTransfer,
@@ -28,6 +37,31 @@ const isSnapshotOlderThanPromptAge = builtAt => {
 };
 const COLUMN_PREFERENCES_KEY = 'bcd_usage_columns';
 const FACET_PANEL_PREFERENCES_KEY = 'bcd_usage_facet_panels';
+const USAGE_CSV_CQL_GROUP_KEYS = {
+    title: 'dc.title',
+    item: 'bcd.barcode',
+    shelf: 'bcd.shelf',
+    medium_type: 'dc.type',
+    level: 'bcd.level',
+    target_audience: 'bcd.targetAudience',
+    author: 'dc.creator',
+    collection: 'bcd.collection',
+};
+const USAGE_CSV_CQL_COLUMN_KEYS = {
+    copy_count: 'stats.copyCount',
+    loan_count: 'stats.loanCount',
+    rotation: 'stats.rotation',
+    loan_share: 'stats.loanShare',
+    holdings_share: 'stats.holdingsShare',
+    inactive_proportion: 'stats.inactiveProportion',
+    title: 'dc.title',
+    crew_score: 'bcd.crewScore',
+    condition: 'bcd.condition',
+    shelf_location: 'bcd.shelf',
+    acquisition_date: 'bcd.acquired',
+    last_inventoried_at: 'bcd.lastInventoried',
+    publication_year: 'dc.date',
+};
 const FACET_PANEL_IDS = ['shelf', 'medium_type', 'collection', 'target_audience', 'level', 'author', 'reader_age', 'language', 'condition', 'last_inventory', 'rotation', 'publication_year', 'acquisition_year'];
 const METRIC_FACET_KEYS = ['copy_count', 'loan_count', 'loan_count_730d', 'loan_count_all', 'rotation_730d', 'rotation', 'loan_share', 'holdings_share', 'inactive_proportion', 'crew_score'];
 const DEFAULT_FACET_PANELS = {
@@ -61,9 +95,10 @@ const COMPARISON_COLUMN_KEYS = new Set([
 ]);
 export default defineComponent({
     name: 'UsageReport',
-    components: { AdminDropdown, AutocompleteInput, BreakdownPanel, ComparisonMetricCell, DataTable, MetricDistributionPanel, Pagination, PubYearPanel, ReportHeader, RecordCell },
+    components: { AdminDropdown, AutocompleteInput, BreakdownPanel, ComparisonMetricCell, CqlQueryEditor, DataTable, MetricDistributionPanel, Pagination, PubYearPanel, ReportHeader, RecordCell },
     setup() {
         const { t, locale } = useI18n();
+        const { settings } = useAppState();
         const route = VueRouter.useRoute();
         const router = VueRouter.useRouter();
         const comparisonMode = ref('none');
@@ -111,13 +146,61 @@ export default defineComponent({
         const page = ref(0);
         const pageSize = ref(PAGE_SIZE);
         const reportSearch = ref('');
-        const draftReportSearch = ref('');
+        const reportSearchMode = ref('any');
+        const emptyCqlState = () => ({
+            titleSearch: '',
+            text: '',
+            draftText: '',
+            searchFields: {
+                any: {}, anyGroups: [], all: {}, equal: {}, exact: {}, none: {}, exactNone: {}, conditions: [],
+            },
+            searchAnyGroups: [],
+            notEqualConstraints: [],
+            strictBounds: {},
+            scopedBarcodes: [],
+            barcodeConstraints: [],
+        });
+        const cqlState = reactive(emptyCqlState());
+        const stateRef = key => computed({
+            get: () => cqlState[key],
+            set: value => { cqlState[key] = value; },
+        });
+        const cqlTitleSearch = stateRef('titleSearch');
+        const cqlText = stateRef('text');
+        const draftCqlText = stateRef('draftText');
+        const cqlEditorRef = ref(null);
+        const cqlError = ref(false);
+        const cqlErrorDetail = ref('');
+        const cqlSchema = ref({ indexes: [], aliases: {} });
+        const cqlSearchFields = stateRef('searchFields');
+        const cqlSearchAnyGroups = stateRef('searchAnyGroups');
+        const cqlNotEqualConstraints = stateRef('notEqualConstraints');
+        const cqlStrictBounds = stateRef('strictBounds');
+        const cqlSearchFieldIndexes = computed(() => Object.fromEntries(
+            (cqlSchema.value.indexes || [])
+                .filter(index => index.searchKey)
+                .map(index => [index.searchKey, index.index]),
+        ));
+        const cqlSearchFieldOptions = computed(() => Object.fromEntries(
+            (cqlSchema.value.indexes || [])
+                .filter(index => index.searchKey)
+                .map(index => [index.searchKey, index.optionField]),
+        ));
         const filters = reactive({ shelf: [], medium_type: [], level: [], target_audience: [], author: [], collection: [], reader_age: [] });
+        const excludeFilters = reactive({ shelf: [], medium_type: [], level: [], target_audience: [], author: [], collection: [], language: [], condition: [] });
         const advanced = reactive({ publication_year_min: '', publication_year_max: '', copy_count_min: '', copy_count_max: '', loan_count_min: '', loan_count_max: '', loan_count_730d_min: '', loan_count_730d_max: '', loan_count_all_min: '', loan_count_all_max: '', rotation_730d_min: '', rotation_730d_max: '', rotation_min: '', rotation_max: '', loan_share_min: '', loan_share_max: '', holdings_share_min: '', holdings_share_max: '', inactive_proportion_min: '', inactive_proportion_max: '', crew_score_min: '', crew_score_max: '', include_missing_publication_year: false, acquired_from: '', acquired_to: '', include_missing_acquisition_date: false, only_missing_last_inventoried_at: false, language: '', condition: '' });
         const draftFilters = reactive({ shelf: [], medium_type: [], level: [], target_audience: [], author: [], collection: [], reader_age: [] });
-        const draftAdvanced = reactive({ publication_year_min: '', publication_year_max: '', copy_count_min: '', copy_count_max: '', loan_count_min: '', loan_count_max: '', loan_count_730d_min: '', loan_count_730d_max: '', loan_count_all_min: '', loan_count_all_max: '', rotation_730d_min: '', rotation_730d_max: '', rotation_min: '', rotation_max: '', loan_share_min: '', loan_share_max: '', holdings_share_min: '', holdings_share_max: '', inactive_proportion_min: '', inactive_proportion_max: '', crew_score_min: '', crew_score_max: '', include_missing_publication_year: false, acquired_from: '', acquired_to: '', include_missing_acquisition_date: false, only_missing_last_inventoried_at: false, language: '', condition: '' });
+        const draftAdvanced = reactive({ ...advanced });
         const searches = reactive(Object.fromEntries(FILTER_FIELDS.map(field => [field, ''])));
         const options = reactive(Object.fromEntries(FACET_OPTION_FIELDS.map(field => [field, []])));
+        const cqlFilterLabels = computed(() => Object.fromEntries(
+            FILTER_FIELDS.map(field => [
+                field,
+                Object.fromEntries(options[field].map(option => [
+                    option.key, option.label ?? option.key,
+                ])),
+            ]),
+        ));
         const facetRequestSignatures = Object.fromEntries(FACET_OPTION_FIELDS.map(field => [field, null]));
         const facetMetric = computed(() => ({
             titles: 'title_count', copies: 'copy_count', loans: 'loan_count',
@@ -381,7 +464,10 @@ export default defineComponent({
         };
         const selectedSort = computed({
             get: () => `${sortBy.value}:${direction.value}`,
-            set: value => { [sortBy.value, direction.value] = value.split(':'); },
+            set: value => {
+                [sortBy.value, direction.value] = value.split(':');
+                rebuildCqlFromControls();
+            },
         });
         const sortColumnKey = computed(() => ({
             label: 'label',
@@ -427,8 +513,86 @@ export default defineComponent({
             ? [{ key: 'selection', label: '', tooltip: t('reports.usage.selectVisibleRows'), sortable: false, width: '3rem', headerClass: 'text-center' }, ...usageColumns.value]
             : usageColumns.value);
         const selectedReportRows = ref(new Map());
-        const scopedBarcodes = ref([]);
-        const draftBarcodeFilter = ref('');
+        const scopedBarcodes = stateRef('scopedBarcodes');
+        const cqlBarcodeConstraints = stateRef('barcodeConstraints');
+        const currentCqlState = (overrides = {}) => ({
+            filters,
+            excludeFilters,
+            advanced,
+            search: reportSearch.value,
+            searchMode: reportSearchMode.value,
+            searchAnyGroups: cqlSearchAnyGroups.value,
+            titleSearch: cqlTitleSearch.value,
+            barcodeConstraints: cqlBarcodeConstraints.value,
+            filterLabels: cqlFilterLabels.value,
+            searchFieldsAny: cqlSearchFields.value.any,
+            searchFieldsAnyGroups: cqlSearchFields.value.anyGroups,
+            searchFieldsAll: cqlSearchFields.value.all,
+            searchFieldConditions: cqlSearchFields.value.conditions,
+            searchFieldsEqual: cqlSearchFields.value.equal,
+            searchFieldsExact: cqlSearchFields.value.exact,
+            searchFieldsNone: cqlSearchFields.value.none,
+            searchFieldsExactNone: cqlSearchFields.value.exactNone,
+            notEqualConstraints: cqlNotEqualConstraints.value,
+            searchFieldIndexes: cqlSearchFieldIndexes.value,
+            searchFieldOptions: cqlSearchFieldOptions.value,
+            strictBounds: cqlStrictBounds.value,
+            sortBy: sortBy.value,
+            direction: direction.value,
+            groupBy: groupBy.value,
+            comparisonMode: comparisonMode.value,
+            ...overrides,
+        });
+        const rebuildCqlFromControls = () => {
+            cqlText.value = buildUsageCql(currentCqlState());
+            draftCqlText.value = cqlText.value;
+        };
+        const clearUnsupportedModeFilters = () => {
+            let changed = false;
+            const clearFields = fields => fields.forEach(field => {
+                if (advanced[field] !== '' && advanced[field] != null) changed = true;
+                advanced[field] = '';
+                draftAdvanced[field] = '';
+            });
+            if (groupBy.value !== 'title' || isComparison.value) {
+                clearFields(['rotation_min', 'rotation_max']);
+            }
+            if (!['item', 'title'].includes(groupBy.value)) {
+                clearFields(['rotation_730d_min', 'rotation_730d_max']);
+            }
+            if (groupBy.value !== 'item') {
+                clearFields(['crew_score_min', 'crew_score_max']);
+                if (advanced.only_missing_last_inventoried_at) changed = true;
+                advanced.only_missing_last_inventoried_at = false;
+                draftAdvanced.only_missing_last_inventoried_at = false;
+            }
+            if (isComparison.value) {
+                clearFields([
+                    'loan_count_min', 'loan_count_max', 'rotation_min', 'rotation_max',
+                    'loan_share_min', 'loan_share_max', 'holdings_share_min',
+                    'holdings_share_max', 'inactive_proportion_min', 'inactive_proportion_max',
+                ]);
+            }
+            const unsupportedIndexes = new Set();
+            if (groupBy.value !== 'item') unsupportedIndexes.add('bcd.crewscore');
+            if (groupBy.value !== 'title') unsupportedIndexes.add('stats.rotation');
+            if (isComparison.value) {
+                [
+                    'stats.copycount', 'stats.loancount', 'stats.rotation', 'stats.loanshare',
+                    'stats.loancount730d', 'stats.loancountall', 'stats.rotation730d',
+                    'stats.holdingsshare', 'stats.inactiveproportion',
+                ].forEach(index => unsupportedIndexes.add(index));
+            }
+            const retainedConstraints = cqlNotEqualConstraints.value.filter(
+                ({ index }) => !unsupportedIndexes.has(index.toLowerCase()),
+            );
+            if (retainedConstraints.length !== cqlNotEqualConstraints.value.length) changed = true;
+            cqlNotEqualConstraints.value = retainedConstraints;
+            return changed;
+        };
+        const activeBarcodes = computed(() => [...new Set([
+            ...cqlBarcodeConstraints.value.flat(), ...scopedBarcodes.value,
+        ])]);
         const selectionTransferError = ref(false);
         const getUsageEntityId = row => groupBy.value === 'title' ? row.title_id : row.item_id;
         const selectableVisibleRows = computed(() => rows.value.filter(row => {
@@ -468,34 +632,51 @@ export default defineComponent({
             previousStartDate: previousStartDate.value,
             previousEndDate: previousEndDate.value,
             scopedBarcodes: scopedBarcodes.value,
+            cqlBarcodeConstraints: cqlBarcodeConstraints.value,
+            cqlSearchFields: cqlSearchFields.value,
+            cqlSearchAnyGroups: cqlSearchAnyGroups.value,
+            cqlNotEqualConstraints: cqlNotEqualConstraints.value,
+            cqlStrictBounds: cqlStrictBounds.value,
             filters,
             advanced,
             reportSearch: reportSearch.value,
+            titleSearch: cqlTitleSearch.value,
         }));
         watch(reportSelectionScope, (next, previous) => {
             if (previous !== undefined && next !== previous) clearUsageSelection();
         });
         const selectedUsageRows = computed(() => [...selectedReportRows.value.values()]);
-        const applyBarcodeFilter = () => {
-            scopedBarcodes.value = [...new Set(draftBarcodeFilter.value
-                .split(/[\s,;]+/)
-                .map(barcode => barcode.trim())
-                .filter(Boolean))];
-            page.value = 0;
-        };
         const clearBarcodeFilter = () => {
             scopedBarcodes.value = [];
-            draftBarcodeFilter.value = '';
+            cqlBarcodeConstraints.value = [];
+            rebuildCqlFromControls();
             page.value = 0;
         };
         const handleTransferToCatalog = async () => {
-            const recordIds = [...new Set(selectedUsageRows.value
-                .map(row => Number(row.title_id ?? (groupBy.value === 'title' ? row.key : NaN)))
-                .filter(id => Number.isInteger(id) && id > 0))];
-            if (!recordIds.length) return;
             try {
-                await navigateWithSelectionTransfer(router, {
-                    target: 'catalog', source: 'reports', record_ids: recordIds,
+                let cql;
+                if (groupBy.value === 'item') {
+                    const itemIds = [...new Set(selectedUsageRows.value
+                        .map(row => String(row.item_id ?? row.key ?? '').trim())
+                        .filter(Boolean))].sort();
+                    if (!itemIds.length) return;
+                    const catalogCqlSchema = await apiClient.get('/catalog/cql/schema');
+                    const prefixes = catalogCqlSchema.barcodePrefixes?.length
+                        ? catalogCqlSchema.barcodePrefixes : [''];
+                    cql = `bcd.barcode any ${JSON.stringify(
+                        itemIds.flatMap(id => prefixes.map(prefix => `${prefix}${id}`)).join(' '),
+                    )}`;
+                } else {
+                    const recordIds = [...new Set(selectedUsageRows.value
+                        .map(row => Number(row.title_id ?? row.key))
+                        .filter(id => Number.isInteger(id) && id > 0))]
+                        .sort((left, right) => left - right);
+                    if (!recordIds.length) return;
+                    cql = `bcd.recordId any ${JSON.stringify(recordIds.join(' '))}`;
+                }
+                await router.push({
+                    path: '/catalog',
+                    query: { cql: cql.includes(' OR ') ? `(${cql})` : cql },
                 });
                 selectionTransferError.value = false;
             } catch {
@@ -579,12 +760,14 @@ export default defineComponent({
                 field: 'last_inventory', key: 'missing', label: t('reports.usage.missingValue'),
             }] : []),
             ...(reportSearch.value ? [{ field: 'search', key: reportSearch.value, label: reportSearch.value }] : []),
+            ...(cqlTitleSearch.value ? [{ field: 'title_search', key: cqlTitleSearch.value, label: cqlTitleSearch.value }] : []),
         ]);
         const hasDraftChanges = computed(() => JSON.stringify({
-            filters: draftFilters, advanced: draftAdvanced, search: draftReportSearch.value,
-            start: draftStartDate.value, end: draftEndDate.value,
+            filters: draftFilters, advanced: draftAdvanced,
+            start: draftStartDate.value, end: draftEndDate.value, cql: draftCqlText.value,
         }) !== JSON.stringify({
-            filters, advanced, search: reportSearch.value, start: startDate.value, end: endDate.value,
+            filters, advanced, start: startDate.value, end: endDate.value,
+            cql: cqlText.value,
         }));
         const formatNumber = value => value == null ? '—' : new Intl.NumberFormat(locale.value).format(value);
         const formatRatio = value => value == null ? '—' : new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }).format(value);
@@ -632,6 +815,7 @@ export default defineComponent({
             : t('reports.usage.readerAgeOption', { age: value });
         const filterLabel = field => {
             if (field === 'search') return t('reports.usage.searchReport');
+            if (field === 'title_search') return t('reports.usage.titleSearch');
             if (field === 'rotation') return t('reports.tauxRotation.label');
             if (field === 'crew_score') return t('reports.crew.scoreHistogram');
             const labelKeys = {
@@ -646,41 +830,6 @@ export default defineComponent({
         };
         const activeChipLabel = chip => filterLabel(chip.field === 'metric' ? chip.key : chip.field);
 
-        const routeQueryString = query => JSON.stringify(Object.fromEntries(
-            Object.keys(query || {}).sort().map(key => [key, query[key]])
-        ));
-        const queryValue = value => Array.isArray(value) ? String(value[0] ?? '') : String(value ?? '');
-        const unsupportedHistoricalCriteria = computed(() => {
-            const query = route.query || {};
-            const retiredParameters = [
-                'method', 'crew_method', 'sort_direction', 'taux_rotation_min', 'taux_rotation_max',
-                'pub_year_min', 'pub_year_max', 'acq_year_min', 'acq_year_max',
-                'circulation_count_min', 'circulation_count_max',
-                'min_age_years', 'exclude_periodicals', 'current_start_date', 'current_end_date',
-                'guided_return', 'guided_context', 'acquisition_year', 'cohort_window_days', 'cohort_page', 'period',
-            ];
-            const retiredSortValues = ['title', 'checkout_count', 'total_copies', 'taux_rotation', 'score'];
-            const scoreRangeRequiresItemGrouping = (query.crew_score_min != null || query.crew_score_max != null)
-                && queryValue(query.group_by) !== 'item';
-            const requestedView = queryValue(query.view);
-            const unsupportedView = requestedView && requestedView !== 'usage';
-            const comparisonRequested = ['same_period_last_year', 'custom'].includes(queryValue(query.compare_with));
-            const periodScopedMetrics = ['loan_count', 'rotation', 'loan_share', 'holdings_share', 'inactive_proportion'];
-            const comparisonUnsupportedMetricRange = comparisonRequested
-                && periodScopedMetrics.some(metric => query[`${metric}_min`] != null || query[`${metric}_max`] != null);
-            const comparisonDatesWithoutMode = !comparisonRequested
-                && (query.previous_start_date != null || query.previous_end_date != null);
-            const hasRetiredGuidedState = Object.keys(query).some(key => key.startsWith('guided_'));
-            return retiredParameters.some(key => query[key] != null)
-                || ['week', 'month', 'year', 'school_year_comparison'].includes(queryValue(query.report_period))
-                || retiredSortValues.includes(queryValue(query.sort_by))
-                || scoreRangeRequiresItemGrouping
-                || unsupportedView
-                || comparisonUnsupportedMetricRange
-                || comparisonDatesWithoutMode
-                || hasRetiredGuidedState
-                || (query.compare_with != null && !['none', 'same_period_last_year', 'custom'].includes(queryValue(query.compare_with)));
-        });
         const isIsoDate = value => {
             if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
             const date = new Date(`${value}T00:00:00Z`);
@@ -692,8 +841,140 @@ export default defineComponent({
         const periodBEndInvalid = computed(() => comparisonMode.value === 'custom'
             && (!isIsoDate(previousEndDate.value)
                 || (isIsoDate(previousStartDate.value) && previousStartDate.value > previousEndDate.value)));
-        const readUrlState = () => {
-            const query = route.query || {};
+        const applyCompiledCqlState = (compiled, source = null) => {
+            const strictBounds = compiled._cql_strict_bounds || {};
+            cqlStrictBounds.value = Object.fromEntries(
+                Object.entries(strictBounds).map(([field, bound]) => [field, bound.relation]),
+            );
+            filters.reader_age = Array.isArray(compiled.reader_age) ? [...compiled.reader_age] : [];
+            draftFilters.reader_age = [...filters.reader_age];
+            Object.keys(excludeFilters).forEach(field => {
+                excludeFilters[field] = [...(compiled.exclude_filters?.[field] || [])];
+            });
+            Object.keys(advanced).forEach(field => {
+                if (field.startsWith('include_missing_') || field === 'only_missing_last_inventoried_at') {
+                    advanced[field] = Boolean(compiled[field]);
+                } else {
+                    advanced[field] = compiled[field] ?? '';
+                }
+                draftAdvanced[field] = advanced[field];
+            });
+            Object.entries(strictBounds).forEach(([field, bound]) => {
+                advanced[field] = String(bound.value);
+                draftAdvanced[field] = advanced[field];
+            });
+            const searchGroups = compiled.search_any || [];
+            reportSearch.value = searchGroups.length
+                ? searchGroups.join('\n')
+                : compiled.search || '';
+            reportSearchMode.value = searchGroups.length ? 'lines' : 'all';
+            cqlTitleSearch.value = compiled.title_search || '';
+            cqlBarcodeConstraints.value = (compiled.barcode_constraints || []).map(group => [...group]);
+            const facetSearchKeys = {
+                shelf: 'shelf',
+                medium_type: 'type',
+                level: 'level',
+                target_audience: 'target_audience',
+                author: 'creator',
+                collection: 'collection',
+            };
+            const facetKey = value => String(value) === '__missing__'
+                ? '__missing__'
+                : String(value).normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+            FILTER_FIELDS.forEach(field => {
+                const searchKey = facetSearchKeys[field];
+                const typedExact = searchKey && compiled.search_fields_exact?.[searchKey];
+                const labels = !typedExact && Array.isArray(compiled[field]) ? compiled[field] : [];
+                const selected = labels.map(label => {
+                    const key = facetKey(label);
+                    const matchingOption = options[field].find(option => option.key === key);
+                    if (!matchingOption) options[field].push({ key, label });
+                    return key;
+                });
+                filters[field] = selected;
+                draftFilters[field] = [...selected];
+            });
+            const exactSearchFields = { ...(compiled.search_fields_exact || {}) };
+            cqlSearchFields.value = {
+                any: compiled.search_fields_any || {},
+                anyGroups: compiled.search_fields_any_groups || [],
+                all: compiled.search_fields_all || {},
+                equal: compiled.search_fields_equal || {},
+                exact: exactSearchFields,
+                none: compiled.search_fields_none || {},
+                exactNone: compiled.search_fields_exact_none || {},
+                conditions: compiled.search_field_conditions || [],
+            };
+            cqlSearchAnyGroups.value = compiled.search_any_groups || [];
+            const notEqualConstraints = [];
+            const addNotEqual = (index, values) => {
+                if (values?.length) notEqualConstraints.push({ index, values });
+            };
+            const metricIndexes = {
+                copy_count: 'stats.copyCount',
+                loan_count: 'stats.loanCount',
+                loan_count_730d: 'stats.loanCount730d',
+                loan_count_all: 'stats.loanCountAll',
+                rotation: 'stats.rotation',
+                rotation_730d: 'stats.rotation730d',
+                loan_share: 'stats.loanShare',
+                holdings_share: 'stats.holdingsShare',
+                inactive_proportion: 'stats.inactiveProportion',
+            };
+            Object.entries(compiled.metric_not_equal || {}).forEach(([field, values]) => {
+                if (metricIndexes[field]) addNotEqual(metricIndexes[field], values);
+            });
+            [
+                ['publication_year_not_equal', 'dc.date'],
+                ['acquired_not_equal', 'bcd.acquired'],
+                ['crew_score_not_equal', 'bcd.crewScore'],
+                ['reader_age_not_equal', 'bcd.readerAge'],
+            ].forEach(([key, index]) => addNotEqual(index, compiled[key]));
+            (compiled.barcode_exclusions || []).forEach(values => {
+                addNotEqual('bcd.barcode', values);
+            });
+            if (compiled.only_present_publication_year) {
+                addNotEqual('bcd.missingPublicationYear', ['true']);
+            }
+            if (compiled.only_present_acquisition_date) {
+                addNotEqual('bcd.missingAcquisitionDate', ['true']);
+            }
+            if (compiled.only_present_last_inventoried_at) {
+                addNotEqual('bcd.missingLastInventoried', ['true']);
+            }
+            cqlNotEqualConstraints.value = notEqualConstraints;
+            if (compiled._cql_sort_by) {
+                sortBy.value = compiled._cql_sort_by;
+                direction.value = compiled._cql_direction || 'asc';
+            }
+            cqlText.value = source ?? buildUsageCql(currentCqlState());
+            draftCqlText.value = cqlText.value;
+        };
+        const compileUsageCql = async source => apiClient.post(
+            '/reports/usage/cql/compile', { cql: source }, {}, { skipGlobalLoading: true },
+        );
+        let cqlSchemaRequestId = 0;
+        const loadCqlSchema = async () => {
+            const requestId = ++cqlSchemaRequestId;
+            try {
+                const schema = await apiClient.get(
+                    '/reports/usage/cql/schema', {}, { skipGlobalLoading: true },
+                );
+                if (requestId === cqlSchemaRequestId) cqlSchema.value = schema;
+            } catch (e) {
+                if (requestId === cqlSchemaRequestId) {
+                    cqlSchema.value = { indexes: [], aliases: {} };
+                    console.error('Could not load the usage CQL schema', e);
+                }
+            }
+        };
+        const resetCqlState = () => {
+            Object.assign(cqlState, emptyCqlState());
+        };
+        let urlStateReadId = 0;
+        const readUrlState = async () => {
+            const readId = ++urlStateReadId;
+            const query = readRouteQuery(route);
             selectedColumnSets.usage = loadColumnPreferences();
             const requestedComparison = queryValue(query.compare_with);
             comparisonMode.value = ['same_period_last_year', 'custom'].includes(requestedComparison)
@@ -729,8 +1010,8 @@ export default defineComponent({
             endDate.value = queryValue(query.end_date);
             draftStartDate.value = startDate.value;
             draftEndDate.value = endDate.value;
-            reportSearch.value = queryValue(query.search);
-            draftReportSearch.value = reportSearch.value;
+            reportSearch.value = '';
+            reportSearchMode.value = 'any';
             previousStartDate.value = queryValue(query.previous_start_date);
             previousEndDate.value = queryValue(query.previous_end_date);
             const allowedPageSizes = [10, 25, 50, 100];
@@ -739,57 +1020,59 @@ export default defineComponent({
             page.value = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage - 1 : 0;
             pageSize.value = allowedPageSizes.includes(requestedPageSize) ? requestedPageSize : PAGE_SIZE;
             FILTER_FIELDS.forEach(field => {
-                const values = query[field] == null ? [] : Array.isArray(query[field]) ? query[field] : [query[field]];
-                filters[field] = values.map(String).filter(Boolean);
-                draftFilters[field] = [...filters[field]];
+                filters[field] = [];
+                draftFilters[field] = [];
             });
+            Object.keys(excludeFilters).forEach(field => { excludeFilters[field] = []; });
             Object.keys(advanced).forEach(field => {
-                const value = queryValue(query[field]);
-                advanced[field] = field.startsWith('include_missing_') ? value === 'true' : value;
+                advanced[field] = field.startsWith('include_missing_') ? false : '';
                 draftAdvanced[field] = advanced[field];
             });
-            if (groupBy.value !== 'title' || isComparison.value) {
-                advanced.rotation_min = '';
-                advanced.rotation_max = '';
-                draftAdvanced.rotation_min = '';
-                draftAdvanced.rotation_max = '';
+            resetCqlState();
+            const requestedCql = queryValue(query.cql);
+            if (requestedCql) {
+                cqlText.value = requestedCql;
+                draftCqlText.value = requestedCql;
+                try {
+                    const compiled = await compileUsageCql(requestedCql);
+                    if (readId !== urlStateReadId) return false;
+                    applyCompiledCqlState(compiled, requestedCql);
+                    cqlError.value = false;
+                    cqlErrorDetail.value = '';
+                } catch (e) {
+                    if (readId !== urlStateReadId) return false;
+                    cqlError.value = true;
+                    cqlErrorDetail.value = e?.message || t('reports.usage.invalidCql');
+                }
+            } else {
+                reportSearch.value = '';
+                reportSearchMode.value = 'any';
+                Object.keys(excludeFilters).forEach(field => { excludeFilters[field] = []; });
+                cqlError.value = false;
+                cqlErrorDetail.value = '';
             }
-            if (groupBy.value !== 'item') {
-                advanced.crew_score_min = '';
-                advanced.crew_score_max = '';
-                draftAdvanced.crew_score_min = '';
-                draftAdvanced.crew_score_max = '';
-            }
-            if (!['item', 'title'].includes(groupBy.value)) {
-                ['rotation_730d_min', 'rotation_730d_max'].forEach(field => {
-                    advanced[field] = '';
-                    draftAdvanced[field] = '';
-                });
-            }
-            if (groupBy.value !== 'item') {
-                advanced.only_missing_last_inventoried_at = false;
-                draftAdvanced.only_missing_last_inventoried_at = false;
-            }
-            if (isComparison.value) {
-                ['loan_count_min', 'loan_count_max', 'rotation_min', 'rotation_max', 'loan_share_min', 'loan_share_max', 'holdings_share_min', 'holdings_share_max', 'inactive_proportion_min', 'inactive_proportion_max'].forEach(field => {
-                    advanced[field] = '';
-                    draftAdvanced[field] = '';
-                });
-            }
+            const removedUnsupportedFilters = clearUnsupportedModeFilters();
+            if (!cqlError.value && removedUnsupportedFilters) rebuildCqlFromControls();
+            else draftCqlText.value = cqlText.value;
             dateError.value = false;
+            return readId === urlStateReadId;
         };
         const writeUrlState = () => {
             const query = {
                 group_by: groupBy.value,
                 report_period: period.value,
-                sort_by: sortBy.value,
-                direction: direction.value,
             };
+            const cql = cqlText.value.trim();
+            const cqlHasSort = /(?:^|\s)sortBy\s+[\w.]+(?:\/[\w.]+)*\s*$/i.test(cql);
+            if (!cqlHasSort) {
+                query.sort_by = sortBy.value;
+                query.direction = direction.value;
+            }
             if (isComparison.value) query.compare_with = comparisonMode.value;
             if (page.value > 0) query.page = String(page.value + 1);
             if (pageSize.value !== PAGE_SIZE) query.page_size = String(pageSize.value);
             if (selectedColumns.value.length) query.columns = selectedColumns.value.join(',');
-            if (reportSearch.value) query.search = reportSearch.value;
+            if (cql) query.cql = cql;
             if (period.value === 'custom') {
                 if (startDate.value) query.start_date = startDate.value;
                 if (endDate.value) query.end_date = endDate.value;
@@ -798,12 +1081,12 @@ export default defineComponent({
                 if (previousStartDate.value) query.previous_start_date = previousStartDate.value;
                 if (previousEndDate.value) query.previous_end_date = previousEndDate.value;
             }
-            FILTER_FIELDS.forEach(field => { if (filters[field].length) query[field] = [...filters[field]]; });
-            Object.entries(advanced).forEach(([field, value]) => { if (value && value !== false) query[field] = value; });
-            const serialized = routeQueryString(query);
-            if (serialized === routeQueryString(route.query)) return;
-            lastWrittenQuery = serialized;
-            void router.push({ path: route.path || '/reports/usage', query });
+            const navigation = writeRouteQuery(route, router, query, {
+                path: route.path || '/reports/usage',
+            });
+            if (!navigation) return;
+            lastWrittenQuery = routeQueryString(query);
+            void navigation;
         };
         const requestParams = (offset = page.value * pageSize.value) => {
             const params = {
@@ -815,32 +1098,21 @@ export default defineComponent({
                 include_total: true,
             };
             params.report_period = period.value;
-            if (reportSearch.value) params.search = reportSearch.value;
+            const cql = cqlText.value.trim();
+            if (cql) params.cql = cql;
+            if (scopedBarcodes.value.length) params.scope_barcodes = [...scopedBarcodes.value];
             if (period.value === 'custom') {
                 params.start_date = startDate.value || null;
                 params.end_date = endDate.value || null;
             }
-            FILTER_FIELDS.forEach(field => { if (filters[field].length) params[field] = [...filters[field]]; });
-            if (scopedBarcodes.value.length) params.barcodes = [...scopedBarcodes.value];
-            Object.entries(advanced).forEach(([field, value]) => { if (value !== '' && value !== false) params[field] = value; });
             return params;
         };
         const comparisonFilterParams = () => {
-            const params = {};
-            if (reportSearch.value) params.search = reportSearch.value;
-            FILTER_FIELDS.forEach(field => { if (filters[field].length) params[field] = [...filters[field]]; });
-            if (scopedBarcodes.value.length) params.barcodes = [...scopedBarcodes.value];
-            const periodScopedMetricFields = new Set([
-                'loan_count_min', 'loan_count_max', 'rotation_min', 'rotation_max',
-                'loan_share_min', 'loan_share_max', 'holdings_share_min', 'holdings_share_max',
-                'inactive_proportion_min', 'inactive_proportion_max',
-            ]);
-            Object.entries(advanced).forEach(([field, value]) => {
-                if (!periodScopedMetricFields.has(field) && value !== '' && value !== false) {
-                    params[field] = value;
-                }
-            });
-            return params;
+            const cql = cqlText.value.trim();
+            return {
+                ...(cql ? { cql } : {}),
+                ...(scopedBarcodes.value.length ? { scope_barcodes: [...scopedBarcodes.value] } : {}),
+            };
         };
         const comparisonParams = () => {
             const params = {
@@ -863,14 +1135,22 @@ export default defineComponent({
             }
             return params;
         };
+        const fetchUsage = (path, params, signal) => {
+            const options = signal ? { signal } : {};
+            const encodedCqlLength = new URLSearchParams({ cql: params.cql || '' }).toString().length;
+            if (params.scope_barcodes?.length || encodedCqlLength > 3000) {
+                return apiClient.post(`${path}/query`, params, {}, options);
+            }
+            return apiClient.get(path, params, options);
+        };
         const loadReport = async () => {
             const id = ++requestId;
             reportController?.abort();
             reportController = null;
-            if (unsupportedHistoricalCriteria.value) {
+            if (cqlError.value) {
                 report.value = null;
                 comparison.value = null;
-                error.value = false;
+                error.value = true;
                 loading.value = false;
                 return;
             }
@@ -917,9 +1197,12 @@ export default defineComponent({
             reportController = controller;
             try {
                 const comparisonRequested = isComparison.value;
-                const result = comparisonRequested
-                    ? await apiClient.get('/reports/usage/comparison', comparisonParams(), { signal: controller.signal })
-                    : await apiClient.get('/reports/usage', requestParams(), { signal: controller.signal });
+                const params = comparisonRequested ? comparisonParams() : requestParams();
+                const result = await fetchUsage(
+                    comparisonRequested ? '/reports/usage/comparison' : '/reports/usage',
+                    params,
+                    controller.signal,
+                );
                 if (id === requestId) {
                     if (comparisonRequested) {
                         comparison.value = result;
@@ -968,14 +1251,13 @@ export default defineComponent({
                 params.previous_start_date = previous.start_date;
                 params.previous_end_date = previous.end_date;
             }
-            if (reportSearch.value) params.report_search = reportSearch.value;
-            FILTER_FIELDS.forEach(dimension => {
-                if (dimension !== field && draftFilters[dimension].length) params[dimension] = [...draftFilters[dimension]];
-            });
-            if (scopedBarcodes.value.length) params.barcodes = [...scopedBarcodes.value];
-            Object.entries(draftAdvanced).forEach(([name, value]) => {
-                if (name !== field && value !== '' && value !== false) params[name] = value;
-            });
+            const cql = buildUsageCql(currentCqlState({
+                filters: draftFilters,
+                advanced: draftAdvanced,
+                omitField: field,
+            }));
+            if (cql) params.cql = cql;
+            if (scopedBarcodes.value.length) params.scope_barcodes = [...scopedBarcodes.value];
             return params;
         };
         const loadOptions = async (field, search = searches[field], force = false) => {
@@ -995,11 +1277,7 @@ export default defineComponent({
             const controller = new AbortController();
             optionControllers[field] = controller;
             try {
-                const result = await apiClient.get(
-                    `/reports/usage-facets/${field}`,
-                    params,
-                    { signal: controller.signal },
-                );
+                const result = await fetchUsage(`/reports/usage-facets/${field}`, params, controller.signal);
                 if (id !== optionRequestIds[field]) return [];
                 const fetchedOptions = result.options || [];
                 options[field] = [...fetchedOptions];
@@ -1019,6 +1297,15 @@ export default defineComponent({
                     optionControllers[field] = null;
                 }
             }
+        };
+        const loadCqlValueOptions = async (field, search = '', contextCql = '') => {
+            if (field === 'dc.title' || field === 'dc.subtitle') {
+                const params = { index: field, search };
+                if (contextCql) params.cql = contextCql;
+                const response = await apiClient.get('/catalog/cql/values', params);
+                return response.values || [];
+            }
+            return loadOptions(field, search, true);
         };
         const addFilterOption = (field, option) => {
             if (!draftFilters[field].includes(option.key)) draftFilters[field] = [...draftFilters[field], option.key];
@@ -1112,7 +1399,41 @@ export default defineComponent({
             showFacetPanelDropdown.value = false;
             loadVisibleGraphicalFacets();
         };
-        const applyDraftFilters = () => {
+        const applyDraftFilters = async () => {
+            if (draftCqlText.value.trim() !== cqlText.value.trim()) {
+                if (period.value === 'custom' && (!draftStartDate.value || !draftEndDate.value
+                    || !isIsoDate(draftStartDate.value) || !isIsoDate(draftEndDate.value)
+                    || draftStartDate.value > draftEndDate.value)) {
+                    dateError.value = true;
+                    return;
+                }
+                const changedFilters = FILTER_FIELDS
+                    .filter(field => JSON.stringify(draftFilters[field]) !== JSON.stringify(filters[field]))
+                    .map(field => [field, [...draftFilters[field]]]);
+                const changedAdvanced = Object.keys(advanced)
+                    .filter(field => JSON.stringify(draftAdvanced[field]) !== JSON.stringify(advanced[field]))
+                    .map(field => [field, draftAdvanced[field]]);
+                await applyCql();
+                if (cqlError.value) return;
+                changedFilters.forEach(([field, value]) => {
+                    filters[field] = value;
+                    draftFilters[field] = [...value];
+                });
+                changedAdvanced.forEach(([field, value]) => {
+                    advanced[field] = value;
+                    draftAdvanced[field] = value;
+                    delete cqlStrictBounds.value[field];
+                });
+                startDate.value = draftStartDate.value;
+                endDate.value = draftEndDate.value;
+                if (changedFilters.length || changedAdvanced.length) {
+                    clearUnsupportedModeFilters();
+                    cqlText.value = buildUsageCql(currentCqlState());
+                    draftCqlText.value = cqlText.value;
+                }
+                dateError.value = false;
+                return;
+            }
             if (period.value === 'custom' && (!draftStartDate.value || !draftEndDate.value
                 || !isIsoDate(draftStartDate.value) || !isIsoDate(draftEndDate.value)
                 || draftStartDate.value > draftEndDate.value)) {
@@ -1120,18 +1441,62 @@ export default defineComponent({
                 return;
             }
             FILTER_FIELDS.forEach(field => { filters[field] = [...draftFilters[field]]; });
+            const retainedStrictBounds = { ...cqlStrictBounds.value };
+            Object.keys(retainedStrictBounds).forEach(field => {
+                if (String(draftAdvanced[field]) !== String(advanced[field])) {
+                    delete retainedStrictBounds[field];
+                }
+            });
+            cqlStrictBounds.value = retainedStrictBounds;
             Object.keys(advanced).forEach(field => { advanced[field] = draftAdvanced[field]; });
             startDate.value = draftStartDate.value;
             endDate.value = draftEndDate.value;
-            reportSearch.value = draftReportSearch.value.trim();
+            cqlText.value = buildUsageCql(currentCqlState());
+            draftCqlText.value = cqlText.value;
+            cqlError.value = false;
+            cqlErrorDetail.value = '';
             dateError.value = false;
+        };
+        const applyCql = async source => {
+            const requestedCql = String(source ?? draftCqlText.value).trim();
+            if (!requestedCql) {
+                FILTER_FIELDS.forEach(field => { filters[field] = []; draftFilters[field] = []; });
+                filters.reader_age = [];
+                draftFilters.reader_age = [];
+                Object.keys(excludeFilters).forEach(field => { excludeFilters[field] = []; });
+                Object.keys(advanced).forEach(field => {
+                    advanced[field] = field.startsWith('include_missing_') || field === 'only_missing_last_inventoried_at'
+                        ? false : '';
+                    draftAdvanced[field] = advanced[field];
+                });
+                reportSearch.value = '';
+                reportSearchMode.value = 'all';
+                resetCqlState();
+                cqlError.value = false;
+                cqlErrorDetail.value = '';
+                page.value = 0;
+                return;
+            }
+            try {
+                const compiled = await compileUsageCql(requestedCql);
+                applyCompiledCqlState(compiled, requestedCql);
+                cqlError.value = false;
+                cqlErrorDetail.value = '';
+                if (clearUnsupportedModeFilters()) rebuildCqlFromControls();
+                page.value = 0;
+            } catch (e) {
+                cqlError.value = true;
+                cqlErrorDetail.value = e?.message || t('reports.usage.invalidCql');
+            }
         };
         const cancelDraftFilters = () => {
             FILTER_FIELDS.forEach(field => { draftFilters[field] = [...filters[field]]; });
             Object.keys(advanced).forEach(field => { draftAdvanced[field] = advanced[field]; });
             draftStartDate.value = startDate.value;
             draftEndDate.value = endDate.value;
-            draftReportSearch.value = reportSearch.value;
+            draftCqlText.value = cqlText.value;
+            cqlError.value = false;
+            cqlErrorDetail.value = '';
         };
         const changeColumnSort = key => {
             const sortByColumn = {
@@ -1153,6 +1518,7 @@ export default defineComponent({
                 ? (direction.value === 'asc' ? 'desc' : 'asc')
                 : (sortByColumn === 'label' ? 'asc' : 'desc');
             sortBy.value = sortByColumn;
+            rebuildCqlFromControls();
             page.value = 0;
         };
         const ensureValidSort = () => {
@@ -1162,40 +1528,18 @@ export default defineComponent({
             }
         };
         const changeGroupBy = () => {
-            if (groupBy.value !== 'title') {
-                ['rotation_min', 'rotation_max'].forEach(field => {
-                    advanced[field] = '';
-                    draftAdvanced[field] = '';
-                });
-            }
-            if (!['item', 'title'].includes(groupBy.value)) {
-                ['rotation_730d_min', 'rotation_730d_max'].forEach(field => {
-                    advanced[field] = '';
-                    draftAdvanced[field] = '';
-                });
-            }
-            if (groupBy.value !== 'item') {
-                ['crew_score_min', 'crew_score_max'].forEach(field => {
-                    advanced[field] = '';
-                    draftAdvanced[field] = '';
-                });
-                advanced.only_missing_last_inventoried_at = false;
-                draftAdvanced.only_missing_last_inventoried_at = false;
-            }
+            clearUnsupportedModeFilters();
             ensureValidSort();
+            rebuildCqlFromControls();
         };
         const changeComparison = () => {
             if (!isComparison.value || comparisonMode.value !== 'custom') {
                 previousStartDate.value = '';
                 previousEndDate.value = '';
             }
-            if (isComparison.value) {
-                ['loan_count_min', 'loan_count_max', 'rotation_min', 'rotation_max', 'loan_share_min', 'loan_share_max', 'holdings_share_min', 'holdings_share_max', 'inactive_proportion_min', 'inactive_proportion_max'].forEach(field => {
-                    advanced[field] = '';
-                    draftAdvanced[field] = '';
-                });
-            }
+            clearUnsupportedModeFilters();
             ensureValidSort();
+            rebuildCqlFromControls();
             page.value = 0;
         };
         const changePeriod = () => {
@@ -1224,12 +1568,19 @@ export default defineComponent({
         const removeFilter = (field, key) => {
             if (field === 'search') {
                 reportSearch.value = '';
-                draftReportSearch.value = '';
+                reportSearchMode.value = 'any';
+                rebuildCqlFromControls();
+                return;
+            }
+            if (field === 'title_search') {
+                cqlTitleSearch.value = '';
+                rebuildCqlFromControls();
                 return;
             }
             if (['language', 'condition'].includes(field)) {
                 advanced[field] = '';
                 draftAdvanced[field] = '';
+                rebuildCqlFromControls();
                 return;
             }
             if (field === 'publication_year') {
@@ -1239,6 +1590,7 @@ export default defineComponent({
                 draftAdvanced.publication_year_min = '';
                 draftAdvanced.publication_year_max = '';
                 draftAdvanced.include_missing_publication_year = false;
+                rebuildCqlFromControls();
                 return;
             }
             if (field === 'acquisition_year') {
@@ -1248,11 +1600,13 @@ export default defineComponent({
                 draftAdvanced.acquired_from = '';
                 draftAdvanced.acquired_to = '';
                 draftAdvanced.include_missing_acquisition_date = false;
+                rebuildCqlFromControls();
                 return;
             }
             if (field === 'last_inventory') {
                 advanced.only_missing_last_inventoried_at = false;
                 draftAdvanced.only_missing_last_inventoried_at = false;
+                rebuildCqlFromControls();
                 return;
             }
             if (field === 'crew_score') {
@@ -1260,6 +1614,7 @@ export default defineComponent({
                 advanced.crew_score_max = '';
                 draftAdvanced.crew_score_min = '';
                 draftAdvanced.crew_score_max = '';
+                rebuildCqlFromControls();
                 return;
             }
             if (field === 'metric') {
@@ -1269,11 +1624,16 @@ export default defineComponent({
                 advanced[maximum] = '';
                 draftAdvanced[minimum] = '';
                 draftAdvanced[maximum] = '';
+                rebuildCqlFromControls();
                 return;
             }
             filters[field] = filters[field].filter(value => value !== key);
             draftFilters[field] = draftFilters[field].filter(value => value !== key);
+            rebuildCqlFromControls();
         };
+        const usageCsvColumnHeader = key => key === 'label'
+            ? USAGE_CSV_CQL_GROUP_KEYS[groupBy.value] || key
+            : USAGE_CSV_CQL_COLUMN_KEYS[key] || key;
         const outputColumns = () => usageColumns.value.map(({ key, label }) => [key, label]);
         const formatComparisonMetric = (value, key) => {
             if (value == null) return '—';
@@ -1362,7 +1722,7 @@ export default defineComponent({
                 const groupLabel = groupOptions.value.find(([value]) => value === groupBy.value)?.[1] || groupBy.value;
                 const activeFilters = [
                     ...activeFilterChips.value.map(chip => `${activeChipLabel(chip)}=${chip.label}`),
-                    ...(scopedBarcodes.value.length ? [`${t('reports.usage.filterBarcodes')}=${scopedBarcodes.value.join(', ')}`] : []),
+                    ...(activeBarcodes.value.length ? [`${t('reports.usage.filterBarcodes')}=${activeBarcodes.value.join(', ')}`] : []),
                     ...Object.entries(advanced).filter(([field, value]) => value && !field.startsWith('include_missing_')).map(([field, value]) => `${field}=${value}`),
                 ].join('; ');
                 return [
@@ -1401,7 +1761,7 @@ export default defineComponent({
             };
             const activeFilters = [
                 ...activeFilterChips.value.map(chip => `${activeChipLabel(chip)}=${chip.label}`),
-                ...(scopedBarcodes.value.length ? [`${t('reports.usage.filterBarcodes')}=${scopedBarcodes.value.join(', ')}`] : []),
+                ...(activeBarcodes.value.length ? [`${t('reports.usage.filterBarcodes')}=${activeBarcodes.value.join(', ')}`] : []),
                 ...Object.entries(advanced).filter(([field, value]) => value && !field.startsWith('include_missing_')).map(([field, value]) => `${advancedLabels[field]}=${value}`),
                 ...(period.value === 'custom' ? [`${t('reports.usage.startDate')}=${startDate.value}`, `${t('reports.usage.endDate')}=${endDate.value}`] : []),
             ].join('; ');
@@ -1454,6 +1814,7 @@ export default defineComponent({
         };
         const clearFilters = () => {
             FILTER_FIELDS.forEach(field => { filters[field] = []; });
+            Object.keys(excludeFilters).forEach(field => { excludeFilters[field] = []; });
             FILTER_FIELDS.forEach(field => { draftFilters[field] = []; });
             Object.keys(advanced).forEach(field => { advanced[field] = field.startsWith('include_missing_') ? false : ''; });
             Object.keys(draftAdvanced).forEach(field => { draftAdvanced[field] = field.startsWith('include_missing_') ? false : ''; });
@@ -1462,9 +1823,10 @@ export default defineComponent({
             draftStartDate.value = '';
             draftEndDate.value = '';
             reportSearch.value = '';
-            draftReportSearch.value = '';
-            scopedBarcodes.value = [];
-            draftBarcodeFilter.value = '';
+            reportSearchMode.value = 'any';
+            resetCqlState();
+            cqlError.value = false;
+            cqlErrorDetail.value = '';
             dateError.value = false;
             page.value = 0;
         };
@@ -1481,7 +1843,7 @@ export default defineComponent({
                         ...params,
                         columns: outputColumns().map(([key]) => key),
                         metadata,
-                        headers: usageColumns.value.map(column => column.label),
+                        headers: usageColumns.value.map(column => usageCsvColumnHeader(column.key)),
                     }, 'collection-usage-comparison.csv');
                 } else {
                     const params = requestParams(0);
@@ -1492,7 +1854,7 @@ export default defineComponent({
                         ...params,
                         columns: outputColumns().map(([key]) => key),
                         metadata,
-                        headers: outputColumns().map(([, label]) => label),
+                        headers: outputColumns().map(([key]) => usageCsvColumnHeader(key)),
                     }, 'collection-usage.csv');
                 }
             } catch (e) {
@@ -1536,10 +1898,11 @@ export default defineComponent({
                     totalCount,
                     confirmLarge: false,
                     fetchPage: async (offset, limit) => {
-                        const result = await apiClient.get(
+                        const pageParams = { ...params, limit, offset };
+                        const result = await fetchUsage(
                             comparisonRequested ? '/reports/usage/comparison' : '/reports/usage',
-                            { ...params, limit, offset },
-                            { signal: controller.signal },
+                            pageParams,
+                            controller.signal,
                         );
                         return { items: result.groups || [], total: result.pagination?.total };
                     },
@@ -1559,7 +1922,7 @@ export default defineComponent({
 
         let initializing = true;
         let restoringRouteState = false;
-        watch(() => route.query, () => {
+        watch(() => route.query, async () => {
             const serialized = routeQueryString(route.query);
             if (serialized === lastWrittenQuery) {
                 lastWrittenQuery = null;
@@ -1571,18 +1934,23 @@ export default defineComponent({
                 previousEndDate: previousEndDate.value,
                 groupBy: groupBy.value, period: period.value, sortBy: sortBy.value,
                 direction: direction.value, filters, advanced, search: reportSearch.value,
+                titleSearch: cqlTitleSearch.value,
+                cqlBarcodeConstraints: cqlBarcodeConstraints.value, scopedBarcodes: scopedBarcodes.value,
                 startDate: startDate.value, endDate: endDate.value,
             });
             const previousPage = page.value;
             const previousPageSize = pageSize.value;
             restoringRouteState = true;
-            readUrlState();
+            const stateRestored = await readUrlState();
+            if (!stateRestored) return;
             const resultStateChanged = previousResultState !== JSON.stringify({
                 comparisonMode: comparisonMode.value,
                 previousStartDate: previousStartDate.value,
                 previousEndDate: previousEndDate.value,
                 groupBy: groupBy.value, period: period.value, sortBy: sortBy.value,
                 direction: direction.value, filters, advanced, search: reportSearch.value,
+                titleSearch: cqlTitleSearch.value,
+                cqlBarcodeConstraints: cqlBarcodeConstraints.value, scopedBarcodes: scopedBarcodes.value,
                 startDate: startDate.value, endDate: endDate.value,
             });
             if (!resultStateChanged) {
@@ -1596,8 +1964,11 @@ export default defineComponent({
                 writeUrlState();
             }
         }, { deep: true });
+        watch(() => settings.value?.language, () => {
+            if (!initializing) void loadCqlSchema();
+        });
         watch([
-            comparisonMode, groupBy, period, sortBy, direction, filters, advanced, reportSearch, scopedBarcodes, startDate, endDate,
+            comparisonMode, groupBy, period, sortBy, direction, filters, advanced, reportSearch, cqlTitleSearch, cqlError, scopedBarcodes, cqlBarcodeConstraints, startDate, endDate,
             previousStartDate, previousEndDate,
         ], () => {
             if (initializing) return;
@@ -1606,6 +1977,11 @@ export default defineComponent({
             printController?.abort();
             reportStateVersion++;
             if (!preservePage) page.value = 0;
+            if (cqlError.value) {
+                report.value = null;
+                comparison.value = null;
+                return;
+            }
             writeUrlState();
             loadReport();
         }, { deep: true });
@@ -1620,6 +1996,7 @@ export default defineComponent({
             printController?.abort();
         });
         onMounted(async () => {
+            await loadCqlSchema();
             try {
                 const savedPanels = JSON.parse(localStorage.getItem(FACET_PANEL_PREFERENCES_KEY) || 'null');
                 if (savedPanels && typeof savedPanels === 'object') {
@@ -1630,19 +2007,19 @@ export default defineComponent({
             } catch (e) {
                 console.warn('Could not load report facet panel preferences', e);
             }
-            readUrlState();
-            const transferToken = queryValue(route.query?.selection_transfer);
+            await readUrlState();
+            const currentQuery = readRouteQuery(route);
+            const transferToken = queryValue(currentQuery.selection_transfer);
             const transfer = consumeSelectionTransfer(transferToken, 'reports');
             if (transferToken) {
                 void router.replace({
                     path: route.path || '/reports/usage',
-                    query: withoutSelectionTransfer(route.query),
+                    query: withoutSelectionTransfer(currentQuery),
                 });
             }
             if (transfer?.item_ids.length) {
                 groupBy.value = 'item';
                 scopedBarcodes.value = [...transfer.item_ids];
-                draftBarcodeFilter.value = transfer.item_ids.join('\n');
                 focusCollectionOpen.value = true;
                 page.value = 0;
                 await nextTick();
@@ -1652,7 +2029,10 @@ export default defineComponent({
             }
             await nextTick();
             initializing = false;
-            await loadReport();
+            if (!cqlError.value) {
+                writeUrlState();
+                await loadReport();
+            }
             const builtAt = report.value?.snapshot?.built_at;
             if (isSnapshotOlderThanPromptAge(builtAt)
                 && window.confirm(t('reports.usage.staleSnapshotPrompt'))) {
@@ -1664,7 +2044,7 @@ export default defineComponent({
             needsSnapshotRefresh,
             formatNumber, formatPercent, formatDate,
             draftStartDate, draftEndDate, previousStartDate, previousEndDate,
-            direction, page, pageSize, draftReportSearch, filterLabel, searches,
+            direction, page, pageSize, filterLabel, searches,
             draftFilters, draftAdvanced, hasDraftChanges, applyDraftFilters, cancelDraftFilters, dateError,
             periodBStartInvalid, periodBEndInvalid,
             facetErrors, report, comparison, loading, refreshLoading, refreshError, needsSnapshotRefresh, exportLoading, printLoading, actionError, error, groupOptions, periodOptions,
@@ -1683,11 +2063,11 @@ export default defineComponent({
             selectedReportRows, selectedUsageRowCount, allVisibleUsageRowsSelected, selectableVisibleRows, getUsageEntityId,
             toggleUsageRow, toggleVisibleUsageRows, clearUsageSelection,
             selectionTransferError, handleTransferToCatalog, handleTransferToInventory, clearBarcodeFilter,
-            scopedBarcodes, draftBarcodeFilter, applyBarcodeFilter,
-            goToPage, changePageSize,
+            scopedBarcodes, activeBarcodes,
+            goToPage, changePageSize, draftCqlText, cqlEditorRef, cqlError, cqlErrorDetail, applyCql,
+            cqlSchema, loadCqlValueOptions,
             clearFilters, exportCsv, printAll, cancelPrint, activeFilterChips, activeChipLabel, removeFilter, loadReport,
-            changeComparison, changeGroupBy, changePeriod,
-            unsupportedHistoricalCriteria };
+            changeComparison, changeGroupBy, changePeriod };
     },
     template: `
 <section class="usage-report">
@@ -1784,6 +2164,22 @@ export default defineComponent({
             <p v-if="isComparison" class="small text-muted mb-3" data-testid="usage-comparison-date-hint">
                 {{ t('reports.usage.comparisonDateHint') }}
             </p>
+            <div class="row mb-3" data-testid="usage-query-bar">
+                <div class="col-12">
+                    <label class="form-label" for="usage-cql-query">{{ t('reports.usage.cqlQuery') }}</label>
+                    <div class="input-group">
+                        <cql-query-editor ref="cqlEditorRef" v-model="draftCqlText" :schema="cqlSchema"
+                            :value-loader="loadCqlValueOptions"
+                            :placeholder="t('reports.usage.cqlQueryHint')" @apply="applyCql" />
+                        <button type="button" class="btn btn-outline-primary" data-testid="usage-apply-cql"
+                            @click="cqlEditorRef.applyQuery()">{{ t('reports.usage.applyCql') }}</button>
+                    </div>
+                    <div class="form-text">{{ t('reports.usage.cqlHelp') }}</div>
+                    <p v-if="cqlError" class="form-text text-danger mb-0" role="alert">
+                        {{ cqlErrorDetail || t('reports.usage.invalidCql') }}
+                    </p>
+                </div>
+            </div>
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center" :class="{ 'mb-3': focusCollectionOpen }" data-testid="usage-filter-actions">
                 <div class="catalog-filter-actions">
                     <button type="button" class="btn btn-outline-primary me-2"
@@ -1799,6 +2195,12 @@ export default defineComponent({
                         <i class="bi bi-x-circle" aria-hidden="true"></i>
                         {{ t('catalog.clear_filters') }}
                     </button>
+                    <button type="button" class="btn btn-primary ms-2" data-testid="usage-apply-filters"
+                        :aria-label="t('reports.usage.applyFilters')" :disabled="!hasDraftChanges || loading"
+                        @click="applyDraftFilters">{{ t('catalog.apply_filters') }}</button>
+                    <button v-if="hasDraftChanges" type="button" class="btn btn-outline-secondary ms-2"
+                        :aria-label="t('reports.usage.cancelFilterDraft')"
+                        @click="cancelDraftFilters">{{ t('reports.usage.cancelFilterDraftShort') }}</button>
                 </div>
                 <div class="d-flex gap-2" role="group" data-testid="usage-display-controls">
                     <div class="dropdown position-relative">
@@ -1862,23 +2264,6 @@ export default defineComponent({
                 </div>
             </div>
             <div v-if="focusCollectionOpen" id="usage-advanced-filters" class="mb-3" data-testid="usage-focus-collection">
-                <div class="row g-3 pt-3">
-                    <div class="col-12">
-                        <label class="form-label" for="usage-report-search">{{ t('reports.usage.searchReport') }}</label>
-                        <input id="usage-report-search" class="form-control" type="search" maxlength="200"
-                            v-model="draftReportSearch" :placeholder="t('reports.usage.searchReportHint')">
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label" for="usage-barcode-filter">{{ t('reports.usage.filterBarcodes') }}</label>
-                        <div class="input-group">
-                            <textarea id="usage-barcode-filter" class="form-control" rows="2"
-                                data-testid="usage-barcode-filter" v-model="draftBarcodeFilter"
-                                :placeholder="t('reports.usage.filterBarcodesHint')"></textarea>
-                            <button type="button" class="btn btn-outline-primary" data-testid="usage-apply-barcode-filter"
-                                @click="applyBarcodeFilter">{{ t('reports.usage.applyBarcodeFilter') }}</button>
-                        </div>
-                    </div>
-                </div>
                 <section v-if="report || comparison" class="usage-graphical-facets mt-3" data-testid="usage-graphical-facets">
                 <p v-if="!visibleFacetPanels.length" class="small text-muted mb-0">{{ t('reports.usage.noGraphicalFacetsSelected') }}</p>
                 <template v-else>
@@ -2029,14 +2414,6 @@ export default defineComponent({
                 </div>
                 </template>
         </section>
-                <div class="d-flex flex-wrap gap-2 mt-3">
-                    <button class="btn btn-primary btn-sm" data-testid="usage-apply-filters" type="button"
-                        :aria-label="t('reports.usage.applyFilters')" :disabled="!hasDraftChanges || loading"
-                        @click="applyDraftFilters">{{ t('reports.usage.applyFiltersShort') }}</button>
-                    <button v-if="hasDraftChanges" class="btn btn-outline-secondary btn-sm" type="button"
-                        :aria-label="t('reports.usage.cancelFilterDraft')"
-                        @click="cancelDraftFilters">{{ t('reports.usage.cancelFilterDraftShort') }}</button>
-                </div>
             </div>
             <div v-if="dateError && (isComparison && period === 'all'
                 || !(isComparison && comparisonMode === 'custom' && (!previousStartDate || !previousEndDate)))"
@@ -2068,14 +2445,10 @@ export default defineComponent({
         <button class="btn btn-link btn-sm p-0 ms-1" type="button" :disabled="exportLoading || printLoading"
             @click="actionError === 'export' ? exportCsv() : printAll()">{{ t('common.retry') }}</button>
     </div>
-        <div v-if="unsupportedHistoricalCriteria" class="alert alert-warning" role="alert"
-            data-testid="usage-unsupported-criteria">
-            {{ t('reports.usage.unsupportedHistoricalCriteria') }}
-        </div>
         <div v-if="selectionTransferError" class="alert alert-danger" role="alert" data-testid="usage-selection-transfer-error">
             {{ t('reports.usage.selectionTransferError') }}
         </div>
-        <data-table v-if="!unsupportedHistoricalCriteria && (report || comparison?.groups || loading)"
+        <data-table v-if="report || comparison?.groups || loading"
         :columns="usageTableColumns" :rows="rows" :loading="loading"
         :empty-message="t('reports.usage.empty')"
         row-key="key" card table-class="usage-report-table"

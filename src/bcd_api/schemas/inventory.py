@@ -114,6 +114,33 @@ class InventorySearchResponse(BaseModel):
     )
 
 
+class InventorySearchRequest(BaseModel):
+    """Search inventory with a body so large CQL and barcode lists avoid URL limits."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    q: Optional[str] = Field(default=None, max_length=100_000)
+    status: Optional[str] = None
+    condition: Optional[str] = None
+    shelf_location: Optional[str] = None
+    never_inventoried: Optional[bool] = None
+    inventoried_before: Optional[date] = None
+    acquired_before: Optional[date] = None
+    acquired_after: Optional[date] = None
+    medium_type: Optional[str] = None
+    target_audience: Optional[str] = None
+    level: Optional[str] = None
+    language: Optional[str] = None
+    publication_year_min: Optional[int] = None
+    publication_year_max: Optional[int] = None
+    max_borrows: Optional[int] = None
+    since_date: Optional[date] = None
+    never_borrowed: Optional[bool] = None
+    no_limit: bool = False
+    loanable: Optional[bool] = None
+    cql: Optional[str] = Field(default=None, max_length=100_000)
+
+
 class InventorySelectionRequest(BaseModel):
     """Resolve explicitly transferred record or item IDs to working-table rows."""
 

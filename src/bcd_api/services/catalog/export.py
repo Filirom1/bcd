@@ -13,8 +13,10 @@ from sqlalchemy.orm import Session, joinedload
 from src.bcd_api.core.exceptions import ExportFailedException, ExportTooLargeException
 from src.bcd_api.models.bibliographic_record import BibliographicRecord
 from src.bcd_api.models.item import Item
+from src.bcd_api.models.system_settings import SystemSettings
 from src.bcd_api.utils.serialization import deserialize_json_list
 
+from ._validation import primary_item_barcode_prefix
 from .import_ import DublinCoreColumns
 
 logger = logging.getLogger(__name__)
@@ -33,6 +35,10 @@ class ExportService:
             db: Database session
         """
         self.db = db
+        system_settings = db.query(SystemSettings).first()
+        self.item_barcode_prefix = primary_item_barcode_prefix(
+            system_settings.item_barcode_prefix if system_settings else "."
+        )
 
     def export_catalog_to_csv(self, record_ids: List[int] | None = None) -> Tuple[str, int, int]:
         """Export the entire catalog or selected records to Dublin Core CSV format.
@@ -105,10 +111,10 @@ class ExportService:
             ) from e
 
     def _get_csv_fieldnames(self) -> List[str]:
-        """Get list of CSV fieldnames (standard 15 DC fields + item fields)."""
+        """Return canonical Dublin Core and BCD CQL metadata columns."""
         return [
-            # Standard Dublin Core fields
             DublinCoreColumns.TITLE,
+            DublinCoreColumns.SUBTITLE,
             DublinCoreColumns.IDENTIFIER,
             DublinCoreColumns.CREATOR,
             DublinCoreColumns.SUBJECT,
@@ -119,15 +125,20 @@ class ExportService:
             DublinCoreColumns.TYPE,
             DublinCoreColumns.FORMAT,
             DublinCoreColumns.LANGUAGE,
-            DublinCoreColumns.SOURCE,
-            DublinCoreColumns.RELATION,
             DublinCoreColumns.COVERAGE,
             DublinCoreColumns.RIGHTS,
-            # BCD extensions for items
-            "item.id",
-            "item.callNumber",
-            "item.acquisitionDate",
-            "item.fundingSource",
+            DublinCoreColumns.LEVEL,
+            DublinCoreColumns.TARGET_AUDIENCE,
+            DublinCoreColumns.COLLECTION,
+            DublinCoreColumns.SERIES_NUMBER,
+            DublinCoreColumns.BINDING_TYPE,
+            DublinCoreColumns.DEWEY_NUMBER,
+            DublinCoreColumns.DIMENSIONS,
+            DublinCoreColumns.PHYSICAL_SIZE,
+            DublinCoreColumns.BARCODE,
+            DublinCoreColumns.CALL_NUMBER,
+            DublinCoreColumns.ACQUISITION_DATE,
+            DublinCoreColumns.FUNDING_SOURCE,
         ]
 
     def _record_to_dict(self, record: BibliographicRecord, item: Item = None) -> dict:
@@ -167,6 +178,7 @@ class ExportService:
         # Base record fields
         row = {
             DublinCoreColumns.TITLE: record.title or "",
+            DublinCoreColumns.SUBTITLE: record.subtitle or "",
             DublinCoreColumns.IDENTIFIER: self._format_isbn(record.isbn),
             DublinCoreColumns.CREATOR: creators,
             DublinCoreColumns.SUBJECT: subjects,
@@ -177,31 +189,39 @@ class ExportService:
             DublinCoreColumns.TYPE: dc_type,
             DublinCoreColumns.FORMAT: format_str,
             DublinCoreColumns.LANGUAGE: record.language or "",
-            DublinCoreColumns.SOURCE: record.collection or "",
-            DublinCoreColumns.RELATION: record.series_number or "",
-            DublinCoreColumns.COVERAGE: record.level or "",
+            DublinCoreColumns.COVERAGE: record.country_code or "",
             DublinCoreColumns.RIGHTS: rights_str,
+            DublinCoreColumns.LEVEL: record.level or "",
+            DublinCoreColumns.TARGET_AUDIENCE: record.target_audience or "",
+            DublinCoreColumns.COLLECTION: record.collection or "",
+            DublinCoreColumns.SERIES_NUMBER: record.series_number or "",
+            DublinCoreColumns.BINDING_TYPE: record.binding_type or "",
+            DublinCoreColumns.DEWEY_NUMBER: record.dewey_number or "",
+            DublinCoreColumns.DIMENSIONS: record.dimensions or "",
+            DublinCoreColumns.PHYSICAL_SIZE: record.physical_size or "",
         }
 
         # Item fields
         if item:
             row.update(
                 {
-                    "item.id": item.item_id or "",
-                    "item.callNumber": item.call_number or "",
-                    "item.acquisitionDate": (
+                    DublinCoreColumns.BARCODE: (
+                        f"{self.item_barcode_prefix}{item.item_id}" if item.item_id else ""
+                    ),
+                    DublinCoreColumns.CALL_NUMBER: item.call_number or "",
+                    DublinCoreColumns.ACQUISITION_DATE: (
                         item.acquisition_date.isoformat() if item.acquisition_date else ""
                     ),
-                    "item.fundingSource": item.funding_source or "",
+                    DublinCoreColumns.FUNDING_SOURCE: item.funding_source or "",
                 }
             )
         else:
             row.update(
                 {
-                    "item.id": "",
-                    "item.callNumber": "",
-                    "item.acquisitionDate": "",
-                    "item.fundingSource": "",
+                    DublinCoreColumns.BARCODE: "",
+                    DublinCoreColumns.CALL_NUMBER: "",
+                    DublinCoreColumns.ACQUISITION_DATE: "",
+                    DublinCoreColumns.FUNDING_SOURCE: "",
                 }
             )
 

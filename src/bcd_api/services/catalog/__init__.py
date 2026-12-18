@@ -19,6 +19,7 @@ from .commands import (
 from .enrichment import apply_notice_enrichment, preview_notice_enrichment
 from .export import export_catalog_to_dublin_core_csv
 from .import_dc import import_dublin_core_csv
+from .import_legacy_bcd import import_legacy_bcd_csv
 from .lookup import (
     _download_cover,
     classify_catalog_input,
@@ -36,7 +37,7 @@ from .queries import (
     get_item,
     get_items_for_bibliographic_record,
     get_shelf_locations,
-    search_bibliographic_records,
+    search_catalog_cql,
 )
 
 __all__ = [
@@ -53,7 +54,7 @@ __all__ = [
     "get_bibliographic_record",
     "get_bibliographic_record_with_counts",
     "get_bibliographic_records_with_counts",
-    "search_bibliographic_records",
+    "search_catalog_cql",
     "get_item",
     "get_items_for_bibliographic_record",
     "get_available_item_ids",
@@ -67,5 +68,6 @@ __all__ = [
     "enrich_bibliographic_records_with_availability",
     "_ean13_to_issn",
     "import_dublin_core_csv",
+    "import_legacy_bcd_csv",
     "export_catalog_to_dublin_core_csv",
 ]

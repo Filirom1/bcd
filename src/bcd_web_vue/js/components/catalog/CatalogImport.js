@@ -63,7 +63,7 @@ export default {
               </p>
               <p class="mb-2 small">
                 <strong>{{ $t('catalog.format_dc_item_extensions') }}</strong><br>
-                <code>item.id, item.callNumber, item.acquisitionDate, item.fundingSource</code>
+                <code>bcd.barcode, bcd.callNumber, bcd.acquired, bcd.fundingSource</code>
               </p>
               <div class="mt-3 pt-2 border-top border-info border-opacity-25">
                 <a href="/api/v1/catalog/template" class="btn btn-sm btn-info text-white fw-bold" download>
@@ -156,6 +156,15 @@ export default {
                     </li>
                   </ul>
                 </details>
+              </div>
+
+              <div class="alert alert-warning" v-if="importResult.warnings && importResult.warnings.length > 0">
+                <h6 class="alert-heading">{{ $t('catalog.import_warnings') }}</h6>
+                <ul class="mb-0">
+                  <li v-for="(warning, index) in importResult.warnings" :key="index">
+                    {{ $t('catalog.import_warning_missing_item_barcode', { row: warning.row }) }}
+                  </li>
+                </ul>
               </div>
 
               <!-- Summary Stats -->

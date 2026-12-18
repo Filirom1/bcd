@@ -6,7 +6,7 @@ Handles bibliographic records and items management.
 import asyncio
 import json
 import logging
-from datetime import date, datetime
+from datetime import datetime
 from typing import Optional
 
 from fastapi import (
@@ -39,6 +39,7 @@ from ...schemas.bibliographic_record import (
     BibliographicRecordResponse,
     BibliographicRecordUpdate,
 )
+from ...schemas.catalog import CatalogCqlSearchRequest, CatalogCqlTranslateRequest
 from ...schemas.cataloging import ExternalSourceTestRequest, NoticeLookupRequest
 from ...schemas.common import PaginatedResponse
 from ...schemas.export import CatalogExportSelectionRequest
@@ -63,7 +64,9 @@ from ...services.catalog.cover_picker import (
     save_selected_cover,
     snapshot_picker_settings,
 )
+from ...services.catalog.cql import catalog_cql_schema, catalog_cql_values
 from ...services.catalog.export import ExportService
+from ...services.cql import prepare_cql_query
 from ...services.shelving import suggestion as shelf_suggestion_service
 
 logger = logging.getLogger(__name__)
@@ -376,94 +379,94 @@ def get_bibliographic_records_batch(
     return catalog_service.get_bibliographic_records_with_counts(db, request.record_ids)
 
 
-@router.get("/bibliographic/search")
-def search_bibliographic_records(
-    q: Optional[str] = Query(None, description="General search query (title, authors)"),
-    title: Optional[str] = Query(None, description="Filter by title (partial match)"),
-    author: Optional[str] = Query(None, description="Filter by author (partial match)"),
-    isbn: Optional[str] = Query(None, description="Filter by ISBN (exact match)"),
-    level: Optional[str] = Query(None, description="Filter by reading level"),
-    language: Optional[str] = Query(None, description="Filter by language code (e.g., 'fr', 'en')"),
-    target_audience: Optional[str] = Query(
-        None, description="Filter by target audience (child, youth, adult)"
-    ),
-    medium_type: Optional[str] = Query(None, description="Filter by medium type (Livre, CD, DVD)"),
-    available_only: Optional[bool] = Query(None, description="Filter to available items only"),
-    borrowed_only: Optional[bool] = Query(None, description="Filter to borrowed items only"),
-    has_holds: Optional[bool] = Query(None, description="Filter to records with active holds"),
-    shelf_location: Optional[str] = Query(None, description="Filter by shelf location"),
-    status: Optional[str] = Query(None, description="Filter by physical copy status"),
-    condition: Optional[str] = Query(None, description="Filter by physical copy condition"),
-    loanable: Optional[bool] = Query(
-        None, description="Filter by whether a physical copy is loanable"
-    ),
-    acquired_before: Optional[date] = Query(None, description="Copies acquired before this date"),
-    acquired_after: Optional[date] = Query(
-        None, description="Copies acquired on or after this date"
-    ),
-    publication_year_min: Optional[int] = Query(None, description="Minimum publication year"),
-    publication_year_max: Optional[int] = Query(None, description="Maximum publication year"),
-    limit: int = Query(50, ge=1, le=500, description="Maximum records per page"),
-    offset: int = Query(0, ge=0, description="Offset for pagination"),
-    include_items: bool = Query(
-        False, description="Include physical items for each bibliographic record"
-    ),
+@router.get("/cql/schema")
+def get_catalog_cql_schema(db: Session = Depends(get_db)):
+    """Return canonical notice search fields and configured item-barcode prefixes."""
+    system_settings = db.query(SystemSettings).first()
+    return catalog_cql_schema(
+        system_settings.item_barcode_prefix if system_settings else ".",
+        system_settings.language if system_settings else "fr",
+    )
+
+
+@router.get("/cql/values")
+def get_catalog_cql_values(
+    index: str = Query(..., min_length=1),
+    search: str = Query("", max_length=100),
+    cql: str | None = Query(None, max_length=5000),
     db: Session = Depends(get_db),
 ):
-    """
-    Search bibliographic records with filters.
+    """Return bounded autocomplete values for a supported notice field."""
+    system_settings = db.query(SystemSettings).first()
+    try:
+        return {
+            "values": catalog_cql_values(
+                db,
+                index,
+                search,
+                system_settings.language if system_settings else "fr",
+                cql,
+                system_settings.item_barcode_prefix if system_settings else ".",
+                system_settings.id_validation_regex if system_settings else r"^\d{1,6}$",
+            )
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    **Search capabilities:**
-    - General search (q): Searches in title and authors
-    - Specific filters: title, author, ISBN, language, audience, medium
-    - Copy filters: status, condition, loanable, acquisition date range
-    - Publication filters: publication year range
-    - Pagination: limit (max 100) and offset
-    - Availability filter: available_only shows only items with available copies
-    - Borrowed filter: borrowed_only shows only items with at least one copy borrowed
 
-    **Examples:**
-    - `/catalog/bibliographic/search?q=Harry Potter`
-    - `/catalog/bibliographic/search?author=Rowling&language=fre`
-    """
-    # Pass availability filters to service for server-side SQL filtering
-    records, total = catalog_service.search_bibliographic_records(
-        db=db,
-        q=q,
-        title=title,
-        author=author,
-        isbn=isbn,
-        level=level,
-        language=language,
-        target_audience=target_audience,
-        medium_type=medium_type,
-        available_only=available_only,
-        borrowed_only=borrowed_only,
-        has_holds=has_holds,
-        shelf_location=shelf_location,
-        status=status,
-        condition=condition,
-        loanable=loanable,
-        acquired_before=acquired_before,
-        acquired_after=acquired_after,
-        publication_year_min=publication_year_min,
-        publication_year_max=publication_year_max,
-        limit=limit,
-        offset=offset,
+@router.post("/cql/translate")
+def translate_catalog_cql_query(
+    request: CatalogCqlTranslateRequest,
+    db: Session = Depends(get_db),
+):
+    """Translate hybrid catalog text before it is combined with explicit filters."""
+    system_settings = db.query(SystemSettings).first()
+    schema = catalog_cql_schema(
+        system_settings.item_barcode_prefix if system_settings else ".",
+        system_settings.language if system_settings else "fr",
     )
+    known_fields = [
+        *(field["index"] for field in schema["indexes"]),
+        *schema["aliases"].keys(),
+    ]
+    try:
+        prepared = prepare_cql_query(
+            request.query,
+            known_fields=known_fields,
+            item_barcode_prefix=system_settings.item_barcode_prefix if system_settings else ".",
+            item_id_validation_regex=(
+                system_settings.id_validation_regex if system_settings else r"^\d{1,6}$"
+            ),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"cql": prepared.source if prepared and prepared.translated else request.query}
 
-    # Compute availability for each record
-    include_bool = include_items if isinstance(include_items, bool) else False
+
+@router.post("/bibliographic/search")
+def search_catalog_cql_endpoint(
+    request: CatalogCqlSearchRequest,
+    db: Session = Depends(get_db),
+):
+    """Search bibliographic notices through CQL, including correlated item fields."""
+    try:
+        records, total = catalog_service.search_catalog_cql(
+            db=db,
+            cql=request.cql,
+            limit=request.limit,
+            offset=request.offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     records_with_availability = catalog_service.enrich_bibliographic_records_with_availability(
-        db, records, include_items=include_bool
+        db, records, include_items=request.include_items
     )
-
-    # Return JSON response
     return PaginatedResponse(
         items=records_with_availability,
         total=total,
-        limit=limit,
-        offset=offset,
+        limit=request.limit,
+        offset=request.offset,
     )
 
 
@@ -585,8 +588,8 @@ def list_importers():
     """
     List supported catalog import formats.
 
-    Lists the catalog converters registered in ``bcd_converters.catalog``.
-    Each converter name is derived from its module filename.
+    Lists the native format, the dedicated importer for older BCD exports,
+    and catalog converters registered in ``bcd_converters.catalog``.
 
     **Returns**: List of importers with name, description and filename.
     """
@@ -598,7 +601,12 @@ def list_importers():
             "name": "dublin_core",
             "description": "Dublin Core CSV — native BCD format (dc.title, dc.creator, dc.identifier, …)",
             "filename": None,
-        }
+        },
+        {
+            "name": "legacy_bcd",
+            "description": "Older BCD catalog CSV export",
+            "filename": None,
+        },
     ]
 
     for conv in list_catalog_converters():
@@ -635,7 +643,7 @@ async def import_catalog(
     file: UploadFile = File(..., description="CSV or BCDI MemoNotices XML file to import"),
     format: str = Query(
         "dublin_core",
-        description="Source format name (dublin_core or any importer from /importers)",
+        description="Source format name (dublin_core, legacy_bcd, or any importer from /importers)",
     ),
     db: Session = Depends(get_db),
 ):
@@ -643,20 +651,23 @@ async def import_catalog(
     Import bibliographic records and items from a CSV or BCDI MemoNotices XML file.
 
     When **format** is `dublin_core` (default), the file is imported directly.
-    For any other format, the corresponding registered converter is used to
-    convert the file to Dublin Core before importing. The available formats
-    are listed by the `GET /catalog/importers` endpoint.
+    `legacy_bcd` explicitly converts older BCD catalog exports before import.
+    Other formats use their registered converter. The available formats are
+    listed by the `GET /catalog/importers` endpoint.
 
-    **Dublin Core CSV Format** (comma-separated):
+    **Canonical catalog CSV format** (comma-separated):
     ```
-    dc.title,dc.identifier,dc.creator,dc.subject,dc.description,dc.publisher,
-    dc.contributor,dc.date,dc.type,dc.format,dc.language,dc.source,dc.relation,
-    dc.coverage,dc.rights,item.id,item.callNumber,item.acquisitionDate,item.fundingSource
+    dc.title,dc.subtitle,dc.identifier,dc.creator,dc.subject,dc.description,
+    dc.publisher,dc.contributor,dc.date,dc.type,dc.format,dc.language,
+    dc.coverage,dc.rights,bcd.level,bcd.targetAudience,bcd.collection,
+    bcd.seriesNumber,bcd.bindingType,bcd.deweyNumber,bcd.dimensions,
+    bcd.physicalSize,bcd.barcode,bcd.callNumber,bcd.acquired,bcd.fundingSource
     ```
 
     **Dublin Core Elements:**
     - dc.title (required): Title of the work
-    - dc.identifier (required): ISBN or unique identifier
+    - dc.subtitle: Bibliographic subtitle
+    - dc.identifier: ISBN or ISSN; never used as an item barcode
     - dc.creator: Authors (pipe-separated for multiple)
     - dc.contributor: Illustrators (pipe-separated)
     - dc.subject: Keywords (pipe-separated)
@@ -666,16 +677,14 @@ async def import_catalog(
     - dc.type: Medium type (Text, Sound, MovingImage, etc.)
     - dc.format: Physical format (e.g., "300 pages")
     - dc.language: ISO 639 language code
-    - dc.source: Collection/Series name
-    - dc.relation: Series number
-    - dc.coverage: Target audience/level
+    - dc.coverage: Country code
     - dc.rights: Loanable status
 
-    **Item Extensions:**
-    - item.id: Item inventory number (required if dc.identifier is ISBN)
-    - item.callNumber: Call number/Shelf location
-    - item.acquisitionDate: Acquisition date (YYYY-MM-DD)
-    - item.fundingSource: Funding source
+    **BCD CQL fields:**
+    - bcd.level, bcd.targetAudience, bcd.collection, bcd.seriesNumber
+    - bcd.bindingType, bcd.deweyNumber, bcd.dimensions, bcd.physicalSize
+    - bcd.barcode: Physical copy inventory barcode
+    - bcd.callNumber, bcd.acquired, bcd.fundingSource
 
     **Import Strategy:**
     1. Groups rows by ISBN (or Title if no ISBN) → creates one BibliographicRecord per title
@@ -705,10 +714,14 @@ async def import_catalog(
     ```
     """
     from src.bcd_api.services.catalog.import_dc import import_dublin_core_csv
+    from src.bcd_api.services.catalog.import_legacy_bcd import import_legacy_bcd_csv
 
     try:
         content = await file.read()
 
+        if format == "legacy_bcd":
+            result = import_legacy_bcd_csv(db, content.decode("utf-8"))
+            return result.to_dict()
         if format == "dublin_core":
             csv_content = content.decode("utf-8")
         else:
@@ -739,6 +752,9 @@ async def import_catalog(
 
     except HTTPException:
         raise
+    except ValueError as exc:
+        logger.warning("Invalid catalog CSV (format=%s): %s", format, exc)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as e:
         logger.exception("Error importing catalog CSV (format=%s)", format)
         raise HTTPException(status_code=500, detail=f"Import failed: {str(e)}")
@@ -765,7 +781,7 @@ def export_catalog(db: Session = Depends(get_db)):
 
     **Example CSV columns:**
     ```
-    dc.title,dc.identifier,dc.creator,dc.publisher,dc.type,item.id,item.callNumber
+    dc.title,dc.identifier,dc.creator,dc.publisher,dc.type,bcd.barcode,bcd.callNumber
     ```
     """
     return _export_catalog_csv(db)

@@ -43,7 +43,8 @@ def test_usage_period_api_contract_exposes_only_report_period(usage_api_client):
         parameter_names = {parameter["name"] for parameter in parameters}
         assert "report_period" in parameter_names
         assert "period" not in parameter_names
-        assert "only_missing_last_inventoried_at" in parameter_names
+        assert "cql" in parameter_names
+        assert "only_missing_last_inventoried_at" not in parameter_names
         assert "include_missing_last_inventoried_at" not in parameter_names
 
     export_properties = schema["components"]["schemas"]["UsageExportRequest"]["properties"]
@@ -68,12 +69,14 @@ def usage_api_client(tmp_path, monkeypatch):
     db = session_factory()
     bd = BibliographicRecord(
         title="Comics volume",
+        subtitle="A magical classroom",
         authors=json.dumps(["A. Author"]),
         collection="Saga",
         series_number="1",
         description="Une école magique",
         medium_type="Bande dessinée",
         level="CP",
+        language="fr",
         target_audience="child",
     )
     novel = BibliographicRecord(
@@ -107,7 +110,7 @@ def usage_api_client(tmp_path, monkeypatch):
             Item(
                 item_id="API-NOVEL",
                 bibliographic_record_id=novel.id,
-                shelf_location="BD-A",
+                shelf_location="NOVEL",
                 status="available",
                 loanable=True,
                 condition="good",
@@ -151,7 +154,11 @@ def test_usage_report_and_facets_can_be_scoped_to_selected_barcodes(usage_api_cl
 
     report = client.get(
         "/reports/usage",
-        params=[("group_by", "item"), ("report_period", "all"), ("barcodes", selected_barcode)],
+        params=[
+            ("group_by", "item"),
+            ("report_period", "all"),
+            ("scope_barcodes", selected_barcode),
+        ],
     )
     assert report.status_code == 200, report.text
     body = report.json()
@@ -161,7 +168,7 @@ def test_usage_report_and_facets_can_be_scoped_to_selected_barcodes(usage_api_cl
 
     facets = client.get(
         "/reports/usage-facets/shelf",
-        params=[("report_period", "all"), ("barcodes", selected_barcode)],
+        params=[("report_period", "all"), ("scope_barcodes", selected_barcode)],
     )
     assert facets.status_code == 200, facets.text
     assert {option["label"] for option in facets.json()["options"]} == {"BD-A"}
@@ -173,7 +180,7 @@ def test_usage_report_and_facets_can_be_scoped_to_selected_barcodes(usage_api_cl
             "report_period": "all",
             "sort_by": "label",
             "direction": "asc",
-            "barcodes": [selected_barcode],
+            "scope_barcodes": [selected_barcode],
             "columns": ["label", "copy_count"],
             "headers": ["Barcode", "Copies"],
         },
@@ -183,11 +190,51 @@ def test_usage_report_and_facets_can_be_scoped_to_selected_barcodes(usage_api_cl
     assert rows == [["Barcode", "Copies"], [selected_barcode, "1"]]
 
 
+def test_legacy_usage_get_filters_are_rejected_instead_of_ignored(usage_api_client):
+    client, _ = usage_api_client
+
+    for path, legacy_filter in (
+        ("/reports/usage", {"shelf": "BD-A"}),
+        ("/reports/usage/comparison", {"loan_count_min": 2}),
+        ("/reports/usage-facets/shelf", {"condition": "damaged"}),
+    ):
+        response = client.get(path, params=legacy_filter)
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"]["code"] == "unsupported_usage_query_parameter"
+        assert response.json()["detail"]["parameters"] == list(legacy_filter)
+
+
+def test_usage_missing_publication_year_range_requires_and_accepts_or(usage_api_client):
+    client, _ = usage_api_client
+    valid = client.get(
+        "/reports/usage",
+        params={
+            "report_period": "all",
+            "cql": 'dc.date within "2000 2020" OR bcd.missingPublicationYear = true',
+        },
+    )
+    invalid = client.get(
+        "/reports/usage",
+        params={
+            "report_period": "all",
+            "cql": 'dc.date within "2000 2020" AND bcd.missingPublicationYear = true',
+        },
+    )
+
+    assert valid.status_code == 200, valid.text
+    assert valid.json()["summary"]["filtered_copy_count"] == 3
+    assert invalid.status_code == 422, invalid.text
+
+
 def test_usage_api_contract_and_cross_filtered_facets(usage_api_client):
     client, _ = usage_api_client
     response = client.get(
         "/reports/usage",
-        params=[("group_by", "shelf"), ("report_period", "all"), ("medium_type", "Bande dessinée")],
+        params=[
+            ("group_by", "shelf"),
+            ("report_period", "all"),
+            ("cql", 'dc.type == "Bande dessinée"'),
+        ],
     )
 
     assert response.status_code == 200, response.text
@@ -202,31 +249,77 @@ def test_usage_api_contract_and_cross_filtered_facets(usage_api_client):
 
     facets = client.get(
         "/reports/usage-facets/shelf",
-        params=[("shelf", "stale-value"), ("medium_type", "Bande dessinée")],
+        params={"cql": 'dc.type == "Bande dessinée"'},
     )
     assert facets.status_code == 200, facets.text
     assert {row["label"]: row["copy_count"] for row in facets.json()["options"]} == {
         "BD-A": 1,
         "BD-B": 1,
     }
+    server_choice_facets = client.get(
+        "/reports/usage-facets/shelf",
+        params={"report_period": "all", "cql": 'cql.serverChoice = "Comics"'},
+    )
+    assert server_choice_facets.status_code == 200, server_choice_facets.text
+    assert {row["label"] for row in server_choice_facets.json()["options"]} == {"BD-A", "BD-B"}
+    medium_type_self_filter = client.get(
+        "/reports/usage-facets/medium_type",
+        params={"report_period": "all", "cql": 'dc.type == "Bande dessinée"'},
+    )
+    assert medium_type_self_filter.status_code == 200, medium_type_self_filter.text
+    assert {row["label"] for row in medium_type_self_filter.json()["options"]} == {
+        "Bande dessinée",
+        "Livre",
+    }
+    grouped_text_facets = client.get(
+        "/reports/usage-facets/shelf",
+        params={
+            "report_period": "all",
+            "cql": 'dc.title any "Comics" AND dc.title any "volume"',
+        },
+    )
+    assert grouped_text_facets.status_code == 200, grouped_text_facets.text
+    assert {row["label"] for row in grouped_text_facets.json()["options"]} == {"BD-A", "BD-B"}
+    excluded_author_cql = 'dc.type == "Bande dessinée" AND dc.creator <> "A. Author"'
+    author_facets = client.get(
+        "/reports/usage-facets/author",
+        params={"cql": excluded_author_cql},
+    )
+    not_author_facets = client.get(
+        "/reports/usage-facets/author",
+        params={"cql": 'dc.type == "Bande dessinée" NOT dc.creator == "A. Author"'},
+    )
+    assert author_facets.status_code == not_author_facets.status_code == 200
+    assert author_facets.json()["options"] == []
+    assert not_author_facets.json()["options"] == []
     title_facets = client.get(
         "/reports/usage-facets/shelf",
         params={"report_period": "all", "facet_metric": "title_count"},
     )
     assert title_facets.status_code == 200, title_facets.text
     assert {row["label"]: row["facet_value"] for row in title_facets.json()["options"]} == {
-        "BD-A": 2.0,
+        "BD-A": 1.0,
         "BD-B": 1.0,
+        "NOVEL": 1.0,
     }
     invalid_facet_metric = client.get(
         "/reports/usage-facets/shelf", params={"facet_metric": "unknown"}
     )
     assert invalid_facet_metric.status_code == 422
-    language_facets = client.get("/reports/usage-facets/language", params={"language": "fr"})
-    condition_facets = client.get("/reports/usage-facets/condition", params={"condition": "good"})
+    language_facets = client.get(
+        "/reports/usage-facets/language",
+        params={"cql": 'dc.language == "fr"'},
+    )
+    condition_facets = client.get(
+        "/reports/usage-facets/condition",
+        params={"cql": 'bcd.condition == "good"'},
+    )
     age_filtered = client.get(
         "/reports/usage",
-        params=[("group_by", "title"), ("reader_age", "30"), ("reader_age", "45")],
+        params=[
+            ("group_by", "title"),
+            ("cql", "bcd.readerAge == 30 OR bcd.readerAge == 45"),
+        ],
     )
     age_facets = client.get("/reports/usage-facets/reader_age")
     assert age_filtered.status_code == 200, age_filtered.text
@@ -237,7 +330,7 @@ def test_usage_api_contract_and_cross_filtered_facets(usage_api_client):
         params={
             "report_period": "last_30_days",
             "group_by": "title",
-            "loan_count_min": 1,
+            "cql": "stats.loanCount >= 1",
         },
     )
     assert (
@@ -250,18 +343,22 @@ def test_usage_api_contract_and_cross_filtered_facets(usage_api_client):
     assert condition_facets.json()["field"] == "condition"
     publication_year_facets = client.get(
         "/reports/usage-facets/publication_year",
-        params={"publication_year_min": 2021, "publication_year_max": 2025},
+        params={"cql": 'dc.date within "2021 2025"'},
     )
     acquisition_year_facets = client.get(
         "/reports/usage-facets/acquisition_year",
-        params={"acquired_from": "2021-01-01", "acquired_to": "2025-12-31"},
+        params={"cql": 'bcd.acquired within "2021-01-01 2025-12-31"'},
     )
     assert publication_year_facets.status_code == acquisition_year_facets.status_code == 200
     assert publication_year_facets.json()["field"] == "publication_year"
     assert acquisition_year_facets.json()["field"] == "acquisition_year"
     never_borrowed = client.get(
         "/reports/usage",
-        params={"group_by": "item", "report_period": "all", "loan_count_all_max": 0},
+        params={
+            "group_by": "item",
+            "report_period": "all",
+            "cql": "stats.loanCountAll <= 0",
+        },
     )
     assert never_borrowed.status_code == 200, never_borrowed.text
     assert never_borrowed.json()["summary"]["filtered_copy_count"] == 3
@@ -270,8 +367,7 @@ def test_usage_api_contract_and_cross_filtered_facets(usage_api_client):
         params={
             "group_by": "title",
             "report_period": "all",
-            "include_missing_publication_year": "true",
-            "include_missing_acquisition_date": "true",
+            "cql": "bcd.missingPublicationYear == true AND bcd.missingAcquisitionDate == true",
         },
     )
     assert missing_years.status_code == 200, missing_years.text
@@ -279,7 +375,7 @@ def test_usage_api_contract_and_cross_filtered_facets(usage_api_client):
         "/reports/usage",
         params={
             "report_period": "last_365_days",
-            "loan_count_all_max": 0,
+            "cql": "stats.loanCountAll <= 0",
         },
     )
     assert period_scoped_never_borrowed.status_code == 200, period_scoped_never_borrowed.text
@@ -287,24 +383,33 @@ def test_usage_api_contract_and_cross_filtered_facets(usage_api_client):
     assert period_scoped_never_borrowed.json()["summary"]["loan_count"] == 0
     searched = client.get(
         "/reports/usage",
-        params={"group_by": "title", "report_period": "all", "search": "ecole"},
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": 'cql.serverChoice all "ecole"',
+        },
     )
     exact_barcode = client.get(
         "/reports/usage",
-        params={"group_by": "title", "report_period": "all", "search": "API-BD-1"},
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": 'bcd.barcode exact "API-BD-1"',
+        },
     )
     searched_facet = client.get(
         "/reports/usage-facets/shelf",
-        params={"report_search": "API-BD-1"},
+        params={"cql": 'bcd.barcode exact "API-BD-1"'},
     )
     assert searched.status_code == exact_barcode.status_code == 200
     assert searched.json()["groups"][0]["label"] == "Comics volume"
     assert exact_barcode.json()["groups"][0]["copy_count"] == 1
     assert {option["label"] for option in searched_facet.json()["options"]} == {"BD-A"}
     assert (
-        client.get("/reports/usage", params={"report_period": "all", "search": "absent"}).json()[
-            "groups"
-        ]
+        client.get(
+            "/reports/usage",
+            params={"report_period": "all", "cql": 'cql.serverChoice all "absent"'},
+        ).json()["groups"]
         == []
     )
 
@@ -341,13 +446,11 @@ def test_acquisition_year_facets_include_unreported_dates(usage_api_client):
         "/reports/usage",
         params={
             "report_period": "all",
-            "acquired_from": "1900-01-01",
-            "acquired_to": "9999-12-31",
-            "include_missing_acquisition_date": "true",
+            "cql": "bcd.missingAcquisitionDate == true",
         },
     )
     assert date_filtered.status_code == 200, date_filtered.text
-    assert date_filtered.json()["summary"]["filtered_copy_count"] == 3
+    assert date_filtered.json()["summary"]["filtered_copy_count"] == 2
     assert date_filtered.json()["coverage"]["acquisition_date"]["missing_copy_count"] == 2
 
 
@@ -357,13 +460,47 @@ def test_missing_language_facet_can_be_selected(usage_api_client):
     facets = client.get("/reports/usage-facets/language", params={"report_period": "all"})
     assert facets.status_code == 200, facets.text
     missing = next(option for option in facets.json()["options"] if option["key"] == "__missing__")
-    assert missing["copy_count"] == 3
+    assert missing["copy_count"] == 1
 
-    filtered = client.get(
-        "/reports/usage", params={"report_period": "all", "language": "__missing__"}
+    cql_filtered = client.get(
+        "/reports/usage",
+        params={"report_period": "all", "cql": 'dc.language == "__missing__"'},
     )
-    assert filtered.status_code == 200, filtered.text
-    assert filtered.json()["summary"]["filtered_copy_count"] == 3
+    assert cql_filtered.status_code == 200, cql_filtered.text
+    assert cql_filtered.json()["summary"]["filtered_copy_count"] == 1
+
+    missing_level = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "item",
+            "report_period": "all",
+            "cql": 'bcd.level == "__missing__"',
+        },
+    )
+    assert missing_level.status_code == 200, missing_level.text
+    assert [group["item_id"] for group in missing_level.json()["groups"]] == ["API-NOVEL"]
+
+
+def test_usage_cql_compile_restores_ui_facet_values(usage_api_client):
+    client, _ = usage_api_client
+
+    compiled = client.post(
+        "/reports/usage/cql/compile",
+        json={
+            "cql": (
+                '(bcd.shelf == "BD" OR bcd.shelf == "CP") '
+                'AND dc.type == "Bande dessinée" '
+                'AND dc.language == "__missing__" '
+                'AND bcd.condition == "__missing__"'
+            )
+        },
+    )
+
+    assert compiled.status_code == 200, compiled.text
+    assert compiled.json()["shelf"] == ["BD", "CP"]
+    assert compiled.json()["medium_type"] == ["Bande dessinée"]
+    assert compiled.json()["language"] == "__missing__"
+    assert compiled.json()["condition"] == "__missing__"
 
 
 def test_usage_rotation_histogram_and_range_filter_are_part_of_the_unified_contract(
@@ -374,17 +511,35 @@ def test_usage_rotation_histogram_and_range_filter_are_part_of_the_unified_contr
     full = client.get("/reports/usage", params={"group_by": "title", "report_period": "all"})
     filtered = client.get(
         "/reports/usage",
-        params={"group_by": "title", "report_period": "all", "rotation_min": 0.1},
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": "stats.rotation > 0.1",
+        },
     )
     invalid_bounds = client.get(
         "/reports/usage",
-        params={"group_by": "title", "rotation_min": 3, "rotation_max": 2},
+        params={
+            "group_by": "title",
+            "cql": "stats.rotation > 3 AND stats.rotation < 2",
+        },
     )
-    invalid_grouping = client.get("/reports/usage", params={"group_by": "shelf", "rotation_min": 1})
+    invalid_grouping = client.get(
+        "/reports/usage",
+        params={"group_by": "shelf", "cql": "stats.rotation > 1"},
+    )
     metric_filtered = client.get(
-        "/reports/usage", params={"group_by": "title", "report_period": "all", "copy_count_min": 2}
+        "/reports/usage",
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": "stats.copyCount >= 2",
+        },
     )
-    overlapping = client.get("/reports/usage", params={"group_by": "author", "loan_count_min": 1})
+    overlapping = client.get(
+        "/reports/usage",
+        params={"group_by": "author", "cql": "stats.loanCount >= 1"},
+    )
     metric_export = client.post(
         "/reports/usage/export",
         json={
@@ -392,7 +547,7 @@ def test_usage_rotation_histogram_and_range_filter_are_part_of_the_unified_contr
             "report_period": "all",
             "sort_by": "label",
             "direction": "asc",
-            "copy_count_min": 2,
+            "cql": "stats.copyCount >= 2",
             "columns": ["label", "copy_count"],
             "headers": ["Title", "Copies"],
         },
@@ -422,8 +577,7 @@ def test_crew_score_distribution_range_and_exports_use_unified_contract(usage_ap
             "group_by": "item",
             "report_period": "all",
             "sort_by": "crew_score",
-            "crew_score_min": 4,
-            "crew_score_max": 4,
+            "cql": "bcd.crewScore >= 4 AND bcd.crewScore <= 4",
         },
     )
     unfiltered_score_sort = client.get(
@@ -432,11 +586,18 @@ def test_crew_score_distribution_range_and_exports_use_unified_contract(usage_ap
     )
     distribution = client.get(
         "/reports/usage-facets/crew_score",
-        params={"group_by": "item", "report_period": "all", "crew_score_min": 4},
+        params={
+            "group_by": "item",
+            "report_period": "all",
+            "cql": "bcd.crewScore >= 4 AND bcd.crewScore <= 4",
+        },
     )
     comparison = client.get(
         "/reports/usage/comparison",
-        params={"group_by": "item", "crew_score_min": 4, "crew_score_max": 4},
+        params={
+            "group_by": "item",
+            "cql": "bcd.crewScore >= 4 AND bcd.crewScore <= 4",
+        },
     )
     export = client.post(
         "/reports/usage/export",
@@ -445,8 +606,7 @@ def test_crew_score_distribution_range_and_exports_use_unified_contract(usage_ap
             "report_period": "all",
             "sort_by": "label",
             "direction": "asc",
-            "crew_score_min": 4,
-            "crew_score_max": 4,
+            "cql": "bcd.crewScore >= 4 AND bcd.crewScore <= 4",
             "columns": ["label", "title", "crew_score"],
             "headers": ["Item", "Title", "CREW score"],
         },
@@ -457,13 +617,15 @@ def test_crew_score_distribution_range_and_exports_use_unified_contract(usage_ap
             "group_by": "item",
             "sort_by": "label",
             "direction": "asc",
-            "crew_score_min": 4,
-            "crew_score_max": 4,
+            "cql": "bcd.crewScore >= 4 AND bcd.crewScore <= 4",
             "columns": ["label", "title", "current"],
             "headers": ["Item", "Title", "Current loans"],
         },
     )
-    invalid_group = client.get("/reports/usage", params={"group_by": "title", "crew_score_min": 4})
+    invalid_group = client.get(
+        "/reports/usage",
+        params={"group_by": "title", "cql": "bcd.crewScore >= 4"},
+    )
 
     assert (
         report.status_code
@@ -496,7 +658,7 @@ def test_usage_crews_selections_use_the_unified_grid_contract(usage_api_client):
         params={
             "group_by": "item",
             "report_period": "last_730_days",
-            "loan_count_730d_max": 2,
+            "cql": "stats.loanCount730d <= 2",
         },
     )
     facet = client.get(
@@ -504,19 +666,19 @@ def test_usage_crews_selections_use_the_unified_grid_contract(usage_api_client):
         params={
             "group_by": "item",
             "report_period": "last_730_days",
-            "loan_count_730d_max": 2,
+            "cql": "stats.loanCount730d <= 2",
         },
     )
     invalid_group = client.get(
         "/reports/usage",
-        params={"group_by": "invalid", "loan_count_730d_max": 2},
+        params={"group_by": "invalid", "cql": "stats.loanCount730d <= 2"},
     )
     export = client.post(
         "/reports/usage/export",
         json={
             "group_by": "item",
             "report_period": "last_730_days",
-            "loan_count_730d_max": 2,
+            "cql": "stats.loanCount730d <= 2",
             "sort_by": "label",
             "direction": "asc",
             "columns": ["label", "copy_count", "loan_count"],
@@ -542,7 +704,11 @@ def test_usage_level_is_available_for_grouping_filtering_facets_and_export(
     grouped = client.get("/reports/usage", params={"group_by": "level", "report_period": "all"})
     filtered = client.get(
         "/reports/usage",
-        params=[("group_by", "level"), ("report_period", "all"), ("level", "CP")],
+        params=[
+            ("group_by", "level"),
+            ("report_period", "all"),
+            ("cql", 'bcd.level == "CP"'),
+        ],
     )
     facets = client.get("/reports/usage-facets/level")
     export = client.post(
@@ -550,11 +716,9 @@ def test_usage_level_is_available_for_grouping_filtering_facets_and_export(
         json={
             "group_by": "level",
             "report_period": "all",
-            "level": ["CP"],
+            "cql": 'bcd.level == "CP"',
             "sort_by": "label",
             "direction": "asc",
-            "include_missing_publication_year": True,
-            "include_missing_acquisition_date": True,
             "headers": [f"Column {index}" for index in range(8)],
         },
     )
@@ -563,7 +727,7 @@ def test_usage_level_is_available_for_grouping_filtering_facets_and_export(
         json={
             "group_by": "level",
             "report_period": "all",
-            "level": ["CP"],
+            "cql": 'bcd.level == "CP"',
             "sort_by": "label",
             "direction": "asc",
             "columns": ["rank", "label", "copy_count", "loan_count"],
@@ -592,7 +756,7 @@ def test_usage_comparison_api_returns_bounded_dates_and_support_groups(usage_api
     client, _ = usage_api_client
     response = client.get(
         "/reports/usage/comparison",
-        params=[("medium_type", "Bande dessinée")],
+        params=[("cql", 'dc.type == "Bande dessinée"')],
     )
 
     assert response.status_code == 200, response.text
@@ -605,14 +769,18 @@ def test_usage_comparison_api_returns_bounded_dates_and_support_groups(usage_api
     assert "history_completeness_unknown" in body["warnings"]
     searched_comparison = client.get(
         "/reports/usage/comparison",
-        params={"group_by": "title", "search": "ecole"},
+        params={"group_by": "title", "cql": 'cql.serverChoice all "ecole"'},
     )
     assert searched_comparison.status_code == 200, searched_comparison.text
     assert [group["label"] for group in searched_comparison.json()["groups"]] == ["Comics volume"]
 
     grid = client.get(
         "/reports/usage/comparison",
-        params={"group_by": "title", "medium_type": "Bande dessinée", "limit": 1},
+        params={
+            "group_by": "title",
+            "cql": 'dc.type == "Bande dessinée"',
+            "limit": 1,
+        },
     )
     assert grid.status_code == 200, grid.text
     grid_body = grid.json()
@@ -631,7 +799,11 @@ def test_usage_comparison_api_returns_bounded_dates_and_support_groups(usage_api
     assert all(group["copy_count"] == 1 for group in copy_grid.json()["groups"])
     borrowed_grid = client.get(
         "/reports/usage",
-        params={"group_by": "item", "report_period": "all", "loan_count_min": 1},
+        params={
+            "group_by": "item",
+            "report_period": "all",
+            "cql": "stats.loanCount >= 1",
+        },
     )
     assert borrowed_grid.status_code == 200, borrowed_grid.text
     scarce_grid = client.get(
@@ -639,8 +811,7 @@ def test_usage_comparison_api_returns_bounded_dates_and_support_groups(usage_api
         params={
             "group_by": "title",
             "report_period": "all",
-            "copy_count_max": 2,
-            "loan_count_min": 1,
+            "cql": "stats.copyCount <= 2 AND stats.loanCount >= 1",
         },
     )
     assert scarce_grid.status_code == 200, scarce_grid.text
@@ -648,11 +819,13 @@ def test_usage_comparison_api_returns_bounded_dates_and_support_groups(usage_api
         "/reports/usage/comparison",
         params={
             "group_by": "item",
-            "loan_count_all_min": 1,
-            "current_start_date": "2025-01-01",
-            "current_end_date": "2025-01-31",
+            "report_period": "custom",
+            "start_date": "2025-01-01",
+            "end_date": "2025-01-31",
+            "comparison_mode": "custom",
             "previous_start_date": "2024-01-01",
             "previous_end_date": "2024-01-31",
+            "cql": "stats.loanCountAll >= 1",
         },
     )
     assert borrowed_comparison.status_code == 200, borrowed_comparison.text
@@ -660,8 +833,10 @@ def test_usage_comparison_api_returns_bounded_dates_and_support_groups(usage_api
     custom = client.get(
         "/reports/usage/comparison",
         params={
-            "current_start_date": "2024-01-01",
-            "current_end_date": "2024-01-31",
+            "report_period": "custom",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-31",
+            "comparison_mode": "custom",
             "previous_start_date": "2023-01-01",
             "previous_end_date": "2023-01-31",
             "sort_by": "loan_change",
@@ -672,18 +847,22 @@ def test_usage_comparison_api_returns_bounded_dates_and_support_groups(usage_api
         "/reports/usage/comparison",
         params={
             "group_by": "title",
-            "loan_count_all_max": 0,
-            "current_start_date": "2024-01-01",
-            "current_end_date": "2024-01-31",
+            "report_period": "custom",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-31",
+            "comparison_mode": "custom",
             "previous_start_date": "2023-01-01",
             "previous_end_date": "2023-01-31",
-            "include_missing_publication_year": True,
-            "include_missing_acquisition_date": True,
+            "cql": "stats.loanCountAll <= 0 AND bcd.missingPublicationYear == true AND bcd.missingAcquisitionDate == true",
         },
     )
     incomplete = client.get(
         "/reports/usage/comparison",
-        params={"current_start_date": "2024-01-01"},
+        params={
+            "report_period": "custom",
+            "comparison_mode": "custom",
+            "start_date": "2024-01-01",
+        },
     )
     export_headers = [f"Column {index}" for index in range(7)]
     export = client.post(
@@ -692,10 +871,7 @@ def test_usage_comparison_api_returns_bounded_dates_and_support_groups(usage_api
             "group_by": "title",
             "sort_by": "loan_change",
             "direction": "desc",
-            "medium_type": ["Bande dessinée"],
-            "search": "ecole",
-            "include_missing_publication_year": True,
-            "include_missing_acquisition_date": True,
+            "cql": 'dc.type == "Bande dessinée" AND cql.serverChoice all "ecole"',
             "metadata": [["=Period A", "2024-01-01..2024-01-31"]],
             "columns": ["rank", "label", "current", "loan_change"],
             "headers": export_headers[:4],
@@ -931,7 +1107,7 @@ def test_usage_csv_export_applies_rotation_range_before_export(usage_api_client)
             "report_period": "all",
             "sort_by": "label",
             "direction": "asc",
-            "rotation_min": 0.1,
+            "cql": "stats.rotation > 0.1",
             "columns": ["rank", "label", "rotation"],
             "headers": ["Rank", "Title", "Rotation"],
         },
@@ -1012,6 +1188,296 @@ def test_usage_csv_export_includes_results_beyond_500_groups(usage_api_client):
     assert len(comparison_rows) == 504
     assert comparison_rows[-1] == ["503", "Novel"]
     assert len({row[1] for row in comparison_rows[1:]}) == 503
+
+
+def test_usage_cql_restores_missing_facets_and_uses_exact_not_equal(usage_api_client):
+    client, _ = usage_api_client
+
+    missing_language = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "item",
+            "report_period": "all",
+            "cql": 'dc.language == "__missing__"',
+        },
+    )
+    assert missing_language.status_code == 200, missing_language.text
+    assert [group["item_id"] for group in missing_language.json()["groups"]] == ["API-NOVEL"]
+
+    exact_not_equal = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "item",
+            "report_period": "all",
+            "cql": 'bcd.shelf == "BD-A" NOT bcd.shelf == "BD"',
+        },
+    )
+    assert exact_not_equal.status_code == 200, exact_not_equal.text
+    assert [group["item_id"] for group in exact_not_equal.json()["groups"]] == ["API-BD-1"]
+
+    repeated_any = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "item",
+            "report_period": "all",
+            "cql": 'dc.description any "école" AND dc.description any "chien"',
+        },
+    )
+    assert repeated_any.status_code == 200, repeated_any.text
+    assert repeated_any.json()["groups"] == []
+
+    repeated_server_choice = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "item",
+            "report_period": "all",
+            "cql": 'cql.serverChoice = "Comics" AND cql.serverChoice = "Novel"',
+        },
+    )
+    assert repeated_server_choice.status_code == 200, repeated_server_choice.text
+    assert repeated_server_choice.json()["groups"] == []
+
+
+def test_usage_cql_compile_endpoint_accepts_new_text_indexes(usage_api_client):
+    client, _ = usage_api_client
+
+    response = client.post(
+        "/reports/usage/cql/compile",
+        json={"cql": 'dc.publisher any "Éditions jeunesse"'},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"search_fields_any": {"publisher": ["Éditions jeunesse"]}}
+
+    exact_response = client.post(
+        "/reports/usage/cql/compile",
+        json={"cql": 'dc.contributor exact "Camille Artiste"'},
+    )
+
+    assert exact_response.status_code == 200, exact_response.text
+    assert exact_response.json() == {"search_fields_exact": {"contributor": ["Camille Artiste"]}}
+    insensitive_response = client.post(
+        "/reports/usage/cql/compile",
+        json={"cql": 'dc.creator = "ponti"'},
+    )
+    assert insensitive_response.status_code == 200, insensitive_response.text
+    assert insensitive_response.json() == {"search_fields_all": {"creator": ["ponti"]}}
+    strict_range = client.post(
+        "/reports/usage/cql/compile",
+        json={"cql": "stats.rotation > 2"},
+    )
+    assert strict_range.status_code == 200, strict_range.text
+    assert strict_range.json()["_cql_strict_bounds"] == {
+        "rotation_min": {"relation": ">", "value": 2.0}
+    }
+
+
+def test_usage_cql_compile_endpoint_accepts_hybrid_search_input(usage_api_client):
+    client, _ = usage_api_client
+
+    schema = client.get("/reports/usage/cql/schema")
+    assert schema.status_code == 200, schema.text
+    assert schema.json()["barcodePrefixes"] == ["."]
+
+    free_text = client.post(
+        "/reports/usage/cql/compile",
+        json={"cql": "Chien pourri"},
+    )
+    assert free_text.status_code == 200, free_text.text
+    assert free_text.json() == {"search": "Chien pourri"}
+
+    mixed_search = client.post(
+        "/reports/usage/cql/compile",
+        json={"cql": "Chien pourri AND titre = livre"},
+    )
+    assert mixed_search.status_code == 200, mixed_search.text
+    assert mixed_search.json() == {
+        "search": "Chien pourri",
+        "search_fields_all": {"title": ["livre"]},
+    }
+
+    numeric_text = client.post(
+        "/reports/usage/cql/compile",
+        json={"cql": 'cql.serverChoice any "1984" OR cql.serverChoice any "orwell"'},
+    )
+    assert numeric_text.status_code == 200, numeric_text.text
+    assert numeric_text.json() == {
+        "search_any_groups": [{"relation": "any", "values": ["1984", "orwell"]}]
+    }
+
+    unsupported_cql = client.post(
+        "/reports/usage/cql/compile",
+        json={"cql": "auteur = Ponti OR titre = X"},
+    )
+    assert unsupported_cql.status_code == 422
+
+    free_text_report = client.get(
+        "/reports/usage",
+        params={"group_by": "title", "report_period": "all", "cql": "Comics"},
+    )
+    assert free_text_report.status_code == 200, free_text_report.text
+    assert [group["label"] for group in free_text_report.json()["groups"]] == ["Comics volume"]
+
+    combined_report = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": "titre = Comics AND statut = disponible",
+        },
+    )
+    assert combined_report.status_code == 200, combined_report.text
+    assert combined_report.json()["summary"]["filtered_copy_count"] == 1
+
+    filtered_facet = client.get(
+        "/reports/usage-facets/medium_type",
+        params={"report_period": "all", "cql": "Comics"},
+    )
+    assert filtered_facet.status_code == 200, filtered_facet.text
+    assert [option["key"] for option in filtered_facet.json()["options"]] == ["bande dessinée"]
+
+    barcode_batch = client.post(
+        "/reports/usage/cql/compile",
+        json={"cql": ".101\n.102"},
+    )
+    assert barcode_batch.status_code == 200, barcode_batch.text
+    assert barcode_batch.json() == {"barcode_constraints": [["101", "102"]]}
+
+    long_batch = [f".{index}" for index in range(1000)]
+    long_cql = f'bcd.barcode any {json.dumps(" ".join(long_batch))}'
+    long_response = client.post(
+        "/reports/usage/cql/compile",
+        json={"cql": long_cql},
+    )
+    assert long_response.status_code == 200, long_response.text
+    assert len(long_response.json()["barcode_constraints"][0]) == 1000
+
+
+def test_usage_api_applies_uniform_text_relations_and_separate_subtitle_index(
+    usage_api_client,
+):
+    client, _ = usage_api_client
+
+    insensitive = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": 'dc.title = "comics volume"',
+        },
+    )
+    assert insensitive.status_code == 200, insensitive.text
+    assert [group["label"] for group in insensitive.json()["groups"]] == ["Comics volume"]
+
+    partial = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": 'dc.title = "comics"',
+        },
+    )
+    assert partial.status_code == 200, partial.text
+    assert [group["label"] for group in partial.json()["groups"]] == ["Comics volume"]
+
+    sensitive = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": 'dc.title exact "comics volume"',
+        },
+    )
+    assert sensitive.status_code == 200, sensitive.text
+    assert sensitive.json()["groups"] == []
+
+    exact_author = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": 'dc.creator == "A. Author"',
+        },
+    )
+    assert exact_author.status_code == 200, exact_author.text
+    assert [group["label"] for group in exact_author.json()["groups"]] == ["Comics volume"]
+
+    wrong_case_author = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": 'dc.creator == "a. author"',
+        },
+    )
+    assert wrong_case_author.status_code == 200, wrong_case_author.text
+    assert wrong_case_author.json()["groups"] == []
+
+    exact_facet = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": 'dc.type == "Bande dessinée"',
+        },
+    )
+    assert exact_facet.status_code == 200, exact_facet.text
+    assert [group["label"] for group in exact_facet.json()["groups"]] == ["Comics volume"]
+
+    repeated_exact_facet = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": ('dc.type == "Bande dessinée" ' 'AND dc.type exact "Bande dessinée"'),
+        },
+    )
+    assert repeated_exact_facet.status_code == 200, repeated_exact_facet.text
+    assert [group["label"] for group in repeated_exact_facet.json()["groups"]] == ["Comics volume"]
+
+    combined_relations = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": 'dc.type = "bande dessinee" AND dc.type == "Bande dessinée"',
+        },
+    )
+    assert combined_relations.status_code == 200, combined_relations.text
+    assert [group["label"] for group in combined_relations.json()["groups"]] == ["Comics volume"]
+
+    subtitle = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": 'dc.subtitle all "magical classroom"',
+        },
+    )
+    assert subtitle.status_code == 200, subtitle.text
+    assert [group["label"] for group in subtitle.json()["groups"]] == ["Comics volume"]
+
+    title_does_not_match_subtitle = client.get(
+        "/reports/usage",
+        params={
+            "group_by": "title",
+            "report_period": "all",
+            "cql": 'dc.title exact "A magical classroom"',
+        },
+    )
+    assert title_does_not_match_subtitle.status_code == 200
+    assert title_does_not_match_subtitle.json()["groups"] == []
+
+    for cql in (
+        'dc.type = "Bande dessinée" NOT dc.creator = "A. Author"',
+        'dc.type = "Bande dessinée" AND dc.creator <> "A. Author"',
+    ):
+        author_facet = client.get(
+            "/reports/usage-facets/author",
+            params={"report_period": "all", "cql": cql},
+        )
+        assert author_facet.status_code == 200, author_facet.text
+        assert "A. Author" not in {option["label"] for option in author_facet.json()["options"]}
 
 
 def test_concurrent_usage_refreshes_are_serialized(usage_api_client, monkeypatch):

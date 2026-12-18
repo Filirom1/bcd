@@ -15,6 +15,7 @@ from src.bcd_api.models.bibliographic_record import BibliographicRecord
 from src.bcd_api.models.item import Item
 from src.shared.constants import MediumType
 
+from ._validation import normalize_item_id
 from .import_ import DublinCoreColumns, ImportResult, _normalize_isbn
 
 logger = logging.getLogger(__name__)
@@ -34,13 +35,13 @@ def import_dublin_core_csv(
     Import bibliographic records and items from Dublin Core CSV file.
 
     Dublin Core CSV Format (comma or semicolon-separated):
-    Required: dc.title, dc.identifier (ISBN or item ID)
+    Required: dc.title
     Optional: dc.creator, dc.subject, dc.description, dc.publisher, dc.contributor,
-              dc.date, dc.type, dc.format, dc.language, dc.source, dc.relation,
-              dc.coverage, dc.rights
-    Extensions: item.id, item.callNumber, item.acquisitionDate, item.fundingSource
+              dc.date, dc.type, dc.format, dc.language, dc.coverage, bcd.level,
+              bcd.barcode, bcd.callNumber, bcd.acquired, bcd.fundingSource
 
     Multi-valued fields (pipe-separated): dc.creator, dc.contributor, dc.subject
+    ISBN/ISSN values use dc.identifier; item barcodes use bcd.barcode.
 
     Strategy:
     1. Group rows by ISBN, ISSN + title (serial issues), or title
@@ -51,7 +52,7 @@ def import_dublin_core_csv(
     Args:
         db: Database session
         csv_content: CSV file content as string
-        require_item_id: Require an explicit item.id (BCDI exemplar code);
+        require_item_id: Require an explicit bcd.barcode (BCDI exemplar code);
             do not use the bibliographic identifier as an inventory number.
 
     Returns:
@@ -70,6 +71,32 @@ def import_dublin_core_csv(
     # Parse CSV
     csv_file = StringIO(csv_content)
     reader = csv.DictReader(csv_file, delimiter=delimiter)
+    empty_header_names = set()
+    original_fieldnames = []
+    for position, field in enumerate(reader.fieldnames or ()):
+        header = field.strip() if field else ""
+        if not header:
+            header = f"__bcd_empty_column_{position}"
+            empty_header_names.add(header)
+        original_fieldnames.append(header)
+    if len(set(original_fieldnames)) != len(original_fieldnames):
+        raise ValueError("CSV cannot contain duplicate catalog columns")
+    reader.fieldnames = original_fieldnames
+    fieldnames = set(original_fieldnames) - empty_header_names
+    supported_fields = {
+        value
+        for name, value in vars(DublinCoreColumns).items()
+        if name.isupper() and isinstance(value, str)
+    }
+    if DublinCoreColumns.TITLE not in fieldnames:
+        raise ValueError(f"CSV must include {DublinCoreColumns.TITLE}")
+    unsupported_fields = sorted(fieldnames - supported_fields)
+    if unsupported_fields:
+        raise ValueError(
+            "Unsupported catalog CSV columns: "
+            + ", ".join(unsupported_fields)
+            + ". Use canonical Dublin Core or bcd.* column names."
+        )
 
     # Group rows by ISBN or Title
     biblio_map = {}  # Key: ISBN or Title -> dict of biblio data
@@ -78,6 +105,11 @@ def import_dublin_core_csv(
     row_num = 1  # Start at 1 (header is row 0)
     for row in reader:
         row_num += 1
+        unnamed_values = row.pop(None, [])
+        unnamed_values.extend(row.pop(name, None) for name in empty_header_names)
+        if any(str(value or "").strip() for value in unnamed_values):
+            result.add_error(row_num, "CSV contains data under an empty column header")
+            continue
 
         # Debug first row
         if row_num == 2:
@@ -151,20 +183,26 @@ def import_dublin_core_csv(
             # Create bibliographic record data
             biblio_data = {
                 "title": title,
-                "subtitle": None,  # Dublin Core doesn't have subtitle
+                "subtitle": row.get(DublinCoreColumns.SUBTITLE, "").strip() or None,
                 "isbn": isbn,
                 "authors": creators,
                 "illustrators": contributors,
                 "publisher": row.get(DublinCoreColumns.PUBLISHER, "").strip() or None,
                 "publication_year": publication_year,
-                "collection": row.get(DublinCoreColumns.SOURCE, "").strip() or None,
-                "series_number": row.get(DublinCoreColumns.RELATION, "").strip() or None,
+                "collection": row.get(DublinCoreColumns.COLLECTION, "").strip() or None,
+                "series_number": row.get(DublinCoreColumns.SERIES_NUMBER, "").strip() or None,
                 "medium_type": medium_type,
                 "keywords": subjects,
-                "level": row.get(DublinCoreColumns.COVERAGE, "").strip() or None,
+                "level": row.get(DublinCoreColumns.LEVEL, "").strip() or None,
+                "target_audience": row.get(DublinCoreColumns.TARGET_AUDIENCE, "").strip() or None,
+                "country_code": row.get(DublinCoreColumns.COVERAGE, "").strip() or None,
                 "description": row.get(DublinCoreColumns.DESCRIPTION, "").strip() or None,
                 "page_count": page_count,
                 "language": row.get(DublinCoreColumns.LANGUAGE, "").strip() or None,
+                "binding_type": row.get(DublinCoreColumns.BINDING_TYPE, "").strip() or None,
+                "dewey_number": row.get(DublinCoreColumns.DEWEY_NUMBER, "").strip() or None,
+                "dimensions": row.get(DublinCoreColumns.DIMENSIONS, "").strip() or None,
+                "physical_size": row.get(DublinCoreColumns.PHYSICAL_SIZE, "").strip() or None,
             }
 
             # Store for creation
@@ -255,18 +293,12 @@ def import_dublin_core_csv(
     except Exception:
         prefix = None
 
-    # Get item IDs from item.id column or dc.identifier if no item.id
+    # Get item IDs only from the canonical barcode column.
     item_ids_to_check = []
     for _, row, _ in items_to_create:
-        item_id = row.get(DublinCoreColumns.ITEM_ID, "").strip()
-        if not item_id and not require_item_id:
-            item_id = row.get(DublinCoreColumns.IDENTIFIER, "").strip()
+        item_id = row.get(DublinCoreColumns.BARCODE, "").strip()
         if item_id:
-            # Strip prefix if present
-            if prefix:
-                prefix_strip = prefix.strip()
-                if prefix_strip and item_id.startswith(prefix_strip):
-                    item_id = item_id[len(prefix_strip) :]
+            item_id = normalize_item_id(item_id, prefix)
             item_ids_to_check.append(item_id)
 
     existing_items_set = set()
@@ -287,26 +319,20 @@ def import_dublin_core_csv(
 
             biblio_record = created_biblios[biblio_key]
 
-            # Get item ID from item.id or dc.identifier
-            item_id = row.get(DublinCoreColumns.ITEM_ID, "").strip()
-            if not item_id and not require_item_id:
-                item_id = row.get(DublinCoreColumns.IDENTIFIER, "").strip()
+            item_id = row.get(DublinCoreColumns.BARCODE, "").strip()
 
             if not item_id:
+                if not require_item_id:
+                    result.add_warning(row_num, "missing_item_barcode")
+                    continue
                 result.add_error(
                     row_num,
-                    f"Missing item ID (need {DublinCoreColumns.ITEM_ID}"
-                    + ("" if require_item_id else f" or {DublinCoreColumns.IDENTIFIER}")
-                    + ")",
+                    f"Missing item barcode (need {DublinCoreColumns.BARCODE})",
                 )
                 result.items_skipped += 1
                 continue
 
-            # Strip prefix if present
-            if prefix:
-                prefix_strip = prefix.strip()
-                if prefix_strip and item_id.startswith(prefix_strip):
-                    item_id = item_id[len(prefix_strip) :]
+            item_id = normalize_item_id(item_id, prefix)
 
             # Skip if item already exists in database
             if item_id in existing_items_set:

@@ -20,6 +20,7 @@ from ...schemas.inventory import (
     BulkUpdateRequest,
     BulkUpdateResponse,
     ExportCSVRequest,
+    InventorySearchRequest,
     InventorySearchResponse,
     InventorySelectionRequest,
     InventorySelectionResponse,
@@ -32,6 +33,11 @@ from ...schemas.notice_enrichment import (
     NoticeEnrichmentPreviewResponse,
 )
 from ...services import inventory_service
+from ...services.inventory.cql import (
+    compile_inventory_cql,
+    inventory_cql_schema,
+    inventory_cql_values,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/inventory", tags=["inventory"])
@@ -126,6 +132,47 @@ def resolve_inventory_selection_endpoint(
     return InventorySelectionResponse(**result)
 
 
+@router.get("/cql/schema")
+def get_inventory_cql_schema(db: Session = Depends(get_db)):
+    """Return the catalog CQL fields configured for inventory searches."""
+    return inventory_cql_schema(db)
+
+
+@router.get("/cql/values")
+def get_inventory_cql_values(
+    index: str = Query(..., min_length=1),
+    search: str = Query("", max_length=100),
+    cql: Optional[str] = Query(None, max_length=5000),
+    db: Session = Depends(get_db),
+):
+    """Return bounded CQL suggestions in the same item scope as inventory search."""
+    try:
+        return {"values": inventory_cql_values(db, index, search, cql)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _search_inventory_items(
+    request: InventorySearchRequest, db: Session
+) -> InventorySearchResponse:
+    try:
+        params = request.model_dump(exclude={"cql"})
+        cql_filter = (
+            compile_inventory_cql(request.cql, db) if request.cql and request.cql.strip() else None
+        )
+        result = inventory_service.search_items(
+            db=db,
+            cql_filter=cql_filter,
+            **params,
+        )
+        return InventorySearchResponse(**result)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.error("Error searching inventory: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to search items: {str(exc)}") from exc
+
+
 @router.get("/items/search", response_model=InventorySearchResponse)
 def search_items_endpoint(
     db: Session = Depends(get_db),
@@ -161,6 +208,7 @@ def search_items_endpoint(
     ),
     no_limit: bool = Query(False, description="Skip result limit, return all matching items"),
     loanable: Optional[bool] = Query(None, description="Whether the item can be loaned"),
+    cql: Optional[str] = Query(None, max_length=5000, description="Additional CQL item filter"),
 ):
     """
     Search items matching inventory criteria (rotation, last inventoried, condition, etc.).
@@ -169,6 +217,7 @@ def search_items_endpoint(
 
     **Query Parameters:** (all optional)
     - Text search: q
+    - CQL: cql (combined with the other filters)
     - Item filters: status, condition, loanable, shelf_location
     - Inventory filters: never_inventoried, inventoried_before, acquired_before
     - Record filters: medium_type, target_audience, level, language
@@ -181,9 +230,8 @@ def search_items_endpoint(
 
     **Usage:** Search tab in inventory page
     """
-    try:
-        result = inventory_service.search_items(
-            db=db,
+    return _search_inventory_items(
+        InventorySearchRequest(
             q=q,
             status=status,
             condition=condition,
@@ -203,12 +251,19 @@ def search_items_endpoint(
             since_date=since_date,
             never_borrowed=never_borrowed,
             no_limit=no_limit,
-        )
-        return InventorySearchResponse(**result)
+            cql=cql,
+        ),
+        db,
+    )
 
-    except Exception as e:
-        logger.error(f"Error searching items: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to search items: {str(e)}")
+
+@router.post("/items/search", response_model=InventorySearchResponse)
+def search_items_post_endpoint(
+    request: InventorySearchRequest,
+    db: Session = Depends(get_db),
+):
+    """Search Inventory through a request body for long query strings."""
+    return _search_inventory_items(request, db)
 
 
 # ==================== Bulk Bibliographic Notice Enrichment ====================

@@ -76,7 +76,7 @@ export const ANALYTICAL_PRESETS = [
         titleKey: 'reports.presets.mostBorrowed.title',
         questionKey: 'reports.home.questions.mostBorrowed',
         descriptionKey: 'reports.presets.mostBorrowed.description',
-        query: { group_by: 'title', report_period: 'last_365_days', loan_count_min: 1, sort_by: 'loans', direction: 'desc' }
+        query: { group_by: 'title', report_period: 'last_365_days', cql: 'stats.loanCount >= 1', sort_by: 'loans', direction: 'desc' }
     },
     {
         id: 'high-rotation',
@@ -90,7 +90,7 @@ export const ANALYTICAL_PRESETS = [
         titleKey: 'reports.presets.scarce.title',
         questionKey: 'reports.presets.scarce.question',
         descriptionKey: 'reports.presets.scarce.description',
-        query: { group_by: 'title', report_period: 'last_365_days', copy_count_max: 2, loan_count_min: 1, sort_by: 'rotation', direction: 'desc' }
+        query: { group_by: 'title', report_period: 'last_365_days', cql: 'stats.copyCount <= 2 AND stats.loanCount >= 1', sort_by: 'rotation', direction: 'desc' }
     },
     {
         id: 'acquisition-cohort',
@@ -105,14 +105,14 @@ export const ANALYTICAL_PRESETS = [
         titleKey: 'reports.presets.neverBorrowed.title',
         questionKey: 'reports.presets.neverBorrowed.question',
         descriptionKey: 'reports.presets.neverBorrowed.description',
-        query: { group_by: 'item', report_period: 'all', loan_count_all_max: 0, sort_by: 'label', direction: 'asc' }
+        query: { group_by: 'item', report_period: 'all', cql: 'stats.loanCountAll <= 0', sort_by: 'label', direction: 'asc' }
     },
     {
         id: 'low-circulation',
         titleKey: 'reports.crew.lowCirculation',
         questionKey: 'reports.presets.lowCirculation.question',
         descriptionKey: 'reports.presets.lowCirculation.description',
-        query: { group_by: 'item', report_period: 'last_730_days', loan_count_730d_max: 2, sort_by: 'label', direction: 'asc' }
+        query: { group_by: 'item', report_period: 'last_730_days', cql: 'stats.loanCount730d <= 2', sort_by: 'label', direction: 'asc' }
     },
     {
         id: 'damaged-old',
@@ -120,14 +120,14 @@ export const ANALYTICAL_PRESETS = [
         questionKey: 'reports.presets.damagedOld.question',
         descriptionKey: 'reports.presets.damagedOld.description',
         acquisitionWindow: 'older_than_three_years',
-        query: { group_by: 'item', report_period: 'all', condition: 'damaged', sort_by: 'label', direction: 'asc' }
+        query: { group_by: 'item', report_period: 'all', cql: 'bcd.condition == "damaged"', sort_by: 'label', direction: 'asc' }
     },
     {
         id: 'high-score',
         titleKey: 'reports.crew.highScore',
         questionKey: 'reports.presets.highScore.question',
         descriptionKey: 'reports.presets.highScore.description',
-        query: { group_by: 'item', report_period: 'all', crew_score_min: 5, sort_by: 'crew_score', direction: 'desc' }
+        query: { group_by: 'item', report_period: 'all', cql: 'bcd.crewScore >= 5', sort_by: 'crew_score', direction: 'desc' }
     },
     {
         id: 'never-inventoried',
@@ -135,20 +135,23 @@ export const ANALYTICAL_PRESETS = [
         questionKey: 'reports.presets.neverInventoried.question',
         descriptionKey: 'reports.presets.neverInventoried.description',
         acquisitionWindow: 'not_inventoried_365_days',
-        query: { group_by: 'item', report_period: 'all', only_missing_last_inventoried_at: true, sort_by: 'label', direction: 'asc' }
+        query: { group_by: 'item', report_period: 'all', cql: 'bcd.missingLastInventoried = true', sort_by: 'label', direction: 'asc' }
     },
     {
         id: 'duplicate-low-demand',
         titleKey: 'reports.crew.duplicateLowDemand',
         questionKey: 'reports.presets.duplicateLowDemand.question',
         descriptionKey: 'reports.presets.duplicateLowDemand.description',
-        query: { group_by: 'title', report_period: 'last_730_days', copy_count_min: 3, rotation_730d_max: 1.999999, sort_by: 'rotation', direction: 'asc' }
+        query: { group_by: 'title', report_period: 'last_730_days', cql: 'stats.copyCount >= 3 AND stats.rotation730d <= 1.999999', sort_by: 'rotation', direction: 'asc' }
     }
 ];
 
 
 export function buildPresetQuery(preset, settings = {}, observedDate = new Date()) {
     const query = { ...preset.query };
+    const addCqlClause = clause => {
+        query.cql = [query.cql, clause].filter(Boolean).join(' AND ');
+    };
     const formatDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     const subtractDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() - days);
     const subtractYears = (date, years) => {
@@ -157,11 +160,11 @@ export function buildPresetQuery(preset, settings = {}, observedDate = new Date(
         return result;
     };
     if (preset.acquisitionWindow === 'older_than_three_years') {
-        query.acquired_to = formatDate(subtractDays(subtractYears(observedDate, 3), 1));
+        addCqlClause(`bcd.acquired <= "${formatDate(subtractDays(subtractYears(observedDate, 3), 1))}"`);
         return query;
     }
     if (preset.acquisitionWindow === 'not_inventoried_365_days') {
-        query.acquired_to = formatDate(subtractDays(observedDate, 366));
+        addCqlClause(`bcd.acquired <= "${formatDate(subtractDays(observedDate, 366))}"`);
         return query;
     }
     if (preset.acquisitionWindow !== 'school_year_to_date') return query;
@@ -171,9 +174,6 @@ export function buildPresetQuery(preset, settings = {}, observedDate = new Date(
         ? configuredMonth : 9;
     const schoolYear = observedDate.getFullYear()
         - (observedDate.getMonth() + 1 < startMonth ? 1 : 0);
-    return {
-        ...query,
-        acquired_from: `${schoolYear}-${String(startMonth).padStart(2, '0')}-01`,
-        acquired_to: formatDate(observedDate),
-    };
+    addCqlClause(`bcd.acquired within "${schoolYear}-${String(startMonth).padStart(2, '0')}-01 ${formatDate(observedDate)}"`);
+    return query;
 }

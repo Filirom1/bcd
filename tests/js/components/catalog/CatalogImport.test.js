@@ -11,7 +11,7 @@ function mountImport() {
     const wrapper = mount(CatalogImport, {
         props: { show: true },
         global: {
-            stubs: { Modal: true },
+            stubs: { Modal: { template: '<div><slot /></div>' } },
             mocks: { $t: key => key }
         }
     });
@@ -31,6 +31,7 @@ beforeEach(() => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({
         importers: [
             { name: 'dublin_core', description: 'Dublin Core CSV' },
+            { name: 'legacy_bcd', description: 'Older BCD catalog CSV export' },
             { name: 'bcd', description: 'BCD CSV' }
         ]
     });
@@ -47,9 +48,24 @@ describe('CatalogImport', () => {
         await flushPromises();
 
         expect(apiClient.get).toHaveBeenCalledWith('/catalog/importers');
-        expect(wrapper.vm.importers).toHaveLength(2);
+        expect(wrapper.vm.importers).toHaveLength(3);
         expect(wrapper.vm.selectedFormat).toBe('dublin_core');
         expect(wrapper.vm.importersLoading).toBe(false);
+    });
+
+    it('sends the explicitly selected older BCD export format', async () => {
+        const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ records_created: 1 });
+        const wrapper = mountImport();
+        await flushPromises();
+        wrapper.vm.selectedFormat = 'legacy_bcd';
+        wrapper.vm.onFileSelected(fileEvent());
+
+        await wrapper.vm.startImport();
+
+        expect(post).toHaveBeenCalledWith(
+            '/catalog/import?format=legacy_bcd',
+            expect.any(FormData)
+        );
     });
 
     it('accepts CSV and XML files and rejects other files', () => {
@@ -111,6 +127,7 @@ describe('CatalogImport', () => {
             records_skipped: 0,
             items_skipped: 0,
             errors: ['Ligne 2 : identifiant absent'],
+            warnings: [{ row: 2, code: 'missing_item_barcode' }],
             total_rows: 2
         };
         const post = vi.spyOn(apiClient, 'post').mockResolvedValue(result);
@@ -127,6 +144,7 @@ describe('CatalogImport', () => {
         expect(body).toBeInstanceOf(FormData);
         expect(body.get('file')).toBe(wrapper.vm.selectedFile);
         expect(wrapper.vm.importResult).toEqual(result);
+        expect(wrapper.text()).toContain('catalog.import_warning_missing_item_barcode');
         expect(wrapper.vm.importing).toBe(false);
     });
 

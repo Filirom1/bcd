@@ -1,0 +1,97 @@
+[
+  {
+    "name": "French boolean words in free text",
+    "query": "et ou",
+    "kind": "free_text"
+  },
+  {
+    "name": "Uppercase French words in free text",
+    "query": "ET OU",
+    "kind": "free_text"
+  },
+  {
+    "name": "Apostrophe or in a French title",
+    "query": "La ruée vers l'or",
+    "kind": "free_text"
+  },
+  {
+    "name": "Apostrophe or and French conjunction in a title",
+    "query": "Boucle d'or et les trois ours",
+    "kind": "free_text"
+  },
+  {
+    "name": "French or as a standalone word",
+    "query": "Un cœur en or",
+    "kind": "free_text"
+  },
+  {
+    "name": "French title starting with or",
+    "query": "Or noir",
+    "kind": "free_text"
+  },
+  {
+    "name": "French or between words",
+    "query": "En or massif",
+    "kind": "free_text"
+  },
+  {
+    "name": "English title starting with not",
+    "query": "Not a Box",
+    "kind": "free_text"
+  },
+  {
+    "name": "English title starting with and",
+    "query": "And Tango Makes Three",
+    "kind": "free_text"
+  },
+  {
+    "name": "English title containing or and not",
+    "query": "To be or not to be",
+    "kind": "free_text"
+  },
+  {
+    "name": "French boolean words in a quoted value",
+    "query": "dc.title all \"ET OU\"",
+    "kind": "quoted_value"
+  },
+  {
+    "name": "Hyphenated ISBN equality",
+    "query": "dc.identifier = \"978-2-07-061275-8\"",
+    "kind": "isbn"
+  },
+  {
+    "name": "Repeated exact subject conditions",
+    "query": "sujet == chat AND sujet == chien",
+    "kind": "valid_cql"
+  },
+  {
+    "name": "Discrete publication years",
+    "query": "dc.date = 2010 OR dc.date = 2015",
+    "kind": "valid_cql"
+  },
+  {
+    "name": "Unfielded AND",
+    "query": "Petit AND Ponti",
+    "kind": "free_boolean"
+  },
+  {
+    "name": "Unfielded OR",
+    "query": "Absent OR Ponti",
+    "kind": "free_boolean"
+  },
+  {
+    "name": "Unfielded NOT",
+    "query": "Petit NOT absent",
+    "kind": "free_boolean"
+  },
+  {
+    "name": "French word between CQL clauses remains text",
+    "query": "dc.title all Livre OU dc.type == BD",
+    "kind": "mixed_cql"
+  },
+  {
+    "name": "French word after free text and before a CQL clause remains text",
+    "query": "Petit Prince OU auteur = Ponti",
+    "kind": "mixed_cql"
+  }
+]

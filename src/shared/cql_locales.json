@@ -1,0 +1,113 @@
+{
+  "fr": {
+    "fields": {
+      "titre": "dc.title",
+      "sous_titre": "dc.subtitle",
+      "rayon": "bcd.shelf",
+      "support": "dc.type",
+      "niveau": "bcd.level",
+      "public": "bcd.targetAudience",
+      "auteur": "dc.creator",
+      "identifiant": "dc.identifier",
+      "illustrateur": "dc.contributor",
+      "editeur": "dc.publisher",
+      "sujet": "dc.subject",
+      "description": "dc.description",
+      "couverture": "dc.coverage",
+      "isbn": "dc.identifier",
+      "issn": "dc.identifier",
+      "reliure": "bcd.bindingType",
+      "dewey": "bcd.deweyNumber",
+      "dimensions": "bcd.dimensions",
+      "taille_physique": "bcd.physicalSize",
+      "numero_serie": "bcd.seriesNumber",
+      "statut": "bcd.status",
+      "disponibilite": "bcd.availability",
+      "empruntable": "bcd.loanable",
+      "cote": "bcd.callNumber",
+      "financement": "bcd.fundingSource",
+      "serie": "bcd.collection",
+      "etat": "bcd.condition",
+      "age_lecteur": "bcd.readerAge",
+      "annee": "dc.date",
+      "langue": "dc.language",
+      "acquisition": "bcd.acquired",
+      "code_barres": "bcd.barcode",
+      "exemplaires": "stats.copyCount",
+      "emprunts": "stats.loanCount",
+      "emprunts_730j": "stats.loanCount730d",
+      "emprunts_total": "stats.loanCountAll",
+      "recherche": "cql.serverChoice"
+    },
+    "values": {
+      "condition": {
+        "bon": "good",
+        "bonne": "good",
+        "abime": "damaged",
+        "abimee": "damaged",
+        "endommage": "damaged",
+        "endommagee": "damaged",
+        "non renseigne": "__missing__"
+      },
+      "boolean": { "oui": "true", "non": "false" },
+      "status": {
+        "disponible": "available",
+        "emprunte": "on_loan",
+        "reserve": "on_hold",
+        "en reparation": "in_repair",
+        "perdu": "lost",
+        "retire": "withdrawn"
+      }
+    }
+  },
+  "en": {
+    "fields": {
+      "title": "dc.title",
+      "subtitle": "dc.subtitle",
+      "shelf": "bcd.shelf",
+      "type": "dc.type",
+      "level": "bcd.level",
+      "audience": "bcd.targetAudience",
+      "author": "dc.creator",
+      "identifier": "dc.identifier",
+      "illustrator": "dc.contributor",
+      "publisher": "dc.publisher",
+      "subject": "dc.subject",
+      "description": "dc.description",
+      "coverage": "dc.coverage",
+      "isbn": "dc.identifier",
+      "issn": "dc.identifier",
+      "binding": "bcd.bindingType",
+      "dewey": "bcd.deweyNumber",
+      "dimensions": "bcd.dimensions",
+      "physical_size": "bcd.physicalSize",
+      "series_number": "bcd.seriesNumber",
+      "status": "bcd.status",
+      "availability": "bcd.availability",
+      "loanable": "bcd.loanable",
+      "call_number": "bcd.callNumber",
+      "funding_source": "bcd.fundingSource",
+      "series": "bcd.collection",
+      "condition": "bcd.condition",
+      "readerage": "bcd.readerAge",
+      "year": "dc.date",
+      "language": "dc.language",
+      "acquisition": "bcd.acquired",
+      "barcode": "bcd.barcode",
+      "copies": "stats.copyCount",
+      "loans": "stats.loanCount",
+      "loans730d": "stats.loanCount730d",
+      "totalloans": "stats.loanCountAll",
+      "search": "cql.serverChoice"
+    },
+    "values": {
+      "condition": { "unspecified": "__missing__" },
+      "boolean": { "yes": "true", "no": "false" },
+      "status": {
+        "on loan": "on_loan",
+        "on hold": "on_hold",
+        "in repair": "in_repair"
+      }
+    }
+  }
+}

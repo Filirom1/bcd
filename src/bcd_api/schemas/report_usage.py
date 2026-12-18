@@ -3,10 +3,91 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+UsageGroupBy = Literal[
+    "item", "title", "shelf", "medium_type", "level", "target_audience", "author", "collection"
+]
+UsageReportPeriod = Literal[
+    "school_year_to_date", "calendar_year_to_date", "last_7_days", "last_30_days",
+    "last_365_days", "last_730_days", "all", "custom",
+]
+UsageSortBy = Literal[
+    "loans", "rotation", "copies", "titles", "loan_share", "holdings_share",
+    "inactive_proportion", "crew_score", "label",
+]
+UsageComparisonSortBy = Literal[
+    "loans", "previous_loans", "loan_change", "rotation", "copies", "titles", "label",
+]
+UsageFacetMetric = Literal[
+    "copy_count", "title_count", "loan_count", "previous_loan_count", "loan_change",
+    "rotation", "loan_share", "holdings_share", "inactive_proportion", "crew_score",
+]
+
+
+class UsageCqlCompileQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cql: str = Field(min_length=1, max_length=100_000)
+
+
+class UsageReportQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cql: str | None = Field(default=None, max_length=100_000)
+    scope_barcodes: list[str] | None = Field(default=None, max_length=10000)
+    group_by: UsageGroupBy = "title"
+    report_period: UsageReportPeriod = "school_year_to_date"
+    start_date: date | None = None
+    end_date: date | None = None
+    sort_by: UsageSortBy = "rotation"
+    direction: Literal["asc", "desc"] = "desc"
+    limit: int = Field(default=50, ge=1, le=100)
+    offset: int = Field(default=0, ge=0)
+    include_total: bool = True
+
+
+class UsageComparisonQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cql: str | None = Field(default=None, max_length=100_000)
+    scope_barcodes: list[str] | None = Field(default=None, max_length=10000)
+    group_by: UsageGroupBy = "medium_type"
+    sort_by: UsageComparisonSortBy = "label"
+    direction: Literal["asc", "desc"] = "asc"
+    limit: int = Field(default=50, ge=1, le=100)
+    offset: int = Field(default=0, ge=0)
+    report_period: UsageReportPeriod | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    comparison_mode: Literal["same_period_last_year", "custom"] | None = None
+    previous_start_date: date | None = None
+    previous_end_date: date | None = None
+
+
+class UsageFacetQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cql: str | None = Field(default=None, max_length=100_000)
+    scope_barcodes: list[str] | None = Field(default=None, max_length=10000)
+    search: str = Field(default="", max_length=100)
+    report_period: UsageReportPeriod = "all"
+    start_date: date | None = None
+    end_date: date | None = None
+    group_by: UsageGroupBy = "title"
+    facet_metric: UsageFacetMetric = "copy_count"
+    sort_by_metric: bool = False
+    previous_start_date: date | None = None
+    previous_end_date: date | None = None
+    limit: int = Field(default=100, ge=1, le=100)
+    offset: int = Field(default=0, ge=0)
 
 
 class UsageExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cql: str | None = Field(default=None, max_length=100_000)
+    scope_barcodes: list[str] | None = Field(default=None, max_length=10000)
     group_by: Literal[
         "item", "title", "shelf", "medium_type", "level", "target_audience", "author", "collection"
     ]
@@ -22,44 +103,6 @@ class UsageExportRequest(BaseModel):
     ] = "school_year_to_date"
     start_date: date | None = None
     end_date: date | None = None
-    shelf: list[str] = Field(default_factory=list)
-    medium_type: list[str] = Field(default_factory=list)
-    level: list[str] = Field(default_factory=list)
-    target_audience: list[str] = Field(default_factory=list)
-    author: list[str] = Field(default_factory=list)
-    collection: list[str] = Field(default_factory=list)
-    publication_year_min: int | None = Field(default=None, ge=0, le=9999)
-    publication_year_max: int | None = Field(default=None, ge=0, le=9999)
-    copy_count_min: float | None = Field(default=None, ge=0)
-    copy_count_max: float | None = Field(default=None, ge=0)
-    loan_count_min: float | None = Field(default=None, ge=0)
-    loan_count_max: float | None = Field(default=None, ge=0)
-    loan_count_730d_min: float | None = Field(default=None, ge=0)
-    loan_count_730d_max: float | None = Field(default=None, ge=0)
-    loan_count_all_min: float | None = Field(default=None, ge=0)
-    loan_count_all_max: float | None = Field(default=None, ge=0)
-    rotation_730d_min: float | None = Field(default=None, ge=0, le=10000)
-    rotation_730d_max: float | None = Field(default=None, ge=0, le=10000)
-    rotation_min: float | None = Field(default=None, ge=0, le=10000)
-    rotation_max: float | None = Field(default=None, ge=0, le=10000)
-    loan_share_min: float | None = Field(default=None, ge=0, le=1)
-    loan_share_max: float | None = Field(default=None, ge=0, le=1)
-    holdings_share_min: float | None = Field(default=None, ge=0, le=1)
-    holdings_share_max: float | None = Field(default=None, ge=0, le=1)
-    inactive_proportion_min: float | None = Field(default=None, ge=0, le=1)
-    inactive_proportion_max: float | None = Field(default=None, ge=0, le=1)
-    crew_score_min: int | None = Field(default=None, ge=0, le=9)
-    crew_score_max: int | None = Field(default=None, ge=0, le=9)
-    acquired_from: date | None = None
-    acquired_to: date | None = None
-    include_missing_publication_year: bool = False
-    include_missing_acquisition_date: bool = False
-    only_missing_last_inventoried_at: bool = False
-    language: str | None = Field(default=None, max_length=11)
-    condition: Literal["good", "damaged"] | None = None
-    reader_age: list[int] = Field(default_factory=list)
-    search: str | None = Field(default=None, max_length=200)
-    barcodes: list[str] = Field(default_factory=list)
     sort_by: Literal[
         "loans",
         "rotation",
@@ -102,6 +145,10 @@ class UsageExportRequest(BaseModel):
 
 
 class UsageComparisonExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cql: str | None = Field(default=None, max_length=100_000)
+    scope_barcodes: list[str] | None = Field(default=None, max_length=10000)
     group_by: Literal[
         "item", "title", "shelf", "medium_type", "level", "target_audience", "author", "collection"
     ]
@@ -115,34 +162,6 @@ class UsageComparisonExportRequest(BaseModel):
         "label",
     ]
     direction: Literal["asc", "desc"]
-    copy_count_min: float | None = Field(default=None, ge=0)
-    copy_count_max: float | None = Field(default=None, ge=0)
-    loan_count_730d_min: float | None = Field(default=None, ge=0)
-    loan_count_730d_max: float | None = Field(default=None, ge=0)
-    loan_count_all_min: float | None = Field(default=None, ge=0)
-    loan_count_all_max: float | None = Field(default=None, ge=0)
-    rotation_730d_min: float | None = Field(default=None, ge=0, le=10000)
-    rotation_730d_max: float | None = Field(default=None, ge=0, le=10000)
-    shelf: list[str] = Field(default_factory=list)
-    medium_type: list[str] = Field(default_factory=list)
-    level: list[str] = Field(default_factory=list)
-    target_audience: list[str] = Field(default_factory=list)
-    author: list[str] = Field(default_factory=list)
-    collection: list[str] = Field(default_factory=list)
-    publication_year_min: int | None = Field(default=None, ge=0, le=9999)
-    publication_year_max: int | None = Field(default=None, ge=0, le=9999)
-    crew_score_min: int | None = Field(default=None, ge=0, le=9)
-    crew_score_max: int | None = Field(default=None, ge=0, le=9)
-    acquired_from: date | None = None
-    acquired_to: date | None = None
-    include_missing_publication_year: bool = False
-    include_missing_acquisition_date: bool = False
-    only_missing_last_inventoried_at: bool = False
-    language: str | None = Field(default=None, max_length=11)
-    condition: Literal["good", "damaged"] | None = None
-    reader_age: list[int] = Field(default_factory=list)
-    search: str | None = Field(default=None, max_length=200)
-    barcodes: list[str] = Field(default_factory=list)
     report_period: (
         Literal[
             "school_year_to_date",
@@ -159,8 +178,6 @@ class UsageComparisonExportRequest(BaseModel):
     start_date: date | None = None
     end_date: date | None = None
     comparison_mode: Literal["same_period_last_year", "custom"] | None = None
-    current_start_date: date | None = None
-    current_end_date: date | None = None
     previous_start_date: date | None = None
     previous_end_date: date | None = None
     metadata: list[tuple[str, str]] = Field(default_factory=list, max_length=25)

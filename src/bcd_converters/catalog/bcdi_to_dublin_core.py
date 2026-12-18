@@ -151,17 +151,17 @@ def _notice_rows(notice: ET.Element) -> list[dict[str, str]]:
                     "dc.language": _list_values(_value(nodes, "LANGUE_N")),
                     "dc.subject": subjects,
                     "dc.description": _value(nodes, "RESUME_N"),
-                    "dc.source": collection,
-                    "dc.relation": _value(nodes, "NO_COLLECTION_N", "NO_COLLECTION_D"),
-                    "dc.coverage": _list_values(_value(nodes, "NIVEAUX_N")),
+                    "bcd.collection": collection,
+                    "bcd.seriesNumber": _value(nodes, "NO_COLLECTION_N", "NO_COLLECTION_D"),
+                    "bcd.level": _list_values(_value(nodes, "NIVEAUX_N")),
                     "dc.rights": "",
-                    "item.id": item_id,
-                    "item.callNumber": _value(exemplar_nodes, "COTE_E_X")
+                    "bcd.barcode": item_id,
+                    "bcd.callNumber": _value(exemplar_nodes, "COTE_E_X")
                     or _value(nodes, "COTE_N", "COTE_D"),
-                    "item.acquisitionDate": _acquisition_date(
+                    "bcd.acquired": _acquisition_date(
                         _value(exemplar_nodes, "DATE_ACHAT_E_X")
                     ),
-                    "item.fundingSource": "",
+                    "bcd.fundingSource": "",
                 }
             )
     return rows
@@ -220,7 +220,7 @@ def convert(content: bytes) -> str:
         raise ValueError("No notices found in the BCDI export.")
 
     output = io.StringIO(newline="")
-    writer = csv.DictWriter(output, fieldnames=[*DC_COLUMNS, "dc.language"])
+    writer = csv.DictWriter(output, fieldnames=DC_COLUMNS)
     writer.writeheader()
     writer.writerows(rows)
     return output.getvalue()

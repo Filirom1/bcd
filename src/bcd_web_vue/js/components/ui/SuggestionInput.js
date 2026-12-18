@@ -11,6 +11,7 @@ export default defineComponent({
     props: {
         modelValue: { type: [String, Number], default: '' },
         options: { type: Array, default: () => [] },
+        optionsLoader: { type: Function, default: null },
         portal: { type: Boolean, default: false }
     },
     emits: ['update:modelValue'],
@@ -21,6 +22,9 @@ export default defineComponent({
         const input = ref(null);
         const dropdown = ref(null);
         const dropdownPosition = ref({});
+        const remoteOptions = ref([]);
+        let optionsRequestId = 0;
+        let optionsRequestTimer = null;
         expose({ focus: () => input.value?.focus() });
         const updateDropdownPosition = () => {
             if (!props.portal || !input.value) return;
@@ -30,9 +34,18 @@ export default defineComponent({
                 width: `${rect.width}px`, zIndex: 1060
             };
         };
-        const choices = computed(() => props.options.map(option => typeof option === 'object' && option !== null
-            ? { value: String(option.value ?? option.label ?? ''), label: String(option.label ?? option.value ?? '') }
-            : { value: String(option), label: String(option) }));
+        const choices = computed(() => {
+            const options = [...props.options, ...remoteOptions.value];
+            const seen = new Set();
+            return options.map(option => typeof option === 'object' && option !== null
+                ? { value: String(option.value ?? option.label ?? option.key ?? ''), label: String(option.label ?? option.value ?? option.key ?? '') }
+                : { value: String(option), label: String(option) })
+                .filter(option => {
+                    if (!option.value || seen.has(option.value)) return false;
+                    seen.add(option.value);
+                    return true;
+                });
+        });
         const matches = computed(() => {
             const normalizedQuery = normalizeSuggestionText(query.value);
             if (!normalizedQuery) return choices.value.slice(0, 8);
@@ -41,6 +54,25 @@ export default defineComponent({
                 .slice(0, 8);
         });
         watch(() => props.modelValue, value => { query.value = String(value ?? ''); });
+        const loadOptions = value => {
+            if (!props.optionsLoader) return;
+            optionsRequestId += 1;
+            const requestId = optionsRequestId;
+            if (optionsRequestTimer !== null) clearTimeout(optionsRequestTimer);
+            optionsRequestTimer = setTimeout(async () => {
+                optionsRequestTimer = null;
+                try {
+                    const loaded = await props.optionsLoader(value);
+                    if (requestId === optionsRequestId) {
+                        remoteOptions.value = Array.isArray(loaded) ? loaded : [];
+                    }
+                } catch (error) {
+                    if (requestId === optionsRequestId) {
+                        console.error('Suggestion options failed', error);
+                    }
+                }
+            }, 120);
+        };
         const syncModel = (value) => {
             query.value = value;
             emit('update:modelValue', value);
@@ -55,10 +87,12 @@ export default defineComponent({
             open.value = true;
             activeIndex.value = -1;
             updateDropdownPosition();
+            loadOptions(event.target.value);
         };
         const onFocus = () => {
             open.value = true;
             updateDropdownPosition();
+            loadOptions(query.value);
         };
         const onKeydown = (event) => {
             if (event.key === 'Escape') { open.value = false; activeIndex.value = -1; return; }
@@ -85,6 +119,8 @@ export default defineComponent({
             }
         });
         onUnmounted(() => {
+            optionsRequestId += 1;
+            if (optionsRequestTimer !== null) clearTimeout(optionsRequestTimer);
             document.removeEventListener('pointerdown', onDocumentPointerDown);
             window.removeEventListener('resize', updateDropdownPosition);
             window.removeEventListener('scroll', updateDropdownPosition, true);

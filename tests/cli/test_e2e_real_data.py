@@ -3,10 +3,10 @@ End-to-End CLI Testing with Real Sample Data
 
 Tests the complete BCD system using actual CSV data from the school:
 - students_import.csv (217 borrowers) - imported via API
-- 2025-10-17-notices-et-exemplaires.csv (catalog) - imported via CLI transform + import-dc
+- catalog_dublin_core.csv - imported via CLI import-dc
 
 This test validates:
-1. CSV transformation (BCD → Dublin Core)
+1. Canonical CQL-named CSV validation
 2. Catalog import via CLI
 3. Borrower management via CLI and API
 4. Circulation operations via CLI
@@ -60,6 +60,7 @@ when called immediately after Dublin Core bulk import. May be related to:
 import csv
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -135,7 +136,7 @@ def api_server(test_database):
     project_root = Path(__file__).resolve().parents[2]
     process = subprocess.Popen(
         [
-            "python",
+            sys.executable,
             "-m",
             "uvicorn",
             "src.bcd_api.main:app",
@@ -213,51 +214,23 @@ def test_01_api_health_check(api_server):
     print(f"\n✓ API health: {data}")
 
 
-def test_02_transform_catalog_to_dublin_core(runner, sample_data_dir):
-    """Transform BCD CSV to Dublin Core format."""
-    input_csv = sample_data_dir / "2025-10-17-notices-et-exemplaires.csv"
-    output_csv = sample_data_dir / "catalog_dublin_core.csv"
+def test_02_validate_canonical_catalog_csv(sample_data_dir):
+    """Validate the checked-in canonical catalog CSV before importing it."""
+    catalog_csv = sample_data_dir / "catalog_dublin_core.csv"
 
-    assert input_csv.exists(), f"Input CSV not found: {input_csv}"
-
-    # Remove output if exists
-    if output_csv.exists():
-        output_csv.unlink()
-
-    # Transform via CLI
-    result = runner.invoke(
-        cli, ["catalog", "transform", str(input_csv), str(output_csv), "--format", "dublin-core"]
-    )
-
-    print("\n--- Transform Catalog Output ---")
-    print(result.output)
-    print(f"Exit code: {result.exit_code}")
-
-    if result.exit_code != 0 and result.exception:
-        print(f"Exception: {result.exception}")
-        import traceback
-
-        traceback.print_exception(
-            type(result.exception), result.exception, result.exception.__traceback__
-        )
-
-    assert result.exit_code == 0, f"Transform failed: {result.output}"
-    assert output_csv.exists(), "Output Dublin Core CSV not created"
-
-    # Verify output format
-    with open(output_csv, "r", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        rows = list(reader)
-        assert len(rows) > 0, "No rows in transformed CSV"
-        assert "dc.title" in rows[0], "Missing dc.title column"
-        assert "dc.identifier" in rows[0], "Missing dc.identifier column"
-        print(f"✓ Transformed {len(rows)} records to Dublin Core format")
+    assert catalog_csv.exists(), f"Catalog CSV not found: {catalog_csv}"
+    with catalog_csv.open("r", encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+        assert reader.fieldnames is not None
+        assert {"dc.title", "dc.identifier", "bcd.barcode"} <= set(reader.fieldnames)
+        rows = next(reader, None)
+        assert rows is not None, "Catalog CSV contains no records"
 
 
 def test_03_import_catalog_dublin_core(runner, sample_data_dir, api_server):
     """Import catalog from Dublin Core CSV."""
     dc_csv = sample_data_dir / "catalog_dublin_core.csv"
-    assert dc_csv.exists(), "Dublin Core CSV not found (run transform test first)"
+    assert dc_csv.exists(), "Canonical Dublin Core CSV not found"
 
     # Import via CLI (with --yes to skip confirmation)
     result = runner.invoke(
@@ -278,7 +251,10 @@ def test_03_import_catalog_dublin_core(runner, sample_data_dir, api_server):
 
     # Note: Import might have errors for duplicate ISBNs or malformed data - that's OK
     # Verify some data was imported using search endpoint (no direct list endpoint exists)
-    response = requests.get(f"{api_server}/api/v1/catalog/bibliographic/search")
+    response = requests.post(
+        f"{api_server}/api/v1/catalog/bibliographic/search",
+        json={"cql": None, "limit": 50},
+    )
     assert response.status_code == 200
     search_result = response.json()
     biblio_count = search_result.get("total", 0)
@@ -360,7 +336,10 @@ def test_05_list_borrowers_via_cli(runner, api_server):
 
 def test_06_search_catalog_via_cli(runner, api_server):
     """Test catalog search via CLI."""
-    result = runner.invoke(cli, ["catalog", "search", "--title", "Stuart", "--api-url", api_server])
+    result = runner.invoke(
+        cli,
+        ["catalog", "search", "--cql", 'dc.title all "Stuart"', "--api-url", api_server],
+    )
 
     print("\n--- Search Catalog CLI Output ---")
     print(result.output)
@@ -383,7 +362,10 @@ def test_07_checkout_item_via_cli(runner, api_server):
     )
 
     # Get a bibliographic record with items
-    search_response = requests.get(f"{api_server}/api/v1/catalog/bibliographic/search?limit=10")
+    search_response = requests.post(
+        f"{api_server}/api/v1/catalog/bibliographic/search",
+        json={"cql": None, "limit": 10},
+    )
     assert search_response.status_code == 200
     search_data = search_response.json()
 

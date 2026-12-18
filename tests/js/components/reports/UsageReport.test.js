@@ -15,6 +15,10 @@ const ReportHeaderActionsStub = {
     template: '<div><h1 class="page-title">{{ question || title }}</h1><p v-if="question" class="report-header-subtitle">{{ title }}</p><slot name="actions" /><slot name="summary" /></div>'
 };
 const lastCallTo = (spy, endpoint) => spy.mock.calls.filter(([path]) => path === endpoint).at(-1);
+const mockCqlCompiler = (compiled = {}) => vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => {
+    if (endpoint === '/reports/usage/cql/compile') return compiled;
+    throw new Error(`Unexpected Usage POST ${endpoint}`);
+});
 const openFocusCollection = async wrapper => {
     if (!wrapper.vm.focusCollectionOpen) {
         await wrapper.get('[data-testid="usage-advanced-filters-toggle"]').trigger('click');
@@ -76,6 +80,63 @@ const translate = (messages, key, params = {}) => {
 };
 
 describe('UsageReport', () => {
+    it('sends long CQL filters through the POST query endpoint', async () => {
+        const cql = `bcd.barcode any "${Array.from(
+            { length: 1000 }, (_, index) => `.${index + 1}`,
+        ).join(' ')}"`;
+        globalThis.__testRoute.query = { cql };
+        const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage/cql/schema') return { indexes: [], aliases: {} };
+            return { options: [] };
+        });
+        const post = vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => (
+            endpoint === '/reports/usage/cql/compile' ? {} : response
+        ));
+
+        const wrapper = mount(UsageReport, {
+            global: { stubs: { ReportHeader: ReportHeaderActionsStub } },
+        });
+        await flushPromises();
+
+        expect(post.mock.calls.some(([endpoint, params]) => (
+            endpoint === '/reports/usage/query' && params.cql === cql
+        ))).toBe(true);
+        expect(get.mock.calls.some(([endpoint]) => endpoint === '/reports/usage')).toBe(false);
+        wrapper.unmount();
+    });
+
+    it('does not duplicate a CQL sort in top-level URL parameters', async () => {
+        const cql = 'dc.date within "2001 2022" sortBy stats.loanCount/sort.descending';
+        globalThis.__testRoute.query = {
+            group_by: 'title',
+            report_period: 'school_year_to_date',
+            sort_by: 'loans',
+            direction: 'desc',
+            cql,
+        };
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage') return response;
+            if (endpoint === '/reports/usage/cql/schema') return { indexes: [], aliases: {} };
+            return { options: [] };
+        });
+        vi.spyOn(apiClient, 'post').mockResolvedValue({
+            _cql_sort_by: 'loans',
+            _cql_direction: 'desc',
+        });
+        globalThis.__testRouter.push = vi.fn().mockResolvedValue();
+
+        const wrapper = mount(UsageReport, {
+            global: { stubs: { ReportHeader: ReportHeaderActionsStub } },
+        });
+        await flushPromises();
+
+        const pushedQuery = globalThis.__testRouter.push.mock.calls.at(-1)?.[0]?.query;
+        expect(pushedQuery).toMatchObject({ cql, group_by: 'title' });
+        expect(pushedQuery).not.toHaveProperty('sort_by');
+        expect(pushedQuery).not.toHaveProperty('direction');
+        wrapper.unmount();
+    });
+
     it('uses the active sort metric for facet values and reloads them after a sort change', async () => {
         const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
             if (endpoint === '/reports/usage') return response;
@@ -116,6 +177,10 @@ describe('UsageReport', () => {
         };
         const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint =>
             endpoint === '/reports/usage' ? reportResponse : { options: [] });
+        const post = vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage/query') return reportResponse;
+            throw new Error(`Unexpected Usage POST ${endpoint}`);
+        });
 
         const wrapper = mount(UsageReport, {
             global: { stubs: { ReportHeader: ReportHeaderActionsStub } },
@@ -128,34 +193,35 @@ describe('UsageReport', () => {
         expect(wrapper.vm.selectedReportRows.has('I-42')).toBe(true);
         expect(wrapper.vm.selectedReportRows.has('I-99')).toBe(true);
         expect(wrapper.get('[data-testid="usage-select-row-I-42"]').element.checked).toBe(true);
-        expect(lastCallTo(get, '/reports/usage')[1]).toMatchObject({ barcodes: ['I-42', 'I-99'] });
+        expect(lastCallTo(post, '/reports/usage/query')[1]).toMatchObject({
+            scope_barcodes: ['I-42', 'I-99'],
+        });
         expect(wrapper.get('[data-testid="usage-barcode-scope"]').text()).toContain('reports.usage.barcodeScope');
         expect(replace).toHaveBeenCalledWith({ path: '/reports/usage', query: {} });
         expect(consumeSelectionTransfer(token, 'reports')).toBeNull();
         await wrapper.get('[data-testid="usage-clear-barcode-filter"]').trigger('click');
         await flushPromises();
         expect(wrapper.vm.scopedBarcodes).toEqual([]);
-        expect(lastCallTo(get, '/reports/usage')[1]).not.toHaveProperty('barcodes');
+        expect(lastCallTo(get, '/reports/usage')[1]).not.toHaveProperty('scope_barcodes');
         wrapper.unmount();
     });
 
-    it('applies a pasted barcode list as an exact report-data filter', async () => {
+    it('compiles a grouped barcode CQL filter for the usage report', async () => {
         globalThis.__testRoute.query = {};
         const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint =>
             endpoint === '/reports/usage' ? response : { options: [] });
+        const post = mockCqlCompiler();
         const wrapper = mount(UsageReport, {
             global: { stubs: { ReportHeader: ReportHeaderActionsStub } },
         });
         await flushPromises();
-        await openFocusCollection(wrapper);
-
-        await wrapper.get('[data-testid="usage-barcode-filter"]').setValue('I-42, I-99\nI-100;');
-        await wrapper.get('[data-testid="usage-apply-barcode-filter"]').trigger('click');
+        const cql = 'bcd.barcode any ".I-42 .I-99 .I-100"';
+        wrapper.vm.draftCqlText = cql;
+        await wrapper.vm.applyCql();
         await flushPromises();
 
-        expect(wrapper.vm.scopedBarcodes).toEqual(['I-42', 'I-99', 'I-100']);
-        expect(lastCallTo(get, '/reports/usage')[1]).toMatchObject({ barcodes: ['I-42', 'I-99', 'I-100'] });
-        expect(wrapper.get('[data-testid="usage-barcode-scope"]').text()).toContain('reports.usage.barcodeScope');
+        expect(lastCallTo(post, '/reports/usage/cql/compile')[1]).toEqual({ cql });
+        expect(lastCallTo(get, '/reports/usage')[1]).toMatchObject({ cql });
         wrapper.unmount();
     });
 
@@ -194,8 +260,12 @@ describe('UsageReport', () => {
             ],
             pagination: { limit: 25, offset: 0, total: 51 },
         };
-        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint =>
-            endpoint === '/reports/usage' ? concreteResponse : { options: [] });
+        let barcodePrefixes = ['.', '#'];
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage') return concreteResponse;
+            if (endpoint === '/catalog/cql/schema') return { barcodePrefixes };
+            return { options: [] };
+        });
         const push = vi.fn().mockResolvedValue();
         globalThis.__testRouter.push = push;
         const wrapper = mount(UsageReport, {
@@ -218,6 +288,12 @@ describe('UsageReport', () => {
             source: 'reports', record_ids: [42], item_ids: [],
         });
 
+        await wrapper.get('[data-testid="admin-menu-transfer-to-catalog"]').trigger('click');
+        expect(push.mock.calls.at(-1)[0]).toEqual({
+            path: '/catalog',
+            query: { cql: 'bcd.recordId any "42"' },
+        });
+
         wrapper.vm.groupBy = 'item';
         await flushPromises();
         expect(wrapper.vm.selectedUsageRowCount).toBe(0);
@@ -233,8 +309,16 @@ describe('UsageReport', () => {
         await flushPromises();
         expect(wrapper.vm.selectionTransferError).toBe(false);
         const catalogTransfer = push.mock.calls.at(-1)[0];
-        expect(consumeSelectionTransfer(catalogTransfer.query.selection_transfer, 'catalog')).toMatchObject({
-            source: 'reports', record_ids: [42], item_ids: [],
+        expect(catalogTransfer).toEqual({
+            path: '/catalog',
+            query: { cql: 'bcd.barcode any ".I-42 #I-42"' },
+        });
+        barcodePrefixes = [];
+        await wrapper.get('[data-testid="admin-menu-transfer-to-catalog"]').trigger('click');
+        await flushPromises();
+        expect(push.mock.calls.at(-1)[0]).toEqual({
+            path: '/catalog',
+            query: { cql: 'bcd.barcode any "I-42"' },
         });
 
         wrapper.vm.groupBy = 'author';
@@ -468,17 +552,15 @@ describe('UsageReport', () => {
 
     it('loads the most-borrowed preset from unified-grid query state', async () => {
         globalThis.__testRoute.params = { type: 'usage' };
+        const cql = 'stats.loanCount >= "1" AND dc.type == "Book" AND dc.date within "1990 2020"';
         globalThis.__testRoute.query = {
             group_by: 'title',
             report_period: 'last_365_days',
-            loan_count_min: '1',
+            cql,
             sort_by: 'rotation',
             direction: 'asc',
-            medium_type: 'Book',
-            publication_year_min: '1990',
-            publication_year_max: '2020',
-
         };
+        mockCqlCompiler();
         const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
             if (endpoint === '/reports/usage') return response;
             return { options: [] };
@@ -490,12 +572,9 @@ describe('UsageReport', () => {
         expect(request).toMatchObject({
             group_by: 'title',
             report_period: 'last_365_days',
-            loan_count_min: '1',
+            cql,
             sort_by: 'rotation',
             direction: 'asc',
-            medium_type: ['Book'],
-            publication_year_min: '1990',
-            publication_year_max: '2020',
         });
         wrapper.unmount();
         globalThis.__testRoute.params = {};
@@ -504,14 +583,16 @@ describe('UsageReport', () => {
 
     it('loads native rotation bounds in the unified usage grid', async () => {
         globalThis.__testRoute.params = {};
-        globalThis.__testRoute.query = { group_by: 'title', report_period: 'all', rotation_min: '2.5', rotation_max: '8' };
+        const cql = 'stats.rotation >= "2.5" AND stats.rotation <= "8"';
+        globalThis.__testRoute.query = { group_by: 'title', report_period: 'all', cql };
+        mockCqlCompiler();
         const get = vi.spyOn(apiClient, 'get').mockResolvedValue(response);
         const wrapper = mount(UsageReport, { global: { stubs: { ReportHeader: ReportHeaderActionsStub } } });
         await flushPromises();
 
         expect(wrapper.find('[role="alert"]').exists()).toBe(false);
         expect(lastCallTo(get, '/reports/usage')?.[1]).toMatchObject({
-            group_by: 'title', report_period: 'all', rotation_min: '2.5', rotation_max: '8',
+            group_by: 'title', report_period: 'all', cql,
         });
         expect(wrapper.get('[data-testid="usage-report-grid"]').exists()).toBe(true);
         wrapper.unmount();
@@ -521,10 +602,12 @@ describe('UsageReport', () => {
 
     it('localizes active quantitative filter chips by metric', async () => {
         globalThis.__testRoute.params = {};
+        const cql = 'stats.copyCount >= "11" AND stats.inactiveProportion <= "0.23"';
         globalThis.__testRoute.query = {
-            group_by: 'collection', report_period: 'all', copy_count_min: '11', inactive_proportion_max: '0.23',
+            group_by: 'collection', report_period: 'all', cql,
         };
         globalThis.__testTranslate = (key, params) => translate(frMessages, key, params);
+        mockCqlCompiler({ copy_count_min: '11', inactive_proportion_max: '0.23' });
         vi.spyOn(apiClient, 'get').mockImplementation(async endpoint =>
             endpoint === '/reports/usage' ? response : { options: [] });
         const wrapper = mount(UsageReport, { global: { stubs: { ReportHeader: ReportHeaderActionsStub } } });
@@ -541,21 +624,23 @@ describe('UsageReport', () => {
 
     it('loads the never-borrowed preset and filters from unified-grid state', async () => {
         globalThis.__testRoute.params = { type: 'usage' };
+        const cql = [
+            'stats.loanCountAll <= "0"',
+            'dc.type == "Book"',
+            'bcd.condition == "damaged"',
+            'dc.date within "1990 1990"',
+            'bcd.acquired within "2020-01-01 2021-12-31"',
+        ].join(' AND ');
         globalThis.__testRoute.query = {
             group_by: 'item',
-            loan_count_all_max: '0',
+            cql,
             report_period: 'all',
             sort_by: 'label',
             direction: 'asc',
-            medium_type: 'Book',
-            condition: 'damaged',
-            publication_year_min: '1990',
-            acquired_from: '2020-01-01',
-            acquired_to: '2021-12-31',
             page: '2',
             page_size: '50',
-
         };
+        mockCqlCompiler();
         const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
             if (endpoint === '/reports/usage') return response;
             return { options: [] };
@@ -567,16 +652,11 @@ describe('UsageReport', () => {
         expect(request).toMatchObject({
             group_by: 'item',
             report_period: 'all',
-            loan_count_all_max: '0',
+            cql,
             sort_by: 'label',
             direction: 'asc',
             limit: 50,
             offset: 50,
-            medium_type: ['Book'],
-            condition: 'damaged',
-            publication_year_min: '1990',
-            acquired_from: '2020-01-01',
-            acquired_to: '2021-12-31',
         });
         wrapper.unmount();
         globalThis.__testRoute.params = {};
@@ -585,13 +665,15 @@ describe('UsageReport', () => {
 
     it('loads the explicit CREW score facet in the shared item grid', async () => {
         globalThis.__testRoute.params = { type: 'usage' };
+        const cql = 'bcd.crewScore >= "5"';
         globalThis.__testRoute.query = {
             group_by: 'item',
             report_period: 'all',
-            crew_score_min: '5',
+            cql,
             sort_by: 'crew_score',
             direction: 'desc',
         };
+        mockCqlCompiler({ crew_score_min: '5' });
         const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
             if (endpoint === '/reports/usage') return response;
             return { options: [] };
@@ -601,7 +683,7 @@ describe('UsageReport', () => {
 
         const request = get.mock.calls.find(([endpoint]) => endpoint === '/reports/usage')?.[1];
         expect(request).toMatchObject({
-            group_by: 'item', report_period: 'all', crew_score_min: '5',
+            group_by: 'item', report_period: 'all', cql,
             sort_by: 'crew_score', direction: 'desc',
         });
         expect(wrapper.find('[role="alert"]').exists()).toBe(false);
@@ -615,10 +697,12 @@ describe('UsageReport', () => {
 
     it('clears item-only sort criteria when changing to title grouping', async () => {
         globalThis.__testRoute.params = { type: 'usage' };
+        const cql = 'bcd.crewScore >= "5"';
         globalThis.__testRoute.query = {
-            group_by: 'item', report_period: 'all', crew_score_min: '5',
+            group_by: 'item', report_period: 'all', cql,
             sort_by: 'crew_score', direction: 'desc',
         };
+        mockCqlCompiler({ crew_score_min: '5' });
         const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
             if (endpoint === '/reports/usage') return response;
             return { options: [] };
@@ -631,7 +715,7 @@ describe('UsageReport', () => {
 
         const request = lastCallTo(get, '/reports/usage')[1];
         expect(request).toMatchObject({ group_by: 'title', report_period: 'all', sort_by: 'loans' });
-        expect(request).not.toHaveProperty('crew_score_min');
+        expect(request).not.toHaveProperty('cql');
         expect(request).not.toHaveProperty('selection');
         expect(wrapper.find('[role="alert"]').exists()).toBe(false);
         wrapper.unmount();
@@ -641,9 +725,11 @@ describe('UsageReport', () => {
 
     it('keeps grouping and display period alongside an explicit all-history facet', async () => {
         globalThis.__testRoute.params = { type: 'usage' };
+        const cql = 'stats.loanCountAll <= "0"';
         globalThis.__testRoute.query = {
-            group_by: 'title', report_period: 'last_365_days', loan_count_all_max: '0',
+            group_by: 'title', report_period: 'last_365_days', cql,
         };
+        mockCqlCompiler();
         const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
             if (endpoint === '/reports/usage') return response;
             return { options: [] };
@@ -654,7 +740,7 @@ describe('UsageReport', () => {
         expect(wrapper.vm.groupBy).toBe('title');
         expect(wrapper.vm.period).toBe('last_365_days');
         expect(lastCallTo(get, '/reports/usage')[1]).toMatchObject({
-            group_by: 'title', report_period: 'last_365_days', loan_count_all_max: '0',
+            group_by: 'title', report_period: 'last_365_days', cql,
         });
         wrapper.unmount();
         globalThis.__testRoute.params = {};
@@ -664,6 +750,10 @@ describe('UsageReport', () => {
     it('loads the item score distribution and applies an inclusive CREW score interval', async () => {
         globalThis.__testRoute.params = { type: 'usage' };
         globalThis.__testRoute.query = { group_by: 'item', report_period: 'all' };
+        mockCqlCompiler({
+            crew_score_min: '4',
+            crew_score_max: '7',
+        });
         const itemResponse = {
             ...response,
             groups: response.groups.map(group => ({ ...group, crew_score: 4 })),
@@ -718,71 +808,10 @@ describe('UsageReport', () => {
         await flushPromises();
 
         expect(lastCallTo(get, '/reports/usage')[1]).toMatchObject({
-            group_by: 'item', crew_score_min: '4', crew_score_max: '7',
+            group_by: 'item',
+            cql: 'bcd.crewScore within "4 7" sortBy bcd.crewScore/sort.descending',
         });
         expect(wrapper.text()).toContain('reports.crew.scoreHistogram: 4–7');
-        wrapper.unmount();
-        globalThis.__testRoute.params = {};
-        globalThis.__testRoute.query = {};
-    });
-
-    it('shows unsupported criteria in place of the table, then restores the table for valid criteria', async () => {
-        const previousUseRoute = globalThis.VueRouter.useRoute;
-        const route = globalThis.Vue.reactive({
-            path: '/reports/usage',
-            query: { group_by: 'title', crew_score_min: '4' },
-        });
-        globalThis.VueRouter.useRoute = () => route;
-        const get = vi.spyOn(apiClient, 'get').mockResolvedValue(response);
-        const wrapper = mount(UsageReport, {
-            global: { stubs: { ReportHeader: ReportHeaderActionsStub, RouterLink: true } },
-        });
-        try {
-            await flushPromises();
-
-            expect(wrapper.get('[data-testid="usage-unsupported-criteria"]').text())
-                .toContain('reports.usage.unsupportedHistoricalCriteria');
-            expect(wrapper.find('[data-testid="usage-report-grid"]').exists()).toBe(false);
-            expect(get.mock.calls.some(([endpoint]) => endpoint === '/reports/usage')).toBe(false);
-
-            route.query = {};
-            await flushPromises();
-
-            expect(wrapper.find('[data-testid="usage-unsupported-criteria"]').exists()).toBe(false);
-            expect(wrapper.find('[data-testid="usage-report-grid"]').exists()).toBe(true);
-            expect(wrapper.get('[data-testid="usage-report-grid"]').text()).toContain('Les aventures');
-        } finally {
-            wrapper.unmount();
-            globalThis.VueRouter.useRoute = previousUseRoute;
-        }
-    });
-
-    it.each([
-        { view: 'acquisition_cohort' },
-        { cohort_window_days: '90' },
-    ])('rejects retired acquisition-cohort state %o', async query => {
-        globalThis.__testRoute.params = { type: 'usage' };
-        globalThis.__testRoute.query = query;
-        const get = vi.spyOn(apiClient, 'get').mockResolvedValue(response);
-        const wrapper = mount(UsageReport, { global: { stubs: { ReportHeader: ReportHeaderActionsStub } } });
-        await flushPromises();
-
-        expect(wrapper.find('[role="alert"]').exists()).toBe(true);
-        expect(get.mock.calls.some(([endpoint]) => endpoint === '/reports/usage')).toBe(false);
-        wrapper.unmount();
-        globalThis.__testRoute.params = {};
-        globalThis.__testRoute.query = {};
-    });
-
-    it('rejects retired CREW URL parameters instead of translating them', async () => {
-        globalThis.__testRoute.params = { type: 'usage' };
-        globalThis.__testRoute.query = { crew_method: 'high_score', sort_by: 'score' };
-        const get = vi.spyOn(apiClient, 'get').mockResolvedValue(response);
-        const wrapper = mount(UsageReport, { global: { stubs: { ReportHeader: ReportHeaderActionsStub } } });
-        await flushPromises();
-
-        expect(wrapper.find('[role="alert"]').exists()).toBe(true);
-        expect(get.mock.calls.some(([endpoint]) => endpoint === '/reports/usage')).toBe(false);
         wrapper.unmount();
         globalThis.__testRoute.params = {};
         globalThis.__testRoute.query = {};
@@ -804,9 +833,14 @@ describe('UsageReport', () => {
     });
 
     it('offers a retry after the usage report request fails', async () => {
-        const get = vi.spyOn(apiClient, 'get')
-            .mockRejectedValueOnce(new Error('temporary network failure'))
-            .mockResolvedValue(response);
+        let reportRequests = 0;
+        const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage/cql/schema') return { indexes: [], aliases: {} };
+            if (endpoint === '/reports/usage' && reportRequests++ === 0) {
+                throw new Error('temporary network failure');
+            }
+            return response;
+        });
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const wrapper = mount(UsageReport, { global: { stubs: { ReportHeader: ReportHeaderActionsStub } } });
         await flushPromises();
@@ -943,7 +977,10 @@ describe('UsageReport', () => {
         expect(wrapper.vm.activeFilterChips).toHaveLength(0);
         await wrapper.get('[data-testid="usage-apply-filters"]').trigger('click');
         await flushPromises();
-        expect(get).toHaveBeenCalledWith('/reports/usage', expect.objectContaining({ shelf: ['bd-a', 'bd-b'] }), expect.anything());
+        const request = lastCallTo(get, '/reports/usage')[1];
+        expect(request.cql).toContain('bcd.shelf');
+        expect(request.cql).toContain('BD-A');
+        expect(request.cql).toContain('BD-B');
         expect(wrapper.vm.activeFilterChips).toHaveLength(2);
         wrapper.unmount();
     });
@@ -993,11 +1030,8 @@ describe('UsageReport', () => {
         await wrapper.get('[data-testid="usage-apply-filters"]').trigger('click');
         await flushPromises();
 
-        expect(get).toHaveBeenCalledWith(
-            '/reports/usage',
-            expect.objectContaining({ group_by: 'level', level: ['cp'] }),
-            expect.anything(),
-        );
+        expect(lastCallTo(get, '/reports/usage')[1]).toMatchObject({ group_by: 'level' });
+        expect(lastCallTo(get, '/reports/usage')[1].cql).toContain('bcd.level ==/ignorecase "CP"');
         expect(wrapper.text()).toContain('reports.usage.levelSemantics');
         expect(wrapper.get('[data-testid="usage-facet-level"]').exists()).toBe(true);
         expect(enMessages.reports.usage.coverageField.level).toBe('Book reading level');
@@ -1006,10 +1040,15 @@ describe('UsageReport', () => {
     });
 
     it('loads direct metric facets from a copied URL without implicit state', async () => {
+        const cql = [
+            'stats.loanCountAll <= "0"',
+            'stats.loanCount730d <= "2"',
+            'bcd.crewScore >= "5"',
+        ].join(' AND ');
         globalThis.__testRoute.query = {
-            group_by: 'item', report_period: 'last_365_days', loan_count_all_max: '0',
-            loan_count_730d_max: '2', crew_score_min: '5',
+            group_by: 'item', report_period: 'last_365_days', cql,
         };
+        mockCqlCompiler();
         const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
             if (endpoint === '/reports/usage') return response;
             return { options: [] };
@@ -1018,8 +1057,7 @@ describe('UsageReport', () => {
         await flushPromises();
 
         expect(lastCallTo(get, '/reports/usage')[1]).toMatchObject({
-            group_by: 'item', report_period: 'last_365_days', loan_count_all_max: '0',
-            loan_count_730d_max: '2', crew_score_min: '5',
+            group_by: 'item', report_period: 'last_365_days', cql,
         });
         expect(lastCallTo(get, '/reports/usage')[1]).not.toHaveProperty('selection');
         expect(lastCallTo(get, '/reports/usage')[1]).not.toHaveProperty('preset');
@@ -1045,28 +1083,13 @@ describe('UsageReport', () => {
         globalThis.__testRoute.query = {};
     });
 
-    it('ignores retired preset query keys instead of migrating old URLs', async () => {
-        globalThis.__testRoute.query = { preset: 'high-rotation' };
-        const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
-            if (endpoint === '/reports/usage') return response;
-            return { options: [] };
-        });
-        const wrapper = mount(UsageReport, { global: { stubs: { ReportHeader: ReportHeaderActionsStub } } });
-        await flushPromises();
-
-        const request = lastCallTo(get, '/reports/usage')[1];
-        expect(request).toMatchObject({ group_by: 'title', report_period: 'school_year_to_date' });
-        expect(request).not.toHaveProperty('preset');
-        expect(request).not.toHaveProperty('selection');
-        wrapper.unmount();
-        globalThis.__testRoute.query = {};
-    });
-
     it('applies explicit scarce-title filters and renders populated results in the shared usage grid', async () => {
+        const cql = 'stats.copyCount <= "2" AND stats.loanCount >= "1"';
         globalThis.__testRoute.query = {
-            group_by: 'title', report_period: 'last_365_days', copy_count_max: '2', loan_count_min: '1',
+            group_by: 'title', report_period: 'last_365_days', cql,
             sort_by: 'rotation', direction: 'desc',
         };
+        mockCqlCompiler();
         const scarceResult = {
             ...response,
             groups: [{
@@ -1089,7 +1112,7 @@ describe('UsageReport', () => {
         expect(get).toHaveBeenCalledWith('/reports/usage', expect.objectContaining({
             group_by: 'title',
             report_period: 'last_365_days',
-            copy_count_max: '2', loan_count_min: '1',
+            cql,
             sort_by: 'rotation',
         }), expect.anything());
         const grid = wrapper.get('[data-testid="usage-report-grid"]');
@@ -1335,12 +1358,13 @@ describe('UsageReport', () => {
     });
 
     it('loads the current-school-year acquisition cohort with loan counts and its acquisition window', async () => {
+        const cql = 'bcd.acquired within "2025-09-01 2026-06-15"';
         globalThis.__testRoute.query = {
-             group_by: 'item', report_period: 'school_year_to_date',
-             sort_by: 'loans', direction: 'desc',
-            acquired_from: '2025-09-01', acquired_to: '2026-06-15',
+            group_by: 'item', report_period: 'school_year_to_date',
+            sort_by: 'loans', direction: 'desc', cql,
             columns: 'title,copy_count,loan_count',
         };
+        mockCqlCompiler();
         const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint =>
             endpoint === '/reports/usage' ? response : { options: [] });
         const wrapper = mount(UsageReport, {
@@ -1350,8 +1374,7 @@ describe('UsageReport', () => {
 
         expect(lastCallTo(get, '/reports/usage')[1]).toMatchObject({
             group_by: 'item', report_period: 'school_year_to_date',
-             sort_by: 'loans', direction: 'desc',
-            acquired_from: '2025-09-01', acquired_to: '2026-06-15',
+            sort_by: 'loans', direction: 'desc', cql,
         });
         expect(wrapper.get('[data-testid="usage-report-grid"] thead').text()).toContain('reports.usage.loans');
         expect(wrapper.get('[data-testid="usage-report-grid"] thead').text()).not.toContain('reports.usage.titleDetail');
@@ -1541,17 +1564,17 @@ describe('UsageReport', () => {
         await flushPromises();
 
         const shelfFacetCall = get.mock.calls.find(([path, params]) =>
-            path === '/reports/usage-facets/shelf' && params.medium_type?.[0] === 'bande dessinée'
+            path === '/reports/usage-facets/shelf' && params.cql?.includes('dc.type')
         );
         expect(shelfFacetCall).toBeDefined();
-        expect(shelfFacetCall[1]).not.toHaveProperty('shelf');
+        expect(shelfFacetCall[1].cql.toLowerCase()).toContain('bande dessinée');
         await wrapper.get('#usage-search-author').trigger('click');
         await flushPromises();
         const authorFacetCall = get.mock.calls.find(([path, params]) =>
-            path === '/reports/usage-facets/author' && params.medium_type?.[0] === 'bande dessinée'
+            path === '/reports/usage-facets/author' && params.cql?.includes('dc.type')
         );
         expect(authorFacetCall).toBeDefined();
-        expect(authorFacetCall[1]).not.toHaveProperty('author');
+        expect(authorFacetCall[1].cql.toLowerCase()).toContain('bande dessinée');
         expect(wrapper.findAll('[role="option"]')).toHaveLength(1);
         wrapper.unmount();
     });
@@ -1583,13 +1606,14 @@ describe('UsageReport', () => {
         await wrapper.get('[data-testid="usage-apply-filters"]').trigger('click');
         await flushPromises();
         const conditionFacetCall = get.mock.calls.filter(([endpoint]) => endpoint.endsWith('/condition')).at(-1);
-        expect(conditionFacetCall[1]).toHaveProperty('language', 'en');
+        expect(conditionFacetCall[1].cql).toContain('dc.language ==/ignorecase "en"');
 
         await wrapper.get('[data-testid="usage-facet-condition"]').get('button').trigger('click');
         await wrapper.get('[data-testid="usage-apply-filters"]').trigger('click');
         await flushPromises();
         const reportCall = get.mock.calls.filter(([endpoint]) => endpoint === '/reports/usage').at(-1);
-        expect(reportCall[1]).toMatchObject({ language: 'en', condition: 'damaged' });
+        expect(reportCall[1].cql).toContain('dc.language ==/ignorecase "en"');
+        expect(reportCall[1].cql).toContain('bcd.condition ==/ignorecase "damaged"');
         expect(wrapper.text()).toContain('reports.usage.language: en');
         expect(wrapper.text()).toContain('reports.usage.condition: reports.usage.damaged');
         wrapper.unmount();
@@ -1645,18 +1669,11 @@ describe('UsageReport', () => {
         await wrapper.get('[data-testid="usage-apply-filters"]').trigger('click');
         await flushPromises();
         const reportCall = get.mock.calls.filter(([endpoint]) => endpoint === '/reports/usage').at(-1);
-        expect(reportCall[1]).toMatchObject({
-            publication_year_min: '2000',
-            include_missing_publication_year: true,
-            include_missing_acquisition_date: true,
-            acquired_from: '2022-01-01',
-        });
-        expect(push.mock.calls.at(-1)[0].query).toMatchObject({
-            publication_year_min: '2000',
-            include_missing_publication_year: true,
-            include_missing_acquisition_date: true,
-            acquired_from: '2022-01-01',
-        });
+        expect(reportCall[1].cql).toContain('dc.date within "2000 2001"');
+        expect(reportCall[1].cql).toContain('bcd.missingPublicationYear = "true"');
+        expect(reportCall[1].cql).toContain('bcd.missingAcquisitionDate = "true"');
+        expect(reportCall[1].cql).toContain('bcd.acquired within "2022-01-01 2023-12-31"');
+        expect(push.mock.calls.at(-1)[0].query.cql).toBe(reportCall[1].cql);
         wrapper.unmount();
         localStorage.removeItem('bcd_usage_facet_panels');
     });
@@ -1728,7 +1745,7 @@ describe('UsageReport', () => {
         await flushPromises();
 
         const reportCall = get.mock.calls.filter(([endpoint]) => endpoint === '/reports/usage').at(-1);
-        expect(reportCall[1]).toHaveProperty('language', '__missing__');
+        expect(reportCall[1].cql).toContain('dc.language ==/ignorecase "__missing__"');
         expect(wrapper.get('[data-testid="usage-active-filters"]').text())
             .toContain('reports.usage.missingValue');
         wrapper.unmount();
@@ -1811,7 +1828,130 @@ describe('UsageReport', () => {
         await shelfPanel.get('button').trigger('click');
         await wrapper.get('[data-testid="usage-apply-filters"]').trigger('click');
         await flushPromises();
-        expect(lastCallTo(get, '/reports/usage')?.[1]).toMatchObject({ shelf: ['bd-a'] });
+        expect(lastCallTo(get, '/reports/usage')?.[1].cql).toContain('bcd.shelf ==/ignorecase "BD-A"');
+        wrapper.unmount();
+    });
+
+    it('keeps CQL text-field constraints when graphical filters are applied', async () => {
+        const cql = 'dc.title = "Les aventures"';
+        const schema = {
+            indexes: [
+                { index: 'dc.title', searchKey: 'title', optionField: null },
+                { index: 'dc.type', searchKey: 'type', optionField: 'medium_type' },
+            ],
+            aliases: {},
+        };
+        const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage') return response;
+            if (endpoint === '/reports/usage/cql/schema') return schema;
+            if (endpoint === '/reports/usage-facets/shelf') {
+                return { options: [{ key: 'bd-a', label: 'BD-A', copy_count: 2 }] };
+            }
+            return { options: [] };
+        });
+        const post = vi.spyOn(apiClient, 'post').mockResolvedValue({
+            search_fields_all: { title: ['Les aventures'] },
+        });
+        const wrapper = mount(UsageReport, { global: { stubs: { ReportHeader: ReportHeaderActionsStub } } });
+        await flushPromises();
+        expect(wrapper.vm.cqlSchema.indexes).toEqual(schema.indexes);
+
+        wrapper.vm.draftCqlText = cql;
+        await wrapper.vm.applyCql();
+        expect(post).toHaveBeenCalled();
+        expect(wrapper.vm.cqlError).toBe(false);
+        expect(wrapper.vm.draftCqlText).toBe(cql);
+        await wrapper.vm.loadOptions('medium_type');
+        expect(lastCallTo(get, '/reports/usage-facets/medium_type')?.[1].cql)
+            .toContain('dc.title all "Les aventures"');
+        await wrapper.vm.loadOptions('shelf');
+        wrapper.vm.addFilterOption('shelf', { key: 'bd-a', label: 'BD-A' });
+        await wrapper.vm.applyDraftFilters();
+        await flushPromises();
+
+        expect(wrapper.vm.draftCqlText).toContain('dc.title all "Les aventures"');
+        expect(wrapper.vm.draftCqlText).toContain('bcd.shelf ==/ignorecase "BD-A"');
+        expect(lastCallTo(get, '/reports/usage')?.[1].cql).toContain('dc.title all "Les aventures"');
+        await wrapper.vm.loadOptions('medium_type', '', true);
+        expect(lastCallTo(get, '/reports/usage-facets/medium_type')?.[1].cql)
+            .toContain('dc.title all "Les aventures"');
+        wrapper.unmount();
+    });
+
+    it('merges pending graphical filters when changed usage CQL is applied', async () => {
+        const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage') return response;
+            if (endpoint === '/reports/usage/cql/schema') return {
+                indexes: [{ index: 'dc.title', searchKey: 'title', optionField: null }],
+                aliases: {},
+            };
+            return { options: [] };
+        });
+        const post = vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage/cql/compile') {
+                return { search_fields_all: { title: ['Les aventures'] } };
+            }
+            return response;
+        });
+        const wrapper = mount(UsageReport, {
+            global: { stubs: { ReportHeader: ReportHeaderActionsStub } },
+        });
+        await flushPromises();
+        expect(wrapper.vm.cqlSchema.indexes).toEqual([
+            { index: 'dc.title', searchKey: 'title', optionField: null },
+        ]);
+
+        wrapper.vm.addFilterOption('shelf', { key: 'bd-a', label: 'BD-A' });
+        wrapper.vm.draftCqlText = 'dc.title = "Les aventures"';
+        await wrapper.vm.applyDraftFilters();
+        await flushPromises();
+
+        expect(wrapper.vm.draftFilters.shelf).toEqual(['bd-a']);
+        expect(wrapper.vm.draftCqlText).toContain('bcd.shelf ==/ignorecase "bd-a"');
+        expect(wrapper.vm.draftCqlText).toContain('dc.title all "Les aventures"');
+        expect(lastCallTo(get, '/reports/usage')[1].cql).toBe(wrapper.vm.draftCqlText);
+        expect(post).toHaveBeenCalledWith(
+            '/reports/usage/cql/compile',
+            { cql: 'dc.title = "Les aventures"' },
+            {},
+            { skipGlobalLoading: true },
+        );
+        wrapper.unmount();
+    });
+
+    it('loads CQL value suggestions using the active report filters', async () => {
+        const values = [{ key: 'Ponti, Claude', label: 'Ponti, Claude' }];
+        const titleValues = [{
+            key: "Harry Potter à l'école des sorciers",
+            label: "Harry Potter à l'école des sorciers",
+        }];
+        const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage') return response;
+            if (endpoint === '/reports/usage/cql/schema') return { indexes: [], aliases: {} };
+            if (endpoint === '/reports/usage-facets/author') return { options: values };
+            if (endpoint === '/catalog/cql/values') return { values: titleValues };
+            return { options: [] };
+        });
+        const wrapper = mount(UsageReport, { global: { stubs: { ReportHeader: ReportHeaderActionsStub } } });
+        await flushPromises();
+        wrapper.vm.addFilterOption('medium_type', { key: 'Bande dessinée' });
+
+        await expect(wrapper.vm.loadCqlValueOptions('author', 'ponti')).resolves.toEqual(values);
+        const facetCall = get.mock.calls.find(([endpoint]) => endpoint === '/reports/usage-facets/author');
+        expect(facetCall[1]).toMatchObject({
+            search: 'ponti',
+            cql: expect.stringContaining('dc.type'),
+        });
+        await expect(wrapper.vm.loadCqlValueOptions(
+            'dc.title',
+            'Harry',
+            'dc.creator = "William Maury"',
+        )).resolves.toEqual(titleValues);
+        expect(lastCallTo(get, '/catalog/cql/values')?.[1]).toEqual({
+            index: 'dc.title',
+            search: 'Harry',
+            cql: 'dc.creator = "William Maury"',
+        });
         wrapper.unmount();
     });
 
@@ -1884,6 +2024,7 @@ describe('UsageReport', () => {
 
     it('renders graphical facets and applies chart filters through the shared usage request', async () => {
         localStorage.removeItem('bcd_usage_facet_panels');
+        mockCqlCompiler({ search: 'adventure' });
         const chartResponse = {
             ...response,
             rotation_histogram: [
@@ -1920,7 +2061,10 @@ describe('UsageReport', () => {
         expect(wrapper.get('[data-testid="usage-graphical-facets"]').classes()).not.toContain('card');
         expect(wrapper.get('[data-testid="usage-graphical-facets"]').text()).not.toContain('reports.usage.graphicalFacets');
         expect(wrapper.findAll('[data-testid="usage-apply-filters"]')).toHaveLength(1);
-        await wrapper.find('#usage-report-search').setValue('adventure');
+        await wrapper.get('[data-testid="usage-cql-query"]')
+            .setValue('cql.serverChoice all "adventure"');
+        await wrapper.get('[data-testid="usage-apply-cql"]').trigger('click');
+        await flushPromises();
         const supportFacet = wrapper.get('[data-testid="usage-facet-medium_type"]');
         expect(supportFacet.text()).toContain('Livre');
         await supportFacet.get('button').trigger('click');
@@ -1929,9 +2073,9 @@ describe('UsageReport', () => {
         await flushPromises();
 
         expect(lastCallTo(get, '/reports/usage')?.[1]).toMatchObject({
-            medium_type: ['Livre'],
-            search: 'adventure',
+            cql: expect.stringContaining('dc.type ==/ignorecase "Livre"'),
         });
+        expect(lastCallTo(get, '/reports/usage')[1].cql).toContain('cql.serverChoice all "adventure"');
         await wrapper.get('#usage-group').setValue('title');
         await flushPromises();
         await wrapper.get('[data-testid="usage-facet-panel-selector"]').trigger('click');
@@ -1946,10 +2090,8 @@ describe('UsageReport', () => {
         await rotationPanel.get('[data-testid="usage-metric-min"]').setValue('2');
         await wrapper.get('[data-testid="usage-apply-filters"]').trigger('click');
         await flushPromises();
-        expect(lastCallTo(get, '/reports/usage')?.[1]).toMatchObject({
-            rotation_min: '2',
-            search: 'adventure',
-        });
+        expect(lastCallTo(get, '/reports/usage')[1].cql).toContain('stats.rotation >= "2"');
+        expect(lastCallTo(get, '/reports/usage')[1].cql).toContain('cql.serverChoice all "adventure"');
         expect(get.mock.calls.some(([path]) => path === '/reports/usage-facets/rotation')).toBe(false);
         wrapper.unmount();
     });
@@ -1990,9 +2132,7 @@ describe('UsageReport', () => {
         expect(wrapper.vm.draftAdvanced.copy_count_min).toBe('2');
         await wrapper.get('[data-testid="usage-apply-filters"]').trigger('click');
         await flushPromises();
-        expect(lastCallTo(get, '/reports/usage')?.[1]).toMatchObject({
-            group_by: 'collection', copy_count_min: '2',
-        });
+        expect(lastCallTo(get, '/reports/usage')[1].cql).toContain('stats.copyCount >= "2"');
         const filteredPanel = wrapper.get('[data-testid="usage-metric-distribution"]');
         expect(filteredPanel.findAll('option').map(option => option.element.value)).toContain('holdings_share');
         await filteredPanel.get('[data-testid="usage-metric-selector"]').setValue('holdings_share');
@@ -2004,9 +2144,8 @@ describe('UsageReport', () => {
         expect(wrapper.vm.draftAdvanced.holdings_share_min).toBe('0.3');
         await wrapper.get('[data-testid="usage-apply-filters"]').trigger('click');
         await flushPromises();
-        expect(lastCallTo(get, '/reports/usage')?.[1]).toMatchObject({
-            group_by: 'collection', copy_count_min: '2', holdings_share_min: '0.3',
-        });
+        expect(lastCallTo(get, '/reports/usage')[1].cql).toContain('stats.copyCount >= "2"');
+        expect(lastCallTo(get, '/reports/usage')[1].cql).toContain('stats.holdingsShare >= "0.3"');
         wrapper.unmount();
     });
 
@@ -2038,9 +2177,9 @@ describe('UsageReport', () => {
         await wrapper.get('[data-testid="usage-apply-filters"]').trigger('click');
         await flushPromises();
 
-        expect(lastCallTo(get, '/reports/usage')?.[1].reader_age).toEqual(['23']);
+        expect(lastCallTo(get, '/reports/usage')?.[1].cql).toContain('bcd.readerAge == "23"');
         const ageFacetCall = get.mock.calls.filter(([endpoint]) => endpoint === '/reports/usage-facets/reader_age').at(-1);
-        expect(ageFacetCall[1]).not.toHaveProperty('reader_age');
+        expect(ageFacetCall[1].cql || '').not.toContain('bcd.readerAge');
         wrapper.unmount();
     });
 
@@ -2299,11 +2438,25 @@ describe('UsageReport', () => {
             group_by: 'title',
             report_period: 'school_year_to_date',
             metadata: expect.arrayContaining([expect.arrayContaining(['reports.usage.periodLabel'])]),
-            headers: expect.arrayContaining(['reports.usage.groupTitle']),
+            headers: ['dc.title', 'title_count', 'stats.copyCount', 'stats.loanCount', 'stats.rotation'],
         }), 'collection-usage.csv');
         expect(downloadPost.mock.calls[0][1]).not.toHaveProperty('limit');
         expect(downloadPost.mock.calls[0][1]).not.toHaveProperty('offset');
         expect(get.mock.calls.filter(([endpoint]) => endpoint === '/reports/usage')).toHaveLength(1);
+        wrapper.unmount();
+    });
+
+    it('uses the barcode CQL key for item-group CSV headers', async () => {
+        globalThis.__testRoute.query = { group_by: 'item' };
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint =>
+            endpoint === '/reports/usage' ? response : { options: [] });
+        const downloadPost = vi.spyOn(apiClient, 'downloadPost').mockResolvedValue();
+        const wrapper = mount(UsageReport, { global: { stubs: { ReportHeader: ReportHeaderActionsStub } } });
+        await flushPromises();
+
+        await wrapper.vm.exportCsv();
+
+        expect(downloadPost.mock.calls[0][1].headers[0]).toBe('bcd.barcode');
         wrapper.unmount();
     });
 
@@ -2366,7 +2519,7 @@ describe('UsageReport', () => {
         wrapper.unmount();
     });
 
-    it('restores copied filter links and keeps browser-back state in sync', async () => {
+    it('restores copied CQL links and keeps browser-back state in sync', async () => {
         const get = vi.spyOn(apiClient, 'get').mockResolvedValue(response);
         const previousUseRoute = globalThis.VueRouter.useRoute;
         const route = globalThis.Vue.reactive({
@@ -2378,7 +2531,7 @@ describe('UsageReport', () => {
                 direction: 'asc',
                 page: '2',
                 page_size: '25',
-                shelf: ['bd-a', 'bd-b'],
+                cql: '(bcd.shelf == "bd-a" OR bcd.shelf == "bd-b")',
             },
         });
         globalThis.VueRouter.useRoute = () => route;
@@ -2386,14 +2539,26 @@ describe('UsageReport', () => {
             route.query = location.query;
             return Promise.resolve();
         };
+        const post = vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => (
+            endpoint === '/reports/usage/cql/compile'
+                ? { shelf: ['bd-a', 'bd-b'] }
+                : response
+        ));
         try {
             const wrapper = mount(UsageReport, { global: { stubs: { ReportHeader: ReportHeaderActionsStub } } });
             await flushPromises();
 
             expect(get).toHaveBeenCalledWith('/reports/usage', expect.objectContaining({
                 group_by: 'author', report_period: 'calendar_year_to_date', sort_by: 'loans', direction: 'asc',
-                limit: 25, offset: 25, shelf: ['bd-a', 'bd-b'],
+                limit: 25, offset: 25,
+                cql: '(bcd.shelf == "bd-a" OR bcd.shelf == "bd-b")',
             }), expect.anything());
+            expect(post).toHaveBeenCalledWith(
+                '/reports/usage/cql/compile',
+                { cql: '(bcd.shelf == "bd-a" OR bcd.shelf == "bd-b")' },
+                {},
+                { skipGlobalLoading: true },
+            );
 
             route.query = { group_by: 'shelf', report_period: 'last_365_days', sort_by: 'rotation', direction: 'desc' };
             await flushPromises();
@@ -2434,9 +2599,9 @@ describe('UsageReport', () => {
         wrapper.vm.applyDraftFilters();
         await flushPromises();
         expect(get.mock.calls.filter(([path]) => path === '/reports/usage')).toHaveLength(initialCalls + 1);
-        expect(lastCallTo(get, '/reports/usage')).toEqual(['/reports/usage', expect.objectContaining({
-            shelf: ['bd-a'], language: 'fr', offset: 0,
-        }), expect.anything()]);
+        expect(lastCallTo(get, '/reports/usage')[1]).toMatchObject({ offset: 0 });
+        expect(lastCallTo(get, '/reports/usage')[1].cql).toContain('bcd.shelf ==/ignorecase "bd-a"');
+        expect(lastCallTo(get, '/reports/usage')[1].cql).toContain('dc.language ==/ignorecase "fr"');
 
         wrapper.vm.page = 2;
         await flushPromises();
@@ -2445,10 +2610,256 @@ describe('UsageReport', () => {
         await flushPromises();
         expect(wrapper.vm.page).toBe(0);
         expect(get.mock.calls.filter(([path]) => path === '/reports/usage')).toHaveLength(pageTwoCalls + 1);
-        expect(lastCallTo(get, '/reports/usage')).toEqual(['/reports/usage', expect.not.objectContaining({ shelf: expect.anything() }), expect.anything()]);
+        expect(lastCallTo(get, '/reports/usage')[1].cql).not.toContain('bcd.shelf');
         expect(push).toHaveBeenLastCalledWith(expect.objectContaining({
             query: expect.not.objectContaining({ shelf: expect.anything(), page: expect.anything() }),
         }));
+        wrapper.unmount();
+    });
+
+    it('restores facet labels as keys and rebuilds without duplicate exact constraints', async () => {
+        globalThis.__testRoute.query = { cql: 'bcd.shelf ==/ignorecase "BD-A"' };
+        const get = vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage/cql/schema') return { indexes: [], aliases: {} };
+            if (endpoint === '/reports/usage') return response;
+            if (endpoint === '/reports/usage-facets/shelf') {
+                return { options: [{ key: 'bd-a', label: 'BD-A' }, { key: 'bd-b', label: 'BD-B' }] };
+            }
+            return { options: [] };
+        });
+        const post = vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage/cql/compile') {
+                return { shelf: ['BD-A'] };
+            }
+            if (endpoint === '/reports/usage/query') return response;
+            if (endpoint.startsWith('/reports/usage-facets/')) return { options: [] };
+            throw new Error(`Unexpected Usage POST ${endpoint}`);
+        });
+        const wrapper = mount(UsageReport, {
+            global: { stubs: { ReportHeader: ReportHeaderActionsStub } },
+        });
+        await flushPromises();
+        await openFocusCollection(wrapper);
+
+        expect(wrapper.vm.draftFilters.shelf).toEqual(['bd-a']);
+        wrapper.vm.addFilterOption('shelf', { key: 'bd-b', label: 'BD-B' });
+        wrapper.vm.applyDraftFilters();
+        await flushPromises();
+
+        expect(wrapper.vm.draftCqlText.match(/bcd\.shelf/g)).toHaveLength(2);
+        expect(wrapper.vm.draftCqlText).toContain('bcd.shelf ==/ignorecase "BD-A"');
+        expect(wrapper.vm.draftCqlText).toContain('bcd.shelf ==/ignorecase "BD-B"');
+        wrapper.vm.removeFilter('shelf', 'bd-a');
+        await flushPromises();
+        expect(wrapper.vm.draftCqlText).not.toContain('bcd.shelf ==/ignorecase "BD-A"');
+        expect(wrapper.vm.draftCqlText).toContain('bcd.shelf ==/ignorecase "BD-B"');
+        expect(get).toHaveBeenCalled();
+        expect(post).toHaveBeenCalled();
+        wrapper.unmount();
+    });
+
+    it('preserves typed case-sensitive facet CQL separately from graphical facets', async () => {
+        globalThis.__testRoute.query = { cql: 'bcd.shelf == "BD-A"' };
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage/cql/schema') return { indexes: [], aliases: {} };
+            if (endpoint === '/reports/usage') return response;
+            return { options: [] };
+        });
+        vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage/cql/compile') {
+                return { shelf: ['BD-A'], search_fields_exact: { shelf: ['BD-A'] } };
+            }
+            return response;
+        });
+
+        const wrapper = mount(UsageReport, {
+            global: { stubs: { ReportHeader: ReportHeaderActionsStub } },
+        });
+        await flushPromises();
+
+        expect(wrapper.vm.draftFilters.shelf).toEqual([]);
+        expect(wrapper.vm.draftCqlText).toContain('bcd.shelf == "BD-A"');
+        expect(wrapper.vm.draftCqlText).not.toContain('/ignorecase');
+        wrapper.unmount();
+    });
+
+    it('preserves repeated CQL field conditions when restoring and rebuilding from the URL', async () => {
+        const cql = 'sujet = chat AND sujet = chien';
+        globalThis.__testRoute.query = { cql };
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => (
+            endpoint === '/reports/usage/cql/schema'
+                ? {
+                    indexes: [{ index: 'dc.subject', searchKey: 'subject' }],
+                    aliases: {},
+                }
+                : response
+        ));
+        vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => (
+            endpoint === '/reports/usage/cql/compile'
+                ? {
+                    search_field_conditions: [
+                        { field: 'subject', relation: '=', values: ['chat'] },
+                        { field: 'subject', relation: '=', values: ['chien'] },
+                    ],
+                }
+                : response
+        ));
+        const wrapper = mount(UsageReport, {
+            global: { stubs: { ReportHeader: ReportHeaderActionsStub } },
+        });
+        await flushPromises();
+
+        expect(wrapper.vm.draftCqlText).toBe(cql);
+        wrapper.vm.changeColumnSort('label');
+
+        expect(wrapper.vm.draftCqlText).toContain('dc.subject = "chat"');
+        expect(wrapper.vm.draftCqlText).toContain('dc.subject = "chien"');
+        wrapper.unmount();
+    });
+
+    it('ignores removed legacy Usage filter URL parameters', async () => {
+        globalThis.__testRoute.query = { shelf: 'BD-A' };
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => (
+            endpoint === '/reports/usage/cql/schema'
+                ? { indexes: [], aliases: {} }
+                : response
+        ));
+        const post = vi.spyOn(apiClient, 'post').mockResolvedValue(response);
+        const wrapper = mount(UsageReport, {
+            global: { stubs: { ReportHeader: ReportHeaderActionsStub } },
+        });
+        await flushPromises();
+
+        expect(post.mock.calls.some(([endpoint]) => endpoint === '/reports/usage/cql/compile')).toBe(false);
+        expect(wrapper.vm.draftCqlText).toBe('');
+        wrapper.unmount();
+    });
+
+    it('clears every CQL constraint when browser navigation removes the CQL URL parameter', async () => {
+        const previousUseRoute = globalThis.VueRouter.useRoute;
+        const route = globalThis.Vue.reactive({
+            path: '/reports/usage',
+            query: { cql: 'dc.creator exact "Ponti"' },
+        });
+        globalThis.VueRouter.useRoute = () => route;
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => (
+            endpoint === '/reports/usage/cql/schema'
+                ? { indexes: [], aliases: {} }
+                : response
+        ));
+        vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage/cql/compile') {
+                return {
+                    search_any_groups: [{ relation: '=', values: ['needle'] }],
+                    search_fields_exact: { creator: ['Ponti'] },
+                    publication_year_not_equal: [2020],
+                };
+            }
+            return response;
+        });
+        const wrapper = mount(UsageReport, {
+            global: { stubs: { ReportHeader: ReportHeaderActionsStub } },
+        });
+        try {
+            await flushPromises();
+            expect(wrapper.vm.draftCqlText).toContain('Ponti');
+
+            route.query = {};
+            await flushPromises();
+            wrapper.vm.changeColumnSort('label');
+
+            expect(wrapper.vm.draftCqlText).not.toContain('Ponti');
+            expect(wrapper.vm.draftCqlText).not.toContain('needle');
+            expect(wrapper.vm.draftCqlText).not.toContain('2020');
+        } finally {
+            wrapper.unmount();
+            globalThis.VueRouter.useRoute = previousUseRoute;
+        }
+    });
+
+    it('clears transfer selection when a CQL text-field constraint changes', async () => {
+        globalThis.__testRoute.query = { group_by: 'item', cql: 'dc.publisher == "A"' };
+        const row = { key: 'I-42', item_id: 'I-42', title_id: 42, label: 'Book' };
+        const reportResponse = { ...response, groups: [row] };
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage/cql/schema') {
+                return {
+                    indexes: [{ index: 'dc.publisher', searchKey: 'publisher' }],
+                    aliases: {},
+                };
+            }
+            if (endpoint === '/reports/usage') return reportResponse;
+            return { options: [] };
+        });
+        vi.spyOn(apiClient, 'post').mockImplementation(async (endpoint, params) => {
+            if (endpoint === '/reports/usage/cql/compile') {
+                const value = params.cql.includes('"B"') ? 'B' : 'A';
+                return { search_fields_exact: { publisher: [value] } };
+            }
+            if (endpoint === '/reports/usage/query') return reportResponse;
+            return { options: [] };
+        });
+        const wrapper = mount(UsageReport, {
+            global: { stubs: { ReportHeader: ReportHeaderActionsStub } },
+        });
+        await flushPromises();
+        wrapper.vm.toggleUsageRow(row, true);
+        expect(wrapper.vm.selectedUsageRowCount).toBe(1);
+
+        await wrapper.vm.applyCql('dc.publisher == "B"');
+        await flushPromises();
+
+        expect(wrapper.vm.selectedUsageRowCount).toBe(0);
+        wrapper.unmount();
+    });
+
+    it('drops not-equal metrics that become unsupported after grouping or comparison changes', async () => {
+        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => (
+            endpoint === '/reports/usage/cql/schema'
+                ? { indexes: [], aliases: {} }
+                : response
+        ));
+        vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => {
+            if (endpoint === '/reports/usage/cql/compile') {
+                return {
+                    metric_not_equal: {
+                        rotation: [2],
+                        copy_count: [1],
+                        loan_count_730d: [1],
+                        loan_count_all: [2],
+                        rotation_730d: [3],
+                    },
+                };
+            }
+            return response;
+        });
+        const wrapper = mount(UsageReport, {
+            global: { stubs: { ReportHeader: ReportHeaderActionsStub } },
+        });
+        await flushPromises();
+        await wrapper.vm.applyCql(
+            'stats.rotation <> 2 AND stats.copyCount <> 1 '
+            + 'AND stats.loanCount730d <> 1 AND stats.loanCountAll <> 2 '
+            + 'AND stats.rotation730d <> 3',
+        );
+        wrapper.vm.groupBy = 'shelf';
+        wrapper.vm.changeGroupBy();
+        expect(wrapper.vm.draftCqlText).not.toMatch(/stats\.rotation\s*<>/);
+        expect(wrapper.vm.draftCqlText).toContain('stats.copyCount');
+        expect(wrapper.vm.draftCqlText).toContain('stats.loanCount730d');
+        expect(wrapper.vm.draftCqlText).toContain('stats.loanCountAll');
+        expect(wrapper.vm.draftCqlText).toContain('stats.rotation730d');
+
+        wrapper.vm.comparisonMode = 'same_period_last_year';
+        wrapper.vm.changeComparison();
+        for (const index of [
+            'stats.copyCount',
+            'stats.loanCount730d',
+            'stats.loanCountAll',
+            'stats.rotation730d',
+        ]) {
+            expect(wrapper.vm.draftCqlText).not.toContain(index);
+        }
         wrapper.unmount();
     });
 
@@ -2468,14 +2879,22 @@ describe('UsageReport', () => {
         wrapper.unmount();
     });
 
-    it('loads copied ranking intervals through the shared report-period contract', async () => {
+    it('loads copied CQL ranking intervals through the shared report-period contract', async () => {
         const previousUseRoute = globalThis.VueRouter.useRoute;
         const route = globalThis.Vue.reactive({
             path: '/reports/usage',
-            query: { report_period: 'last_30_days', loan_count_min: '1', medium_type: 'Bande dessinée' },
+            query: {
+                report_period: 'last_30_days',
+                cql: 'dc.type == "Bande dessinée" AND stats.loanCount >= "1"',
+            },
         });
         globalThis.VueRouter.useRoute = () => route;
         const get = vi.spyOn(apiClient, 'get').mockResolvedValue(response);
+        vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => (
+            endpoint === '/reports/usage/cql/compile'
+                ? { medium_type: ['Bande dessinée'], loan_count_min: 1 }
+                : response
+        ));
         try {
             const wrapper = mount(UsageReport, { global: { stubs: { ReportHeader: ReportHeaderActionsStub } } });
             await flushPromises();
@@ -2483,15 +2902,14 @@ describe('UsageReport', () => {
             expect(wrapper.vm.period).toBe('last_30_days');
             expect(get).toHaveBeenCalledWith('/reports/usage', expect.objectContaining({
                 report_period: 'last_30_days',
-                loan_count_min: '1',
-                medium_type: ['Bande dessinée'],
+                cql: 'dc.type == "Bande dessinée" AND stats.loanCount >= "1"',
             }), expect.anything());
             expect(get.mock.calls.some(([path]) => path.startsWith('/reports/usage-facets/'))).toBe(false);
             await openFocusCollection(wrapper);
             expect(get).toHaveBeenCalledWith('/reports/usage-facets/medium_type', expect.objectContaining({
                 report_period: 'last_30_days',
-                loan_count_min: '1',
                 group_by: 'title',
+                cql: 'stats.loanCount >= "1" sortBy stats.loanCount/sort.descending',
             }), expect.anything());
             wrapper.unmount();
         } finally {

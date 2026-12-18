@@ -22,7 +22,7 @@ import {
     SELECTION_RECORD_BATCH_LIMIT, splitSelectionIntoBatches,
 } from '../composables/useSelectionTransfer.js';
 import { useBulkOperations } from '../composables/useBulkOperations.js';
-import SearchBar from '../components/catalog/SearchBar.js';
+import CqlQueryEditor from '../components/reports/CqlQueryEditor.js';
 import AdvancedFilters from '../components/catalog/AdvancedFilters.js';
 import SearchResults from '../components/catalog/SearchResults.js';
 import CatalogImport from '../components/catalog/CatalogImport.js';
@@ -38,6 +38,13 @@ import {
     NOTICE_ENRICHMENT_FIELDS,
     splitRecordIdsIntoLots,
 } from '../utils/noticeEnrichment.js';
+import {
+    buildCatalogCql,
+    CATALOG_NOTICE_TEXT_FILTERS,
+    DEFAULT_CATALOG_FILTERS,
+    parseCatalogCqlState,
+} from '../utils/catalogCqlFilters.js';
+import { readRouteQuery, writeRouteQuery } from '../utils/routeQueryState.js';
 import MergeRecordsModal from '../components/catalog/MergeRecordsModal.js';
 import RecordDetail from '../components/catalog/RecordDetail.js';
 import ProgressIndicator from '../components/admin/ProgressIndicator.js';
@@ -47,12 +54,27 @@ import WorkflowStatusStepper from '../components/ui/WorkflowStatusStepper.js';
 
 import PageHeader from '../components/ui/PageHeader.js';
 
+const CATALOG_CQL_FILTER_KEYS = Object.fromEntries(
+    CATALOG_NOTICE_TEXT_FILTERS.map(({ index, key }) => [index, [key]])
+);
+Object.assign(CATALOG_CQL_FILTER_KEYS, {
+    'dc.type': ['medium_type'],
+    'dc.language': ['language'],
+    'bcd.level': ['level'],
+    'bcd.status': ['status'],
+    'bcd.condition': ['condition'],
+    'bcd.loanable': ['loanable'],
+    'bcd.availability': ['availability'],
+    'dc.date': ['publication_year_min', 'publication_year_max'],
+    'bcd.acquired': ['acquired_after', 'acquired_before'],
+});
+
 export default defineComponent({
     name: 'CatalogPage',
 
     components: {
         PageHeader,
-        SearchBar,
+        CqlQueryEditor,
         AdvancedFilters,
         SearchResults,
         CatalogImport,
@@ -79,7 +101,12 @@ export default defineComponent({
         const { handleError } = useErrorHandler(t);
 
         // Search state
-        const searchQuery = ref('');
+        const cqlQuery = ref('');
+        const manualCqlQuery = ref('');
+        const cqlEditorRef = ref(null);
+        const effectiveCql = ref('');
+        const filters = reactive({ ...DEFAULT_CATALOG_FILTERS });
+        const cqlSchema = ref({ indexes: [], aliases: {}, barcodePrefixes: [] });
         const results = ref([]);
         const loading = ref(false);
 
@@ -130,25 +157,6 @@ export default defineComponent({
         // Column settings (with localStorage persistence)
         const { visibleColumns, isColumnVisible, toggleColumn, resetToDefaults } = useColumnSettings();
 
-        // Filters (default to all items)
-        const filters = reactive({
-            availability: 'all',
-            level: '',
-            language: '',
-            medium_type: '',
-            shelf_location: '',
-            status: '',
-            condition: '',
-            loanable: '',
-            acquired_after: '',
-            acquired_before: '',
-            publication_year_min: '',
-            publication_year_max: ''
-        });
-
-        // Shelf locations loaded from API for the filter dropdown
-        const shelfLocations = ref([]);
-
         // Pagination
         const {
             currentPage,
@@ -168,18 +176,6 @@ export default defineComponent({
             ? transferredRecords.value.slice(offset.value, offset.value + limit.value)
             : results.value);
 
-        /**
-         * Normalize ISBN (remove dashes and spaces)
-         * This helps search for ISBNs with different formatting
-         */
-        const normalizeISBN = (query) => {
-            // Check if query looks like an ISBN (10-13 digits with optional dashes/spaces)
-            if (/^[\d\s-]{10,17}$/.test(query)) {
-                return query.replace(/[-\s]/g, '');
-            }
-            return query;
-        };
-
         const {
             openRecord,
             openBorrower,
@@ -194,69 +190,34 @@ export default defineComponent({
 
         // Initialize from URL params
         onMounted(async () => {
-            const transferToken = route.query.selection_transfer;
+            const routeQuery = readRouteQuery(route);
+            const transferToken = routeQuery.selection_transfer;
             const transfer = consumeSelectionTransfer(transferToken, 'catalog');
             if (transferToken) {
                 void router.replace({
                     path: route.path,
-                    query: withoutSelectionTransfer(route.query),
+                    query: withoutSelectionTransfer(routeQuery),
                 });
             }
-            if (route.query.q) {
-                searchQuery.value = route.query.q;
+            const hasCqlQuery = typeof routeQuery.cql === 'string';
+            if (hasCqlQuery) {
+                const restored = parseCatalogCqlState(routeQuery.cql);
+                cqlQuery.value = routeQuery.cql;
+                manualCqlQuery.value = restored.query;
+                Object.assign(filters, restored.filters);
             }
-            if (route.query.page) {
-                currentPage.value = parseInt(route.query.page);
+            if (routeQuery.page) {
+                currentPage.value = parseInt(routeQuery.page);
             }
-            if (route.query.limit) {
-                pageSize.value = parseInt(route.query.limit);
-            }
-
-            // Restore filters from URL query params
-            if (route.query.availability) {
-                filters.availability = route.query.availability;
-            }
-            if (route.query.level) {
-                filters.level = route.query.level;
-            }
-            if (route.query.language) {
-                filters.language = route.query.language;
-            }
-            if (route.query.medium_type) {
-                filters.medium_type = route.query.medium_type;
-            }
-            if (route.query.shelf_location) {
-                filters.shelf_location = route.query.shelf_location;
-            }
-            if (route.query.status) {
-                filters.status = route.query.status;
-            }
-            if (route.query.condition) {
-                filters.condition = route.query.condition;
-            }
-            if (route.query.loanable) {
-                filters.loanable = route.query.loanable;
-            }
-            if (route.query.acquired_after) {
-                filters.acquired_after = route.query.acquired_after;
-            }
-            if (route.query.acquired_before) {
-                filters.acquired_before = route.query.acquired_before;
-            }
-            if (route.query.publication_year_min) {
-                filters.publication_year_min = route.query.publication_year_min;
-            }
-            if (route.query.publication_year_max) {
-                filters.publication_year_max = route.query.publication_year_max;
+            if (routeQuery.limit) {
+                pageSize.value = parseInt(routeQuery.limit);
             }
 
-            // Load shelf locations for the filter dropdown
-            apiClient.get('/catalog/locations').then(data => {
-                shelfLocations.value = data.locations || [];
-            }).catch(() => {
-                // Locations are an optional filter; keep the catalog usable without them.
-            });
-
+            try {
+                cqlSchema.value = await apiClient.get('/catalog/cql/schema');
+            } catch (error) {
+                handleError(error);
+            }
             // Complete the initial search before replacing it with a transferred-selection view.
             await performSearch();
 
@@ -297,54 +258,28 @@ export default defineComponent({
 
         // Update URL when search parameters change
         // This ensures filters persist when navigating to/from detail view
-        const updateURL = () => {
+        const updateURL = cql => {
             const query = {};
-            if (searchQuery.value) query.q = searchQuery.value;
+            if (cql) query.cql = cql;
             if (currentPage.value > 1) query.page = currentPage.value;
             if (pageSize.value !== 10) query.limit = pageSize.value;
 
-            // Persist filters to URL (skip 'all' as it's the default)
-            if (filters.availability && filters.availability !== 'all') {
-                query.availability = filters.availability;
-            }
-            if (filters.level) {
-                query.level = filters.level;
-            }
-            if (filters.language) {
-                query.language = filters.language;
-            }
-            if (filters.medium_type) {
-                query.medium_type = filters.medium_type;
-            }
-            if (filters.shelf_location) {
-                query.shelf_location = filters.shelf_location;
-            }
-            if (filters.status) {
-                query.status = filters.status;
-            }
-            if (filters.condition) {
-                query.condition = filters.condition;
-            }
-            if (filters.loanable) {
-                query.loanable = filters.loanable;
-            }
-            if (filters.acquired_after) {
-                query.acquired_after = filters.acquired_after;
-            }
-            if (filters.acquired_before) {
-                query.acquired_before = filters.acquired_before;
-            }
-            if (filters.publication_year_min) {
-                query.publication_year_min = filters.publication_year_min;
-            }
-            if (filters.publication_year_max) {
-                query.publication_year_max = filters.publication_year_max;
-            }
-
-            router.push({ query }).catch(() => {
+            writeRouteQuery(route, router, query)?.catch(() => {
                 // Navigation may be cancelled by a newer filter update.
             });
         };
+
+        const buildPageCql = (query, selectedFilters = filters) => buildCatalogCql(
+            query,
+            selectedFilters,
+            {
+                barcodePrefixes: cqlSchema.value.barcodePrefixes || [],
+                knownFields: [
+                    ...(cqlSchema.value.indexes || []).map(({ index }) => index),
+                    ...Object.keys(cqlSchema.value.aliases || {}),
+                ],
+            },
+        );
 
         /**
          * Perform catalog search
@@ -359,68 +294,21 @@ export default defineComponent({
             try {
                 loading.value = true;
 
-                const params = {
+                const cql = cqlQuery.value || buildPageCql(manualCqlQuery.value, filters);
+                effectiveCql.value = cql;
+                const request = {
+                    cql: cql || null,
                     limit: limit.value,
                     offset: offset.value
                 };
-
-                // Add search query (normalize ISBNs)
-                if (searchQuery.value.trim()) {
-                    params.q = normalizeISBN(searchQuery.value.trim());
-                }
-
-                // Add availability filter
-                if (filters.availability === 'available') {
-                    params.available_only = true;
-                } else if (filters.availability === 'borrowed') {
-                    params.borrowed_only = true;
-                } else if (filters.availability === 'reserved') {
-                    params.has_holds = true;
-                }
-
-                // Add advanced filters
-                if (filters.level) {
-                    params.level = filters.level;
-                }
-                if (filters.language) {
-                    params.language = filters.language;
-                }
-                if (filters.medium_type) {
-                    params.medium_type = filters.medium_type;
-                }
-                if (filters.shelf_location) {
-                    params.shelf_location = filters.shelf_location;
-                }
-                if (filters.status) {
-                    params.status = filters.status;
-                }
-                if (filters.condition) {
-                    params.condition = filters.condition;
-                }
-                if (filters.loanable) {
-                    params.loanable = filters.loanable === 'true';
-                }
-                if (filters.acquired_after) {
-                    params.acquired_after = filters.acquired_after;
-                }
-                if (filters.acquired_before) {
-                    params.acquired_before = filters.acquired_before;
-                }
-                if (filters.publication_year_min) {
-                    params.publication_year_min = Number(filters.publication_year_min);
-                }
-                if (filters.publication_year_max) {
-                    params.publication_year_max = Number(filters.publication_year_max);
-                }
-
-                const data = await apiClient.get('/catalog/bibliographic/search', params);
+                const data = await apiClient.post('/catalog/bibliographic/search', request);
 
                 const normalized = normalizeCollection(data);
                 results.value = normalized.items;
                 totalItems.value = normalized.pagination.total_items;
 
                 // Update URL
-                updateURL();
+                updateURL(cql);
 
             } catch (err) {
                 handleError(err);
@@ -435,19 +323,73 @@ export default defineComponent({
          * Handle search input
          */
         const handleSearch = (query) => {
-            searchQuery.value = query;
+            cqlQuery.value = query ?? cqlQuery.value;
+            const restored = parseCatalogCqlState(cqlQuery.value);
+            manualCqlQuery.value = restored.query;
+            Object.assign(filters, restored.filters);
             performSearch(true); // Reset to page 1
         };
 
-        /**
-         * Handle filter changes
-         */
-        const handleFilter = (newFilters) => {
-            // Update filters if provided
-            if (newFilters) {
+        const submitCqlSearch = () => cqlEditorRef.value.applyQuery();
+
+        const handleFilter = async newFilters => {
+            if (String(cqlQuery.value || '') !== String(effectiveCql.value || '')) {
+                const previousFilters = { ...filters };
+                const pendingQuery = String(cqlQuery.value || '');
+                const restored = parseCatalogCqlState(pendingQuery);
+                manualCqlQuery.value = restored.query;
+                Object.assign(filters, restored.filters);
+                Object.entries(newFilters || {}).forEach(([field, value]) => {
+                    if (String(value ?? '') !== String(previousFilters[field] ?? '')) {
+                        filters[field] = value;
+                    }
+                });
+            } else if (newFilters) {
                 Object.assign(filters, newFilters);
             }
-            performSearch(true); // Reset to page 1
+            const hasActiveFilters = Object.entries(filters).some(([field, value]) => (
+                field === 'availability'
+                    ? Boolean(value && value !== 'all')
+                    : Boolean(String(value || '').trim())
+            ));
+            let query = manualCqlQuery.value;
+            if (query && hasActiveFilters) {
+                try {
+                    const translated = await apiClient.post('/catalog/cql/translate', { query });
+                    query = translated.cql;
+                    manualCqlQuery.value = query;
+                } catch (error) {
+                    handleError(error);
+                    return;
+                }
+            }
+            cqlQuery.value = buildPageCql(query, filters);
+            performSearch(true);
+        };
+
+        const clearSearch = () => {
+            manualCqlQuery.value = '';
+            cqlQuery.value = buildPageCql('', filters);
+            performSearch(true);
+        };
+
+        const loadCqlValues = async (index, search = '', contextCql = '', omittedFilterKey = '') => {
+            const keysToOmit = omittedFilterKey
+                ? [omittedFilterKey]
+                : CATALOG_CQL_FILTER_KEYS[index] || [];
+            const contextualFilters = { ...filters };
+            keysToOmit.forEach(key => { contextualFilters[key] = ''; });
+            const activeFiltersCql = buildPageCql('', contextualFilters);
+            const translatedContext = contextCql
+                ? (await apiClient.post('/catalog/cql/translate', { query: contextCql })).cql
+                : '';
+            const cql = [translatedContext ? `(${translatedContext})` : '', activeFiltersCql]
+                .filter(Boolean)
+                .join(' AND ');
+            const params = { index, search };
+            if (cql) params.cql = cql;
+            const response = await apiClient.get('/catalog/cql/values', params);
+            return response.values || [];
         };
 
         /**
@@ -1059,7 +1001,13 @@ export default defineComponent({
         });
 
         return {
-            searchQuery,
+            cqlQuery,
+            manualCqlQuery,
+            cqlEditorRef,
+            effectiveCql,
+            filters,
+            cqlSchema,
+            loadCqlValues,
             results,
             loading,
             exportLoading,
@@ -1068,8 +1016,6 @@ export default defineComponent({
             visibleColumns,
             toggleColumn,
             resetToDefaults,
-            filters,
-            shelfLocations,
             currentPage,
             pageSize,
             totalItems,
@@ -1077,6 +1023,9 @@ export default defineComponent({
             hasNextPage,
             hasPreviousPage,
             handleSearch,
+            submitCqlSearch,
+            handleFilter,
+            clearSearch,
             handleExportCatalog,
             handleExportSelectedCatalog,
             handlePrintLabels,
@@ -1087,7 +1036,6 @@ export default defineComponent({
             handleEnrichNotices,
             handleEnrichNotice,
             handleEditSelected,
-            handleFilter,
             handleRecordClick,
             handlePageChange,
             handlePageSizeChange,
@@ -1212,20 +1160,43 @@ export default defineComponent({
                 </div>
             </div>
 
-            <!-- Search Bar -->
-            <search-bar
-                v-model="searchQuery"
-                @search="handleSearch"
-            />
+            <div class="card mb-3">
+                <div class="card-body">
+                    <form @submit.prevent="submitCqlSearch">
+                        <div class="input-group">
+                            <cql-query-editor
+                                ref="cqlEditorRef"
+                                v-model="cqlQuery"
+                                :schema="cqlSchema"
+                                :value-loader="loadCqlValues"
+                                :placeholder="t('catalog.search_placeholder')"
+                                input-id="catalog-cql-query"
+                                test-id="catalog-cql-query"
+                                :enable-sort="false"
+                                @apply="handleSearch"
+                            />
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-search me-1"></i>
+                                {{ t('common.search') }}
+                            </button>
+                            <button v-if="cqlQuery" type="button" class="btn btn-outline-secondary"
+                                :aria-label="t('catalog.clear_filters')" @click="clearSearch">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                        <div class="form-text">{{ t('catalog.cql.help') }}</div>
+                    </form>
+                </div>
+            </div>
 
-            <!-- Advanced Filters -->
             <advanced-filters
                 :filters="filters"
                 :settings="settings"
-                :shelf-locations="shelfLocations"
+                :value-loader="loadCqlValues"
+                :query="manualCqlQuery"
                 :view-mode="viewMode"
                 :visible-columns="visibleColumns"
-                @filter="handleFilter"
+                @apply="handleFilter"
                 @update:view-mode="viewMode = $event"
                 @toggle-column="toggleColumn"
                 @reset-columns="resetToDefaults"
@@ -1235,7 +1206,7 @@ export default defineComponent({
             <search-results
                 :results="displayResults"
                 :loading="loading"
-                :query="searchQuery"
+                :query="effectiveCql"
                 :view-mode="viewMode"
                 :visible-columns="visibleColumns"
                 :selected-ids="selectedIds"

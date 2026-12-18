@@ -97,7 +97,7 @@ class TestExportService:
         assert record_count == 1
         assert item_count == 1
         assert [row["dc.title"] for row in rows] == ["Selected"]
-        assert [row["item.id"] for row in rows] == ["SEL001"]
+        assert [row["bcd.barcode"] for row in rows] == [".SEL001"]
 
     def test_export_with_missing_optional_fields(self, db_session):
         """Export should handle missing optional fields gracefully."""
@@ -142,7 +142,7 @@ class TestExportService:
 
         # Required field present
         assert row["dc.title"] == "Minimal Record"
-        assert row["item.id"] == "MIN001"
+        assert row["bcd.barcode"] == ".MIN001"
 
         # Optional fields empty
         assert row["dc.identifier"] == ""  # No ISBN
@@ -216,7 +216,7 @@ class TestExportService:
         assert row["dc.type"] == "Livre"  # Medium type preserved exactly
         assert row["dc.subject"] == "aventure|animaux"
         assert row["dc.rights"] == "Loanable"
-        assert row["item.id"] == "787"
+        assert row["bcd.barcode"] == ".787"
 
     def test_export_utf8_bom_encoding(self, db_session):
         """Export should use UTF-8 encoding compatible with Excel."""
@@ -281,8 +281,8 @@ class TestExportService:
         assert rows[1]["dc.title"] == "Stuart Little"
 
         # But different item IDs
-        assert rows[0]["item.id"] == "787"
-        assert rows[1]["item.id"] == "788"
+        assert rows[0]["bcd.barcode"] == ".787"
+        assert rows[1]["bcd.barcode"] == ".788"
 
     def test_export_record_without_items(self, db_session):
         """Record without items should produce one row with empty item fields."""
@@ -314,8 +314,8 @@ class TestExportService:
         assert row["dc.identifier"] == "isbn:123456"
 
         # Item fields empty
-        assert row["item.id"] == ""
-        assert row["item.callNumber"] == ""
+        assert row["bcd.barcode"] == ""
+        assert row["bcd.callNumber"] == ""
         assert row["dc.rights"] == ""
 
     def test_export_exceeds_row_limit(self, db_session):

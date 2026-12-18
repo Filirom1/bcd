@@ -36,6 +36,7 @@ dependencies = [
     "python-stdnum>=2.2",
     "pywebview>=5.0",
     "stopwordsiso>=0.6.1",
+    "cql-parser==1.0.2",
 ]
 
 [project.optional-dependencies]
@@ -90,6 +91,9 @@ async_z3950 = "libs/async-z3950/src/async_z3950"
 async_sru = "libs/async-sru/src/async_sru"
 async_sparql = "libs/async-sparql/src/async_sparql"
 marc_records = "libs/marc-records/src/marc_records"
+
+[tool.setuptools.package-data]
+shared = ["cql_locales.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "libs/async-z3950/tests"]

@@ -255,7 +255,7 @@ def test_bcdi_structured_authorities_and_legacy_document_title_are_used():
     assert row["dc.title"] == "Legacy title"
     assert row["dc.creator"] == "Author One|Author Two"
     assert row["dc.publisher"] == "Publisher"
-    assert row["dc.source"] == "Series"
+    assert row["bcd.collection"] == "Series"
 
 
 def test_bcdi_invalid_acquisition_date_is_not_silently_discarded():

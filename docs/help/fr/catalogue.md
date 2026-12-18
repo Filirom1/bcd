@@ -9,6 +9,9 @@ Cette page permet de rechercher et de consulter tous les livres disponibles dans
 Saisir un titre, un auteur ou un numéro ISBN dans la barre de recherche.
 Les résultats s'affichent immédiatement pendant la saisie.
 
+Pour cibler un champ ou combiner plusieurs critères, ouvrez **Aide CQL** à côté
+du champ de recherche.
+
 ![Barre de recherche du catalogue avec des résultats](../images/catalog-01-search.png)
 
 > **Conseil :** Laisser la barre de recherche vide permet d'afficher tous les livres du catalogue.

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
 import SuggestionInput from '../../../../src/bcd_web_vue/js/components/ui/SuggestionInput.js';
 
 describe('SuggestionInput', () => {
@@ -32,5 +32,23 @@ describe('SuggestionInput', () => {
         await wrapper.get('input').setValue('autre valeur');
         expect(wrapper.emitted('update:modelValue')).toContainEqual(['autre valeur']);
         expect(wrapper.find('[role="option"]').exists()).toBe(false);
+    });
+
+    it('loads remote suggestions for multiword values as the query is typed', async () => {
+        const optionsLoader = vi.fn(async search => (
+            search.toLowerCase().includes('mr tan')
+                ? [{ key: 'Mr Tan', label: 'Mr Tan' }]
+                : []
+        ));
+        const wrapper = mount(SuggestionInput, {
+            props: { optionsLoader },
+        });
+
+        await wrapper.get('input').setValue('Mr Tan');
+        await new Promise(resolve => setTimeout(resolve, 140));
+        await flushPromises();
+
+        expect(optionsLoader).toHaveBeenLastCalledWith('Mr Tan');
+        expect(wrapper.findAll('[role="option"]').map(option => option.text())).toEqual(['Mr Tan']);
     });
 });

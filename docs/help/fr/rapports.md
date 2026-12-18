@@ -39,6 +39,13 @@ Vous pouvez modifier séparément le **regroupement**, la **période**, le **tri
 
 Les périodes proposées comprennent l’année scolaire, l’année civile, les 12 ou 24 derniers mois, tout l’historique conservé et des dates choisies. La période concerne les emprunts affichés. Certains filtres portent volontairement sur un autre intervalle : leur description l’indique.
 
+### Rechercher dans les usages
+
+Vous pouvez saisir un titre, un auteur, un ISBN ou un code-barres. Pour ajouter un filtre, commencez à écrire et choisissez une proposition, par exemple `auteur = Ponti`. Pour rechercher plusieurs codes-barres, collez un code par ligne. Les ISBN sont reconnus automatiquement.
+
+Pour les opérateurs, les champs quantitatifs et des exemples, ouvrez **Aide
+CQL** à côté du champ de recherche.
+
 Les **indicateurs quantitatifs** permettent notamment de limiter les résultats selon le nombre de livres ou d’exemplaires, le nombre d’emprunts, les emprunts par exemplaire ou la part sans emprunt. Ainsi, **Emprunts = 0** signifie aucun emprunt pendant la période affichée. Ce filtre reste disponible même s’il n’existe pas de question de départ dédiée. **Sans emprunt enregistré**, en revanche, vérifie tout l’historique conservé.
 
 Les résultats par **auteur** peuvent se chevaucher : un livre écrit par deux personnes apparaît dans les deux lignes. Il ne faut donc pas additionner ces lignes. Les groupes par rayon ou par collection utilisent les informations actuellement enregistrées dans le catalogue.

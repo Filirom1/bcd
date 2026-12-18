@@ -130,25 +130,34 @@ API_PREFIX = f"/api/{API_VERSION}"
 MAX_CATALOG_ROWS = 10000
 MAX_BORROWER_ROWS = 5000
 
-# Dublin Core CSV columns (standard field names for catalog import/export)
+# Canonical Dublin Core and BCD CQL catalog CSV column names.
 DUBLIN_CORE_COLUMNS = [
     "dc.title",
+    "dc.subtitle",
     "dc.identifier",
     "dc.creator",
-    "dc.contributor",
+    "dc.subject",
+    "dc.description",
     "dc.publisher",
+    "dc.contributor",
     "dc.date",
     "dc.type",
     "dc.format",
-    "dc.subject",
-    "dc.description",
     "dc.language",
     "dc.coverage",
-    "item.id",
-    "item.callNumber",
-    "item.acquisitionDate",
-    "item.fundingSource",
     "dc.rights",
+    "bcd.level",
+    "bcd.targetAudience",
+    "bcd.collection",
+    "bcd.seriesNumber",
+    "bcd.bindingType",
+    "bcd.deweyNumber",
+    "bcd.dimensions",
+    "bcd.physicalSize",
+    "bcd.barcode",
+    "bcd.callNumber",
+    "bcd.acquired",
+    "bcd.fundingSource",
 ]
 
 # BCD Borrower CSV columns (standard field names for borrower import/export)

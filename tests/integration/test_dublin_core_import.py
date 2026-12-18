@@ -15,7 +15,7 @@ class TestDublinCoreImport:
     """Test Dublin Core CSV import functionality."""
 
     def test_import_basic_dublin_core_csv(self, db_session):
-        """Import basic Dublin Core CSV with all required fields."""
+        """Import notices without inventing copy barcodes from bibliographic identifiers."""
         # Arrange
         csv_content = """dc.title,dc.identifier,dc.creator,dc.type
 Stuart Little,isbn:2211056466,"White, E.B.",Livre
@@ -26,7 +26,7 @@ Les Misérables,isbn:9782070360024,"Hugo, Victor",Livre"""
 
         # Assert
         assert result.records_created == 2
-        assert result.items_created == 2
+        assert result.items_created == 0
         assert result.records_skipped == 0
         assert len(result.errors) == 0
 
@@ -79,7 +79,7 @@ Book 1,isbn:123456
 
         # Assert
         assert result.records_created == 1
-        assert result.items_created == 1
+        assert result.items_created == 0
         assert len(result.errors) == 1
         assert "Missing required field" in result.errors[0]["error"]
         assert "dc.title" in result.errors[0]["error"]
@@ -87,7 +87,7 @@ Book 1,isbn:123456
     def test_import_multiple_items_same_isbn(self, db_session):
         """Multiple rows with same ISBN should create ONE record and MULTIPLE items."""
         # Arrange - Two items for same book
-        csv_content = """dc.title,dc.identifier,item.id,item.callNumber
+        csv_content = """dc.title,dc.identifier,bcd.barcode,bcd.callNumber
 Stuart Little,isbn:2211056466,ITEM001,800.000
 Stuart Little,isbn:2211056466,ITEM002,800.000"""
 
@@ -119,7 +119,7 @@ Le Petit Prince;isbn:789012;Saint-Exupéry, Antoine de"""
 
         # Assert
         assert result.records_created == 2
-        assert result.items_created == 2
+        assert result.items_created == 0
         assert len(result.errors) == 0
 
     def test_import_pipe_separated_multi_values(self, db_session):
@@ -149,8 +149,8 @@ Astérix,isbn:123456,"Goscinny, René|Uderzo, Albert",Humour|Histoire|Bande dess
     def test_import_with_optional_fields(self, db_session):
         """Import with all optional Dublin Core fields."""
         # Arrange - All Dublin Core fields populated
-        csv_content = """dc.title,dc.identifier,dc.creator,dc.subject,dc.description,dc.publisher,dc.contributor,dc.date,dc.type,dc.format,dc.language,dc.source,dc.relation,dc.coverage,dc.rights
-Complete Book,isbn:9782070123456,"Author Name",Science|Tech,A complete description,Publisher Inc,"Illustrator Name",2024,Livre,300 pages,fr,Science Collection,Volume 1,Adult,Loanable"""
+        csv_content = """dc.title,dc.identifier,dc.creator,dc.subject,dc.description,dc.publisher,dc.contributor,dc.date,dc.type,dc.format,dc.language,bcd.collection,bcd.seriesNumber,bcd.level,dc.rights
+Complete Book,isbn:9782070123456,"Author Name",Science|Tech,A complete description,Publisher Inc,"Illustrator Name",2024,Livre,300 pages,fr,Science Collection,Volume 1,CE2,Loanable"""
 
         # Act
         result = import_dublin_core_csv(db_session, csv_content)
@@ -172,12 +172,12 @@ Complete Book,isbn:9782070123456,"Author Name",Science|Tech,A complete descripti
         assert record.language == "fr"
         assert record.collection == "Science Collection"
         assert record.series_number == "Volume 1"
-        assert record.level == "Adult"
+        assert record.level == "CE2"
 
     def test_import_with_item_fields(self, db_session):
-        """Import with item extension fields (item.id, item.callNumber, etc.)."""
+        """Import canonical barcode and item metadata columns."""
         # Arrange
-        csv_content = """dc.title,dc.identifier,item.id,item.callNumber,item.acquisitionDate,item.fundingSource
+        csv_content = """dc.title,dc.identifier,bcd.barcode,bcd.callNumber,bcd.acquired,bcd.fundingSource
 Book Title,isbn:123456,INV001,800.000,2024-01-15,Budget 2024"""
 
         # Act
@@ -206,7 +206,7 @@ Book Title,isbn:123456,INV001,800.000,2024-01-15,Budget 2024"""
         db_session.commit()
 
         # Import CSV with same ISBN
-        csv_content = """dc.title,dc.identifier,item.id
+        csv_content = """dc.title,dc.identifier,bcd.barcode
 New Book Title,isbn:9782070123456,NEW001"""
 
         # Act
@@ -293,9 +293,9 @@ Book C,isbn:9782070333333,Not a page count"""
     def test_import_large_dataset_performance(self, db_session):
         """Test bulk import performance with 100 records."""
         # Arrange - Generate 100 records
-        rows = [["dc.title", "dc.identifier"]]
+        rows = [["dc.title", "dc.identifier", "bcd.barcode"]]
         for i in range(100):
-            rows.append([f"Book {i}", f"isbn:ISBN{i:05d}"])
+            rows.append([f"Book {i}", f"isbn:ISBN{i:05d}", f"ITEM{i:05d}"])
 
         output = StringIO()
         writer = csv.writer(output)
@@ -340,7 +340,7 @@ Book C,isbn:2070612772"""
     def test_import_without_isbn_uses_title_as_key(self, db_session):
         """Records without ISBN should use title as deduplication key."""
         # Arrange - Two rows with same title, no ISBN
-        csv_content = """dc.title,dc.identifier,item.id
+        csv_content = """dc.title,dc.identifier,bcd.barcode
 Book Without ISBN,,ITEM001
 Book Without ISBN,,ITEM002"""
 
@@ -387,7 +387,7 @@ Valid Book 2,isbn:333333
         prefix = settings.item_barcode_prefix or "."
 
         prefixed_id = f"{prefix}785"
-        csv_content = f"""dc.title,dc.identifier,item.id
+        csv_content = f"""dc.title,dc.identifier,bcd.barcode
 Book with Prefixed Item,isbn:9782070611111,{prefixed_id}"""
 
         # Act

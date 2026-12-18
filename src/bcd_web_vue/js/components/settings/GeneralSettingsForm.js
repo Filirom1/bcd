@@ -141,7 +141,7 @@ export default defineComponent({
             </div>
             <div class="col-md-4">
                 <label for="item_barcode_prefix" class="form-label">{{ t('settings.item_barcode_prefix') }}</label>
-                <input id="item_barcode_prefix" v-model="settings.item_barcode_prefix" type="text" class="form-control" :maxlength="fieldMaxLength('item_barcode_prefix') || undefined" />
+                <textarea id="item_barcode_prefix" v-model="settings.item_barcode_prefix" class="form-control" rows="2" :maxlength="fieldMaxLength('item_barcode_prefix') || undefined"></textarea>
                 <small class="form-text text-muted">{{ t('settings.item_barcode_prefix_help') }}</small>
             </div>
         </div>

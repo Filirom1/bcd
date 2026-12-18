@@ -27,9 +27,12 @@ export default defineComponent({
         const range = computed(() => {
             const minimum = props.histogram?.min_value;
             const maximum = props.histogram?.max_value;
-            if (minimum == null || maximum == null) return { min: 0, max: props.step };
-            let min = minimum * props.scale;
-            let max = maximum * props.scale;
+            const bounds = [minimum, maximum, props.modelMin, props.modelMax]
+                .filter(value => value != null)
+                .map(value => value * props.scale);
+            if (!bounds.length) return { min: 0, max: props.step };
+            let min = Math.min(...bounds);
+            let max = Math.max(...bounds);
             if (min === max) {
                 min = Math.max(0, min - props.step);
                 max += props.step;
@@ -66,9 +69,10 @@ export default defineComponent({
         const fillStyle = computed(() => {
             const total = range.value.max - range.value.min;
             if (total <= 0) return {};
+            const percentage = value => Math.min(100, Math.max(0, value / total * 100));
             return {
-                left: `${(sliderMin.value - range.value.min) / total * 100}%`,
-                right: `${(range.value.max - sliderMax.value) / total * 100}%`,
+                left: `${percentage(sliderMin.value - range.value.min)}%`,
+                right: `${percentage(range.value.max - sliderMax.value)}%`,
             };
         });
         const isInRange = bin => {

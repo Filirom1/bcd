@@ -706,16 +706,16 @@ def test_previous_snapshot_schema_requires_explicit_rebuild(file_sessions):
         assert refresh_usage_snapshot(db)["available"] is True
         with usage_analytics_connection(db) as analytics_connection:
             analytics_connection.exec_driver_sql(
-                "UPDATE bcd_usage_snapshot_metadata SET schema_version=3 WHERE id=1"
+                "UPDATE bcd_usage_snapshot_metadata SET schema_version=6 WHERE id=1"
             )
             analytics_connection.commit()
 
         status = get_usage_snapshot_status(db)
         assert status["available"] is False
-        assert status["schema_version"] == 3
+        assert status["schema_version"] == 6
         with pytest.raises(RuntimeError, match="analytics database is unavailable"):
             get_usage_report(db, report_period="all")
 
         refreshed = refresh_usage_snapshot(db)
         assert refreshed["available"] is True
-        assert refreshed["schema_version"] == 4
+        assert refreshed["schema_version"] == 7

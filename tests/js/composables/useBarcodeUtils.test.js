@@ -10,6 +10,7 @@ describe('useBarcodeUtils', () => {
         expect(utils.stripBarcodePrefix('101', '.')).toBe('101');
         expect(utils.stripBarcodePrefix('.101', null)).toBe('.101');
         expect(utils.stripBarcodePrefix('', '.')).toBe('');
+        expect(utils.stripBarcodePrefix('OLD-101', 'NEW- OLD-')).toBe('101');
     });
 
     it('adds barcode prefix correctly', () => {
@@ -18,6 +19,7 @@ describe('useBarcodeUtils', () => {
         expect(utils.addBarcodePrefix('101', '.')).toBe('.101');
         expect(utils.addBarcodePrefix('101', null)).toBe('101');
         expect(utils.addBarcodePrefix('', '.')).toBe('');
+        expect(utils.addBarcodePrefix('101', 'NEW- OLD-')).toBe('NEW-101');
     });
 
     it('normalizes inputs to IDs by stripping borrower or item prefixes', () => {

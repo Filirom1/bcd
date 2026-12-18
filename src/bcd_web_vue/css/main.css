@@ -2700,6 +2700,47 @@ html {
     border-bottom: 1px solid var(--bcd-border);
     padding-bottom: 0.25rem;
 }
+.help-markdown h1,
+.help-markdown h3 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-top: 1.25rem;
+    margin-bottom: 0.5rem;
+}
+.help-markdown pre {
+    overflow-x: auto;
+    padding: 0.75rem;
+    margin: 0.75rem 0;
+    border: 1px solid var(--bcd-border);
+    border-radius: var(--bcd-radius-sm);
+    background: var(--bcd-surface-soft);
+}
+.help-markdown code {
+    color: var(--bs-code-color);
+    overflow-wrap: anywhere;
+}
+.help-markdown pre code {
+    color: inherit;
+    overflow-wrap: normal;
+}
+.cql-help-panel .btn {
+    height: 100%;
+    min-width: 2.5rem;
+    border-radius: 0;
+}
+.cql-help-panel {
+    display: flex;
+}
+.cql-multiline-mode-toggle {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+.cql-query-editor {
+    align-items: stretch;
+}
+.cql-query-editor > .btn {
+    align-self: stretch;
+}
 .help-markdown blockquote {
     background: var(--bcd-primary-subtle);
     border-left: 3px solid var(--bcd-primary);

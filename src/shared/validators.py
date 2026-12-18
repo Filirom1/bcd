@@ -78,6 +78,30 @@ def normalize_isbn(isbn: str) -> str:
     return isbn.replace("-", "").replace(" ", "")
 
 
+def normalize_catalog_identifier(identifier: str) -> str:
+    """Canonicalize ISBN/ISSN values to the prefixes stored in catalog records."""
+    value = identifier.strip()
+    lowered = value.casefold()
+    if lowered.startswith("isbn:"):
+        candidate = value[5:]
+        prefix = "isbn:"
+    elif lowered.startswith("issn:"):
+        return "issn:" + value[5:].upper()
+    else:
+        candidate = value
+        prefix = "isbn:"
+
+    normalized = normalize_isbn(candidate)
+    normalized = normalized.upper()
+    if re.fullmatch(r"(?:\d{9}[\dX]|\d{13})", normalized):
+        return prefix + normalized
+
+    issn = candidate.upper().replace("ISSN:", "")
+    if re.fullmatch(r"\d{4}-\d{3}[\dX]", issn):
+        return "issn:" + issn
+    return identifier
+
+
 def validate_id_format(
     value: str,
     validation_regex: str,

@@ -53,19 +53,15 @@ def catalog():
 
     \b
     Examples:
-        bcd-cli catalog transform catalog.csv catalog_dc.csv
         bcd-cli catalog import-dc catalog_dc.csv
-        bcd-cli catalog search --title "Harry Potter"
+        bcd-cli catalog search --cql 'dc.title all "Harry Potter"'
         bcd-cli catalog add --isbn 978-2-8006-8734-6
     """
     pass
 
 
 @catalog.command(name="search")
-@click.option("--title", help="Search by title")
-@click.option("--author", help="Search by author")
-@click.option("--isbn", help="Search by ISBN")
-@click.option("--category", help="Filter by category")
+@click.option("--cql", required=True, help="CQL expression or free-text search")
 @click.option("--limit", default=20, help="Maximum results to show")
 @click.option(
     "--api-url",
@@ -74,10 +70,7 @@ def catalog():
     envvar="BCD_API_URL",
 )
 def search(
-    title: Optional[str],
-    author: Optional[str],
-    isbn: Optional[str],
-    category: Optional[str],
+    cql: str,
     limit: int,
     api_url: str,
 ):
@@ -86,29 +79,19 @@ def search(
 
     \b
     Examples:
-        bcd-cli catalog search --title "Harry Potter"
-        bcd-cli catalog search --author "Rowling"
-        bcd-cli catalog search --isbn 978-2-8006-8734-6
+        bcd-cli catalog search --cql 'dc.title all "Harry Potter"'
+        bcd-cli catalog search --cql 'auteur = Ponti'
+        bcd-cli catalog search --cql 9782070612758
     """
     try:
         client = get_client(base_url=api_url)
 
         print_header("Catalog Search")
 
-        # Build query parameters
-        params = {}
-        if title:
-            params["title"] = title
-        if author:
-            params["author"] = author
-        if isbn:
-            params["isbn"] = isbn
-        if category:
-            params["category"] = category
-        params["limit"] = limit
-
-        # Search
-        response = client.get("/api/v1/catalog/bibliographic/search", params=params)
+        response = client.post(
+            "/api/v1/catalog/bibliographic/search",
+            json={"cql": cql, "limit": limit},
+        )
 
         if response.status_code != 200:
             print_error(f"Search failed: {response.status_code}")
@@ -162,76 +145,6 @@ def search(
         raise click.Abort()
 
 
-@catalog.command(name="transform")
-@click.argument("input_file", type=click.Path(exists=True))
-@click.argument("output_file", type=click.Path())
-@click.option(
-    "--format",
-    type=click.Choice(["dublin-core"], case_sensitive=False),
-    default="dublin-core",
-    help="Target format for transformation",
-)
-def transform_csv(input_file: str, output_file: str, format: str):
-    """
-    Transform BCD CSV to standard format (Dublin Core).
-
-    Converts custom BCD CSV format to Dublin Core standard format for
-    interoperability with other library systems.
-
-    \b
-    Examples:
-        bcd-cli catalog transform catalog.csv catalog_dc.csv
-        bcd-cli catalog transform catalog.csv catalog_dc.csv --format dublin-core
-    """
-    try:
-        from pathlib import Path
-
-        from src.bcd_api.services.csv_transform import transform_bcd_to_dublin_core
-
-        print_header("CSV Transformation")
-
-        input_path = Path(input_file)
-        output_path = Path(output_file)
-
-        if not input_path.exists():
-            print_error(f"Input file not found: {input_file}")
-            raise click.Abort()
-
-        console.print(f"[cyan]Input:[/cyan] {input_path.name}")
-        console.print(f"[cyan]Output:[/cyan] {output_path.name}")
-        console.print(f"[cyan]Format:[/cyan] {format}")
-        console.print()
-
-        # Read input file
-        with open(input_path, "r", encoding="cp1252") as f:
-            bcd_csv = f.read()
-
-        # Transform
-        console.print("[cyan]Transforming...[/cyan]")
-        dc_csv = transform_bcd_to_dublin_core(bcd_csv)
-
-        # Write output file
-        with open(output_path, "w", encoding="utf-8") as f:
-            f.write(dc_csv)
-
-        # Count rows
-        dc_lines = len(dc_csv.strip().split("\n"))
-        console.print()
-        console.print("[bold green]Transformation Complete[/bold green]")
-        console.print(f"[green]Created {dc_lines - 1} rows in Dublin Core format[/green]")
-        console.print()
-        console.print(f"[dim]Output saved to: {output_path}[/dim]")
-
-    except click.Abort:
-        raise
-    except Exception as e:
-        print_error(f"Transformation failed: {str(e)}")
-        import traceback
-
-        console.print(f"[red]{traceback.format_exc()}[/red]")
-        raise click.Abort()
-
-
 @catalog.command(name="import-dc")
 @click.argument("file_path", type=click.Path(exists=True))
 @click.option(
@@ -259,13 +172,9 @@ def import_dublin_core(file_path: str, api_url: str, yes: bool, source_format: s
     Import bibliographic records from Dublin Core CSV file.
 
     Dublin Core is a standard metadata format used by libraries worldwide.
-    Use 'bcd-cli catalog transform' to convert BCD CSV to Dublin Core first.
-
     \b
-    Dublin Core CSV Format (comma-separated):
-    Required: dc.title, dc.identifier
-    Optional: dc.creator, dc.subject, dc.description, dc.publisher,
-              dc.contributor, dc.date, dc.type, dc.format, etc.
+    Catalogue CSV Format (comma-separated):
+    Use canonical headers such as dc.title, dc.identifier, and bcd.barcode.
 
     \b
     Examples:

@@ -12,6 +12,7 @@ import LoadingSpinner from './LoadingSpinner.js';
 let helpPanelInstanceCounter = 0;
 
 const SECTION_FILES = {
+    cql:          { fr: 'cql.md',         en: 'cql.md' },
     checkout:     { fr: 'emprunter.md',   en: 'checkout.md' },
     return:       { fr: 'retourner.md',   en: 'return.md' },
     catalog:      { fr: 'catalogue.md',   en: 'catalog.md' },
@@ -34,6 +35,18 @@ export default defineComponent({
             type: String,
             required: true,
             validator: (value) => Object.keys(SECTION_FILES).includes(value)
+        },
+        buttonText: {
+            type: String,
+            default: ''
+        },
+        buttonTitle: {
+            type: String,
+            default: ''
+        },
+        iconOnly: {
+            type: Boolean,
+            default: false
         }
     },
 
@@ -128,10 +141,16 @@ export default defineComponent({
                 data-bs-toggle="offcanvas"
                 :data-bs-target="'#' + offcanvasId"
                 :aria-controls="offcanvasId"
-                :title="t('help.button')"
+                :title="buttonTitle || buttonText || t('help.button')"
+                :aria-label="buttonTitle || buttonText || t('help.button')"
                 @click="openHelp"
             >
-                <i class="bi bi-question-circle me-1"></i>{{ t('help.button') }}
+                <i
+                    class="bi bi-question-circle"
+                    :class="{ 'me-1': !iconOnly }"
+                    aria-hidden="true"
+                ></i>
+                <template v-if="!iconOnly">{{ buttonText || t('help.button') }}</template>
             </button>
 
             <!-- Offcanvas panel — rendered once, shown/hidden by Bootstrap -->

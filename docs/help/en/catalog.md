@@ -9,6 +9,9 @@ Search and browse all books available in the library.
 Type a title, author, or ISBN number in the search bar.
 Results appear immediately as you type.
 
+For fielded searches or combined criteria, open **CQL help** beside the search
+box.
+
 ![Catalog search bar with results](../images/catalog-01-search.png)
 
 > **Tip:** Leave the search bar empty to display all books in the catalog.

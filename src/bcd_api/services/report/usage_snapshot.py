@@ -31,8 +31,10 @@ from .periods import (
 from .scope import ELIGIBLE_STATUSES
 from .usage._common import (
     MISSING_KEY,
+    SEARCH_FIELD_SOURCES,
     _authors,
     _date_bound,
+    normalize_exact_text,
     normalize_label,
     normalize_search_text,
 )
@@ -47,7 +49,7 @@ TITLE_COUNTS_TABLE = "bcd_usage_title_counts"
 LOAN_DATES_TABLE = "bcd_usage_loan_dates"
 AGE_LOAN_DATES_TABLE = "bcd_usage_age_loan_dates"
 METADATA_TABLE = "bcd_usage_snapshot_metadata"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 7
 _BUILD_SUFFIX = "_building"
 
 
@@ -84,6 +86,9 @@ _FACT_COLUMNS = (
     "collection",
     "collection_key",
     "search_text",
+    "search_fields_json",
+    "search_fields_equal_json",
+    "search_fields_exact_json",
     "publication_year",
     "language",
     "language_key",
@@ -155,6 +160,9 @@ def _analytics_engine(url: str):
         cursor.execute("PRAGMA synchronous=NORMAL")
         cursor.execute("PRAGMA busy_timeout=5000")
         cursor.execute("PRAGMA temp_store=MEMORY")
+        connection.create_function(
+            "bcd_usage_normalize", 1, _normalized_or_missing, deterministic=True
+        )
         cursor.close()
 
     with _ANALYTICS_ENGINE_LOCK:
@@ -315,7 +323,50 @@ def _normalized_author_pairs(raw: str | None) -> str:
 
 
 def _normalized_search_index(*values: str | None) -> str:
-    return normalize_search_text(" ".join(value or "" for value in values))
+    searchable_values = []
+    for value in values:
+        if not value:
+            continue
+        try:
+            decoded = json.loads(value)
+        except (TypeError, json.JSONDecodeError):
+            decoded = None
+        if isinstance(decoded, list):
+            searchable_values.extend(str(entry) for entry in decoded if entry is not None)
+        else:
+            searchable_values.append(str(value))
+    return normalize_search_text(" ".join(searchable_values))
+
+
+def _normalized_search_values(
+    normalizer: Any, *values: str | None
+) -> str:
+    searchable_values = []
+    seen: set[str] = set()
+    for value in values:
+        if not value:
+            continue
+        try:
+            decoded = json.loads(value)
+        except (TypeError, json.JSONDecodeError):
+            decoded = None
+        entries = decoded if isinstance(decoded, list) else [value]
+        for entry in entries:
+            if entry is None:
+                continue
+            normalized = normalizer(str(entry))
+            if normalized and normalized not in seen:
+                searchable_values.append(normalized)
+                seen.add(normalized)
+    return json.dumps(searchable_values, ensure_ascii=False, separators=(",", ":"))
+
+
+def _normalized_search_equal_values(*values: str | None) -> str:
+    return _normalized_search_values(normalize_search_text, *values)
+
+
+def _normalized_search_exact_values(*values: str | None) -> str:
+    return _normalized_search_values(normalize_exact_text, *values)
 
 
 def _build_snapshot(
@@ -354,6 +405,18 @@ def _build_attached_snapshot_in_transaction(
     raw.create_function("bcd_usage_normalize", 1, _normalized_or_missing, deterministic=True)
     raw.create_function("bcd_usage_author_pairs", 1, _normalized_author_pairs, deterministic=True)
     raw.create_function("bcd_usage_search_index", -1, _normalized_search_index, deterministic=True)
+    raw.create_function(
+        "bcd_usage_search_equal_values",
+        -1,
+        _normalized_search_equal_values,
+        deterministic=True,
+    )
+    raw.create_function(
+        "bcd_usage_search_exact_values",
+        -1,
+        _normalized_search_exact_values,
+        deterministic=True,
+    )
 
     _ensure_schema(connection)
     reference_date = date.today()
@@ -444,6 +507,24 @@ def _build_attached_snapshot_in_transaction(
         + ", ".join(loan_selects)
         + " FROM history_deduplicated GROUP BY item_id) "
     )
+    search_field_values = ", ".join(
+        f"'{field}', bcd_usage_search_index({', '.join(sources)})"
+        for field, sources in SEARCH_FIELD_SOURCES.items()
+    )
+    equal_search_field_values = ", ".join(
+        f"'{field}', json(bcd_usage_search_equal_values({', '.join(sources)}))"
+        for field, sources in SEARCH_FIELD_SOURCES.items()
+    )
+    exact_search_field_values = ", ".join(
+        f"'{field}', json(bcd_usage_search_exact_values({', '.join(sources)}))"
+        for field, sources in SEARCH_FIELD_SOURCES.items()
+    )
+    search_index_sources = ", ".join(
+        source
+        for field, sources in SEARCH_FIELD_SOURCES.items()
+        if field != "status"
+        for source in sources
+    )
     select_facts = [
         "i.id",
         "i.item_id",
@@ -462,7 +543,10 @@ def _build_attached_snapshot_in_transaction(
         "bcd_usage_normalize(b.level)",
         "b.collection",
         "bcd_usage_normalize(b.collection)",
-        "bcd_usage_search_index(b.title, b.series_number, b.authors, b.collection, b.description)",
+        f"bcd_usage_search_index({search_index_sources})",
+        f"json_object({search_field_values})",
+        f"json_object({equal_search_field_values})",
+        f"json_object({exact_search_field_values})",
         "b.publication_year",
         "b.language",
         "bcd_usage_normalize(b.language)",

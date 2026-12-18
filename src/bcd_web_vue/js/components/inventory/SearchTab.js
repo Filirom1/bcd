@@ -8,7 +8,7 @@
  * - Displays archive cutoff warning
  */
 
-const { defineComponent, ref, computed, watch } = Vue;
+const { defineComponent, ref, computed, onMounted } = Vue;
 const { useI18n } = VueI18n;
 import { apiClient } from '../../api/client.js';
 import { getLocalizedErrorMessage } from '../../models/error.js';
@@ -17,6 +17,7 @@ import { useNotification } from '../../composables/useNotification.js';
 import { useAppState } from '../../composables/useAppState.js';
 import InventorySearchResults from './InventorySearchResults.js';
 import SuggestionInput from '../ui/SuggestionInput.js';
+import CqlQueryEditor from '../reports/CqlQueryEditor.js';
 import { parseCsv } from '../../utils/domain.js';
 
 export default defineComponent({
@@ -24,7 +25,8 @@ export default defineComponent({
 
     components: {
         InventorySearchResults,
-        SuggestionInput
+        SuggestionInput,
+        CqlQueryEditor,
     },
 
     props: {
@@ -40,10 +42,12 @@ export default defineComponent({
         const { t } = useI18n();
         const { success, error, warning } = useNotification();
         const { settings } = useAppState();
+        const cqlQuery = ref('');
+        const cqlSchema = ref(null);
+        const cqlSchemaError = ref(false);
 
-        // Search filters (15 optional parameters)
+        // Search filters (14 optional parameters)
         const filters = ref({
-            q: '',
             status: '',
             condition: '',
             loanable: null,
@@ -75,7 +79,9 @@ export default defineComponent({
         /**
          * Perform search with current filters
          */
-        const performSearch = async () => {
+        const performSearch = async requestedCql => {
+            if (typeof requestedCql === 'string') cqlQuery.value = requestedCql.trim();
+            else cqlQuery.value = cqlQuery.value.trim();
             searching.value = true;
             hasSearched.value = true;
             searchResults.value = [];
@@ -90,8 +96,18 @@ export default defineComponent({
                         params[key] = value;
                     }
                 }
+                if (cqlQuery.value) params.cql = cqlQuery.value;
 
-                const response = await apiClient.get('/inventory/items/search', params);
+                const requestSize = Object.entries(params).reduce(
+                    (size, [key, value]) => size
+                        + encodeURIComponent(key).length
+                        + encodeURIComponent(String(value)).length
+                        + 2,
+                    0,
+                );
+                const response = requestSize > 3000
+                    ? await apiClient.post('/inventory/items/search', params)
+                    : await apiClient.get('/inventory/items/search', params);
 
                 const normalized = normalizeCollection(response);
                 searchResults.value = normalized.items;
@@ -124,7 +140,6 @@ export default defineComponent({
          */
         const clearFilters = () => {
             filters.value = {
-                q: '',
                 status: '',
                 condition: '',
                 loanable: null,
@@ -140,6 +155,7 @@ export default defineComponent({
                 max_borrows: null,
                 since_date: null
             };
+            cqlQuery.value = '';
             searchResults.value = [];
             hasSearched.value = false;
             selectedItemIds.value.clear();
@@ -249,9 +265,30 @@ export default defineComponent({
             return parseCsv(settings.value?.catalog_languages);
         });
 
+        const loadCqlSchema = async () => {
+            try {
+                cqlSchema.value = await apiClient.get('/inventory/cql/schema');
+                cqlSchemaError.value = false;
+            } catch (err) {
+                console.error('Could not load the inventory CQL schema', err);
+                cqlSchemaError.value = true;
+            }
+        };
+        onMounted(() => { void loadCqlSchema(); });
+
+        const loadCqlValues = async (index, search = '', contextCql = '') => {
+            const params = { index, search };
+            if (contextCql) params.cql = contextCql;
+            const response = await apiClient.get('/inventory/cql/values', params);
+            return response.values || [];
+        };
+
         return {
             t,
             filters,
+            cqlQuery,
+            cqlSchema,
+            cqlSchemaError,
             searching,
             searchResults,
             totalCount,
@@ -264,6 +301,7 @@ export default defineComponent({
             levelOptions,
             mediumTypeOptions,
             languageOptions,
+            loadCqlValues,
             performSearch,
             clearFilters,
             toggleSelection,
@@ -278,16 +316,25 @@ export default defineComponent({
             <div class="mb-3">
                 <h6 class="text-uppercase small text-muted mb-3">{{ t('inventory.search.filters') }}</h6>
 
-                <!-- Text search -->
+                <!-- Search -->
                 <div class="mb-3">
-                    <label class="form-label">{{ t('inventory.search.text_search') }}</label>
-                    <input
-                        v-model="filters.q"
-                        type="text"
-                        class="form-control"
+                    <label class="form-label" for="inventory-cql-query">
+                        {{ t('inventory.search.text_search') }}
+                    </label>
+                    <cql-query-editor
+                        v-model="cqlQuery"
+                        :schema="cqlSchema"
+                        :value-loader="loadCqlValues"
                         :placeholder="t('inventory.search.text_search_placeholder')"
-                        @keyup.enter="performSearch"
+                        input-id="inventory-cql-query"
+                        test-id="inventory-cql-query"
+                        :enable-sort="false"
+                        @apply="performSearch"
                     />
+                    <div class="form-text">{{ t('inventory.search.text_search_help') }}</div>
+                    <div v-if="cqlSchemaError" class="form-text text-danger" role="alert">
+                        {{ t('inventory.search.text_search_suggestions_error') }}
+                    </div>
                 </div>
 
                 <!-- Status -->

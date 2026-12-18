@@ -29,6 +29,7 @@ from src.bcd_api.services.report import (
 )
 from src.bcd_api.services.report.periods import previous_year_window, resolve_report_period
 from src.bcd_api.services.report.usage._common import _authors, _snapshot_filter_clause
+from src.bcd_api.services.report.usage.cql import compile_hybrid_usage_cql, compile_usage_cql
 from src.bcd_api.services.report.usage.report import _metric_histograms
 
 
@@ -136,6 +137,219 @@ def test_usage_search_matches_accent_insensitive_text_and_exact_barcode(db_sessi
         get_usage_report(db_session, group_by="title", report_period="all", search="x" * 201)
 
 
+def test_usage_cql_any_searches_specific_notice_and_item_fields(db_session):
+    target = _record(
+        db_session,
+        "Le grand chat",
+        authors=["Élodie Martin"],
+        collection="Histoires",
+    )
+    target.publisher = "Éditions du Mystère"
+    target.isbn = "isbn:9780000000000"
+    target.level = "CP"
+    target.illustrators = json.dumps(["Camille Artiste", "Léa dessin"], ensure_ascii=False)
+    target.keywords = json.dumps(["animaux fantastiques"], ensure_ascii=False)
+    target.subtitle = "Une aventure"
+    target.language = "École"
+    target_item = _copy(db_session, None, target, "cql-any-1", "Jeunesse")
+    target_item.call_number = "800.000"
+    target_item.funding_source = "Aide de la commune"
+
+    decoy = _record(
+        db_session,
+        "Mystère ailleurs",
+        authors=["Jean Dupont"],
+        collection="Romans",
+        medium_type="Livre",
+    )
+    decoy.publisher = "Autre maison"
+    decoy.publication_year = None
+    decoy_item = _copy(db_session, None, decoy, "cql-any-2", "Adultes")
+    decoy_item.acquisition_date = None
+    decoy_item.call_number = "999.000"
+    decoy.illustrators = json.dumps(["Camille Artiste invitée"], ensure_ascii=False)
+    decoy_item.funding_source = "Aide de la commune nouvelle"
+    db_session.commit()
+
+    def query(cql):
+        return get_usage_report(
+            db_session,
+            group_by="title",
+            report_period="all",
+            sort_by="label",
+            direction="asc",
+            **compile_usage_cql(cql),
+        )
+
+    assert [group["label"] for group in query('dc.publisher any "mystère absent"')["groups"]] == [
+        "Le grand chat"
+    ]
+    assert [
+        group["label"] for group in query('dc.publisher exact "Éditions du Mystère"')["groups"]
+    ] == ["Le grand chat"]
+    assert [
+        group["label"] for group in query('dc.publisher = "editions du mystere"')["groups"]
+    ] == ["Le grand chat"]
+    assert [group["label"] for group in query('dc.publisher = "Éditions du"')["groups"]] == [
+        "Le grand chat"
+    ]
+    assert query('dc.publisher exact "Éditions du"')["groups"] == []
+    assert [group["label"] for group in query('dc.creator = "elodie martin"')["groups"]] == [
+        "Le grand chat"
+    ]
+    assert [group["label"] for group in query('dc.creator = "elodie"')["groups"]] == [
+        "Le grand chat"
+    ]
+    assert [group["label"] for group in query('dc.creator exact "Élodie Martin"')["groups"]] == [
+        "Le grand chat"
+    ]
+    assert query('dc.creator exact "elodie martin"')["groups"] == []
+    assert [group["label"] for group in query('dc.contributor = "camille artiste"')["groups"]] == [
+        "Le grand chat",
+        "Mystère ailleurs",
+    ]
+    assert [
+        group["label"] for group in query('dc.contributor exact "Camille Artiste"')["groups"]
+    ] == ["Le grand chat"]
+    assert [
+        group["label"] for group in query('bcd.fundingSource = "aide de la commune"')["groups"]
+    ] == ["Le grand chat", "Mystère ailleurs"]
+    assert [
+        group["label"] for group in query('bcd.fundingSource exact "Aide de la commune"')["groups"]
+    ] == ["Le grand chat"]
+    assert [group["label"] for group in query('dc.title = "le grand chat"')["groups"]] == [
+        "Le grand chat"
+    ]
+    assert [group["label"] for group in query('dc.title = "chat"')["groups"]] == ["Le grand chat"]
+    assert [group["label"] for group in query('dc.title exact "Le grand chat"')["groups"]] == [
+        "Le grand chat"
+    ]
+    assert query('dc.title exact "le grand chat"')["groups"] == []
+    assert query('dc.title exact "Une aventure"')["groups"] == []
+    assert query('dc.title any "aventure"')["groups"] == []
+    assert [group["label"] for group in query('dc.subtitle exact "Une aventure"')["groups"]] == [
+        "Le grand chat"
+    ]
+    assert [
+        group["label"] for group in query('cql.serverChoice = "editions du mystere"')["groups"]
+    ] == ["Le grand chat"]
+    assert [
+        group["label"] for group in query('cql.serverChoice exact "Éditions du Mystère"')["groups"]
+    ] == ["Le grand chat"]
+    assert query('cql.serverChoice exact "éditions du Mystère"')["groups"] == []
+    assert query('cql.serverChoice any "available"')["groups"] == []
+    assert [
+        group["label"]
+        for group in get_usage_report(
+            db_session,
+            group_by="title",
+            report_period="all",
+            language="ÉCOLE",
+        )["groups"]
+    ] == ["Le grand chat"]
+    assert [group["label"] for group in query('dc.creator <> "elodie"')["groups"]] == [
+        "Mystère ailleurs"
+    ]
+    assert (
+        query('dc.type = "Livre" NOT dc.creator = "Jean"')["groups"]
+        == query('dc.type = "Livre" AND dc.creator <> "Jean"')["groups"]
+        == []
+    )
+    assert [group["label"] for group in query('dc.type <> "Bande dessinée"')["groups"]] == [
+        "Mystère ailleurs"
+    ]
+    assert [group["label"] for group in query("dc.date <> 2020")["groups"]] == ["Mystère ailleurs"]
+    assert [group["label"] for group in query('bcd.acquired <> "2020-01-01"')["groups"]] == [
+        "Mystère ailleurs"
+    ]
+    assert [group["label"] for group in query("bcd.missingPublicationYear <> false")["groups"]] == [
+        "Mystère ailleurs"
+    ]
+    assert [group["label"] for group in query("bcd.missingAcquisitionDate <> false")["groups"]] == [
+        "Mystère ailleurs"
+    ]
+    assert [group["label"] for group in query('bcd.level <> "__missing__"')["groups"]] == [
+        "Le grand chat"
+    ]
+    assert [group["label"] for group in query("stats.loanCount <> 1")["groups"]] == [
+        "Le grand chat",
+        "Mystère ailleurs",
+    ]
+    assert [group["label"] for group in query('dc.creator any "elodie absente"')["groups"]] == [
+        "Le grand chat"
+    ]
+    assert [group["label"] for group in query('dc.subtitle any "aventure absente"')["groups"]] == [
+        "Le grand chat"
+    ]
+    assert query('dc.title all "aventure absente"')["groups"] == []
+    assert [group["label"] for group in query('bcd.callNumber any "800 999"')["groups"]] == [
+        "Le grand chat",
+        "Mystère ailleurs",
+    ]
+    assert [group["label"] for group in query('cql.serverChoice any "800.000"')["groups"]] == [
+        "Le grand chat"
+    ]
+    publisher_search = compile_usage_cql('dc.publisher any "mystère absent"')["search_fields_any"]
+    facet = get_usage_facet_options(
+        db_session,
+        "medium_type",
+        search_fields_any=publisher_search,
+        report_period="all",
+    )
+    assert {option["label"] for option in facet["options"]} == {"Bande dessinée"}
+    comparison = get_usage_comparison(
+        db_session,
+        group_by="title",
+        search_fields_any=publisher_search,
+        sort_by="label",
+        direction="asc",
+    )
+    assert [group["label"] for group in comparison["groups"]] == ["Le grand chat"]
+    publisher_exact = compile_usage_cql('dc.publisher exact "Éditions du Mystère"')[
+        "search_fields_exact"
+    ]
+    exact_facet = get_usage_facet_options(
+        db_session,
+        "medium_type",
+        search_fields_exact=publisher_exact,
+        report_period="all",
+    )
+    assert {option["label"] for option in exact_facet["options"]} == {"Bande dessinée"}
+    exact_comparison = get_usage_comparison(
+        db_session,
+        group_by="title",
+        search_fields_exact=publisher_exact,
+        sort_by="label",
+        direction="asc",
+    )
+    assert [group["label"] for group in exact_comparison["groups"]] == ["Le grand chat"]
+    exact_and_groups = compile_usage_cql(
+        'cql.serverChoice exact "Le grand chat" AND ' 'cql.serverChoice exact "Éditions du Mystère"'
+    )["search_any_groups"]
+    exact_and_report = get_usage_report(
+        db_session,
+        group_by="title",
+        report_period="all",
+        search_any_groups=exact_and_groups,
+        sort_by="label",
+        direction="asc",
+    )
+    assert [group["label"] for group in exact_and_report["groups"]] == ["Le grand chat"]
+    for cql in (
+        'dc.type = "Bande dessinée" NOT dc.creator = "Élodie Martin"',
+        'dc.type = "Bande dessinée" AND dc.creator <> "Élodie Martin"',
+    ):
+        excluded_author_facet = get_usage_facet_options(
+            db_session,
+            "author",
+            report_period="all",
+            **compile_usage_cql(cql),
+        )
+        assert "Élodie Martin" not in {
+            option["label"] for option in excluded_author_facet["options"]
+        }
+
+
 def _copy(db, borrower, record, barcode, shelf, loan_dates=(), *, condition="good"):
     item = Item(
         item_id=barcode,
@@ -160,6 +374,143 @@ def _copy(db, borrower, record, barcode, shelf, loan_dates=(), *, condition="goo
             )
         )
     return item
+
+
+def test_usage_facet_cql_matches_casefolded_facet_keys_without_changing_typed_exact(
+    db_session,
+):
+    record = _record(
+        db_session,
+        "Faceted title",
+        authors=[],
+        collection="Test",
+    )
+    _copy(db_session, None, record, "FACET-1", "BD-A")
+    _copy(db_session, None, record, "FACET-2", "bd-a")
+    db_session.commit()
+
+    facet_result = get_usage_report(
+        db_session,
+        group_by="title",
+        report_period="all",
+        **compile_usage_cql('bcd.shelf ==/ignorecase "BD-A"'),
+    )
+    exact_result = get_usage_report(
+        db_session,
+        group_by="title",
+        report_period="all",
+        **compile_usage_cql('bcd.shelf == "BD-A"'),
+    )
+
+    assert facet_result["groups"][0]["copy_count"] == 2
+    assert exact_result["groups"][0]["copy_count"] == 1
+
+
+def test_usage_cql_requires_each_repeated_text_condition_without_double_counting_loans(
+    db_session,
+):
+    borrower = _borrower(db_session)
+    target = _record(
+        db_session,
+        "Two subjects",
+        authors=["Ponti", "Claude"],
+        collection="Test",
+    )
+    target.keywords = json.dumps(["chat", "chien"])
+    _copy(
+        db_session,
+        borrower,
+        target,
+        "SUBJECT-1",
+        "A",
+        [date(2026, 1, 5), date(2026, 2, 5)],
+    )
+    decoy = _record(
+        db_session,
+        "One subject",
+        authors=["Ponti", "Claude"],
+        collection="Test",
+    )
+    decoy.keywords = json.dumps(["chat"])
+    _copy(db_session, None, decoy, "SUBJECT-2", "A")
+    db_session.commit()
+
+    result = get_usage_report(
+        db_session,
+        group_by="title",
+        report_period="all",
+        sort_by="label",
+        **compile_usage_cql(
+            "sujet == chat AND sujet == chien AND auteur = Ponti AND auteur = Claude"
+        ),
+    )
+
+    assert [group["label"] for group in result["groups"]] == ["Two subjects"]
+    assert result["summary"]["filtered_copy_count"] == 1
+    assert result["summary"]["loan_count"] == 2
+
+
+def test_usage_cql_or_year_equalities_select_only_the_listed_years(db_session):
+    for year, title in ((2010, "Year 2010"), (2012, "Year 2012"), (2015, "Year 2015")):
+        record = _record(db_session, title, authors=[], collection="Years")
+        record.publication_year = year
+        _copy(db_session, None, record, f"YEAR-{year}", "A")
+    db_session.commit()
+
+    result = get_usage_report(
+        db_session,
+        group_by="title",
+        report_period="all",
+        sort_by="label",
+        direction="asc",
+        **compile_usage_cql("dc.date = 2010 OR dc.date = 2015"),
+    )
+
+    assert [group["label"] for group in result["groups"]] == ["Year 2010", "Year 2015"]
+
+
+def test_usage_hybrid_boolean_operators_search_across_notice_fields(db_session):
+    for title, author, item_id in (
+        ("Chat livre", "Chien", "BOOL-1"),
+        ("Chat seul", "Autre auteur", "BOOL-2"),
+        ("Autre", "Chien", "BOOL-3"),
+    ):
+        record = _record(db_session, title, authors=[author], collection="Boolean")
+        _copy(db_session, None, record, item_id, "A")
+    db_session.commit()
+
+    def labels(query):
+        result = get_usage_report(
+            db_session,
+            group_by="title",
+            report_period="all",
+            sort_by="label",
+            **compile_hybrid_usage_cql(query),
+        )
+        return {group["label"] for group in result["groups"]}
+
+    assert labels("chat AND chien") == {"Chat livre"}
+    assert labels("chat OR chien") == {"Chat livre", "Chat seul", "Autre"}
+    assert labels("chat NOT chien") == {"Chat seul"}
+
+
+def test_usage_not_excludes_hyphenated_isbn10_ending_in_x(db_session):
+    excluded = _record(db_session, "ISBN test target", authors=[], collection="Identifiers")
+    excluded.isbn = "isbn:207061275X"
+    _copy(db_session, None, excluded, "ISBN-X-1", "A")
+    included = _record(db_session, "ISBN test other", authors=[], collection="Identifiers")
+    _copy(db_session, None, included, "ISBN-X-2", "A")
+    db_session.commit()
+
+    result = get_usage_report(
+        db_session,
+        group_by="title",
+        report_period="all",
+        sort_by="label",
+        **compile_usage_cql('dc.title all "ISBN test" NOT dc.identifier == "2-07-061275-X"'),
+    )
+
+    assert [group["label"] for group in result["groups"]] == ["ISBN test other"]
 
 
 def _borrower(db):
@@ -333,6 +684,26 @@ def test_snapshot_filter_clause_uses_requested_alias_for_missing_values():
     assert "f.author_pairs_json" not in where_sql
     assert "f.publication_year" not in where_sql
     assert parameters == ()
+
+
+def test_snapshot_filter_clause_unions_missing_years_with_the_requested_range():
+    where_sql, parameters = _snapshot_filter_clause(
+        {},
+        publication_year_min=2000,
+        publication_year_max=2001,
+        acquired_from=None,
+        acquired_to=None,
+        language=None,
+        condition=None,
+        include_missing_publication_year=True,
+        alias="r",
+    )
+
+    assert (
+        "(r.publication_year IS NULL OR (r.publication_year >= ? AND r.publication_year <= ?))"
+        in where_sql
+    )
+    assert parameters == (2000, 2001)
 
 
 def test_rotation_scope_rebuilds_snapshot_filters_for_its_alias(db_session):

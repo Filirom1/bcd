@@ -1,6 +1,7 @@
 const { defineComponent, ref, computed, watch, onMounted, nextTick } = Vue;
 const { useI18n } = VueI18n;
 import { useBarcodeRenderer } from '../composables/useBarcodeRenderer.js';
+import { useBarcodeUtils } from '../composables/useBarcodeUtils.js';
 import { useAppState } from '../composables/useAppState.js';
 import { LABEL_FORMATS, DEFAULT_FORMAT_ID } from '../config/labelFormats.js';
 import { apiClient } from '../api/client.js';
@@ -38,6 +39,7 @@ export default defineComponent({
     setup() {
         const { t } = useI18n();
         const { renderBarcodes } = useBarcodeRenderer();
+        const { primaryBarcodePrefix } = useBarcodeUtils();
         const { settings, loadSettings } = useAppState();
         const defaultFormat = LABEL_FORMATS.find(f => f.id === DEFAULT_FORMAT_ID);
 
@@ -85,7 +87,7 @@ export default defineComponent({
         // --- Computed ---
         const totalCount = computed(() => generatedIds.value.length);
         const libraryName = computed(() => settings.value?.library_name || '');
-        const barcodePrefix = computed(() => settings.value?.item_barcode_prefix ?? '');
+        const barcodePrefix = computed(() => primaryBarcodePrefix(settings.value?.item_barcode_prefix));
 
         const labelFormats = computed(() => {
             if (!savedCustomFormat.value) return LABEL_FORMATS;

@@ -18,33 +18,33 @@ Input Format (BiblioPuce):
     - Encoding: Windows-1252 (French Windows default)
     - Delimiter: Semicolon
 
-Output Format (Dublin Core):
+Output Format (canonical catalog CSV):
     - Columns: dc.identifier, dc.title, dc.creator, dc.contributor, dc.publisher,
-               dc.date, dc.type, dc.format, dc.subject, dc.description, dc.source,
-               dc.relation, dc.coverage, dc.rights, item.id, item.callNumber,
-               item.acquisitionDate, item.fundingSource
+               dc.date, dc.type, dc.format, dc.subject, dc.description, bcd.collection,
+               bcd.seriesNumber, bcd.level, dc.rights, bcd.barcode, bcd.callNumber,
+               bcd.acquired, bcd.fundingSource
     - Encoding: UTF-8 with BOM (for Excel compatibility)
     - Delimiter: Comma
 
 Column Mapping:
-    - Inventaire       → item.id
-    - Cote             → item.callNumber
+    - Inventaire       → bcd.barcode
+    - Cote             → bcd.callNumber
     - Titre            → dc.title
     - ISBN             → dc.identifier (with "isbn:" prefix)
     - Auteur           → dc.creator
     - Illustrateur     → dc.contributor
     - Annee            → dc.date
     - Editeur          → dc.publisher
-    - Collection       → dc.source
-    - Numero           → dc.relation
+    - Collection       → bcd.collection
+    - Numero           → bcd.seriesNumber
     - Support          → dc.type
     - Rubrique +
       Mots-clefs       → dc.subject (pipe-separated)
-    - Niveau           → dc.coverage
+    - Niveau           → bcd.level
     - Description      → dc.description
     - Taille           → dc.format
-    - Date achat       → item.acquisitionDate (ISO YYYY-MM-DD)
-    - Financement      → item.fundingSource
+    - Date achat       → bcd.acquired (ISO YYYY-MM-DD)
+    - Financement      → bcd.fundingSource
     - Empruntable      → dc.rights ("Oui" → "Loanable")
 """
 
@@ -57,6 +57,7 @@ import sys
 DC_COLUMNS = [
     "dc.identifier",
     "dc.title",
+    "dc.subtitle",
     "dc.creator",
     "dc.contributor",
     "dc.publisher",
@@ -65,14 +66,21 @@ DC_COLUMNS = [
     "dc.format",
     "dc.subject",
     "dc.description",
-    "dc.source",
-    "dc.relation",
+    "dc.language",
     "dc.coverage",
     "dc.rights",
-    "item.id",
-    "item.callNumber",
-    "item.acquisitionDate",
-    "item.fundingSource",
+    "bcd.level",
+    "bcd.targetAudience",
+    "bcd.collection",
+    "bcd.seriesNumber",
+    "bcd.bindingType",
+    "bcd.deweyNumber",
+    "bcd.dimensions",
+    "bcd.physicalSize",
+    "bcd.barcode",
+    "bcd.callNumber",
+    "bcd.acquired",
+    "bcd.fundingSource",
 ]
 
 
@@ -158,6 +166,7 @@ def map_row(row: dict) -> dict:
     return {
         "dc.identifier": normalize_isbn(row.get("ISBN", "")),
         "dc.title": row.get("Titre", "").strip(),
+        "dc.subtitle": row.get("SousTitre", "").strip(),
         "dc.creator": row.get("Auteur", "").strip(),
         "dc.contributor": row.get("Illustrateur", "").strip(),
         "dc.publisher": row.get("Editeur", "").strip(),
@@ -166,14 +175,14 @@ def map_row(row: dict) -> dict:
         "dc.format": row.get("Taille", "").strip(),
         "dc.subject": "|".join(subjects),
         "dc.description": row.get("Description", "").strip(),
-        "dc.source": row.get("Collection", "").strip(),
-        "dc.relation": row.get("Numero", "").strip(),
-        "dc.coverage": row.get("Niveau", "").strip(),
+        "bcd.collection": row.get("Collection", "").strip(),
+        "bcd.seriesNumber": row.get("Numero", "").strip(),
+        "bcd.level": row.get("Niveau", "").strip(),
         "dc.rights": rights,
-        "item.id": row.get("Inventaire", "").strip(),
-        "item.callNumber": row.get("Cote", "").strip(),
-        "item.acquisitionDate": parse_acquisition_date(row.get("Date achat", "")),
-        "item.fundingSource": row.get("Financement", "").strip(),
+        "bcd.barcode": row.get("Inventaire", "").strip(),
+        "bcd.callNumber": row.get("Cote", "").strip(),
+        "bcd.acquired": parse_acquisition_date(row.get("Date achat", "")),
+        "bcd.fundingSource": row.get("Financement", "").strip(),
     }
 
 

@@ -26,7 +26,7 @@ def test_catalog_template_endpoint(client):
     content = response.text
     assert "dc.title" in content
     assert "dc.identifier" in content
-    assert "item.id" in content
+    assert "bcd.barcode" in content
 
 
 def test_borrowers_template_endpoint(client):

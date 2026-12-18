@@ -61,6 +61,30 @@ describe('HelpPanel', () => {
         expect(fetchMock).toHaveBeenCalledWith('/help/en/checkout.md');
     });
 
+    it('loads the localized CQL guide in both supported languages', async () => {
+        const fetchMock = vi.fn()
+            .mockResolvedValueOnce(new Response('# Guide CQL', { status: 200 }))
+            .mockResolvedValueOnce(new Response('# CQL guide', { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+        const wrapper = mount(HelpPanel, {
+            props: { section: 'cql', buttonText: 'Aide CQL' },
+            global: { mocks: { $t: key => key } }
+        });
+
+        await wrapper.find('button').trigger('click');
+        await flushPromises();
+        await flushPromises();
+        expect(fetchMock).toHaveBeenLastCalledWith('/help/fr/cql.md');
+
+        const { setLocale } = useAppState();
+        setLocale('en');
+        await flushPromises();
+        await flushPromises();
+        expect(fetchMock).toHaveBeenLastCalledWith('/help/en/cql.md');
+
+        wrapper.unmount();
+    });
+
     it('falls back to the English help file when the active locale file is missing', async () => {
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
@@ -87,6 +111,7 @@ describe('HelpPanel', () => {
         const fetchMock = vi.fn().mockResolvedValue(new Response('# Help', { status: 200 }));
         vi.stubGlobal('fetch', fetchMock);
         const expectedFiles = {
+            cql: 'cql.md',
             checkout: 'emprunter.md',
             return: 'retourner.md',
             catalog: 'catalogue.md',
@@ -109,6 +134,27 @@ describe('HelpPanel', () => {
             expect(fetchMock).toHaveBeenCalledWith(`/help/fr/${filename}`);
             wrapper.unmount();
         }
+    });
+
+    it('shows a custom label for the CQL help button', () => {
+        const wrapper = mount(HelpPanel, {
+            props: { section: 'cql', buttonText: 'Aide CQL' },
+            global: { mocks: { $t: key => key } }
+        });
+
+        expect(wrapper.find('button').text()).toContain('Aide CQL');
+    });
+
+    it('renders a compact question-mark icon button with an accessible label', () => {
+        const wrapper = mount(HelpPanel, {
+            props: { section: 'cql', buttonTitle: 'CQL help', iconOnly: true },
+            global: { mocks: { $t: key => key } }
+        });
+        const button = wrapper.get('button');
+
+        expect(button.text()).toBe('');
+        expect(button.attributes('aria-label')).toBe('CQL help');
+        expect(button.get('i').classes()).toContain('bi-question-circle');
     });
 
     it('displays error state when content is missing', async () => {

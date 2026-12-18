@@ -62,7 +62,7 @@ PERSISTED_FIELD_MAX_LENGTHS = MappingProxyType(
                 "id_validation_regex": 200,
                 "barcode_type": 20,
                 "borrower_barcode_prefix": 10,
-                "item_barcode_prefix": 10,
+                "item_barcode_prefix": 255,
                 "language": 5,
                 "date_format": 20,
                 "academic_year_current": 9,

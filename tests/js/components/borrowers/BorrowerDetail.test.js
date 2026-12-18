@@ -425,6 +425,9 @@ describe('BorrowerDetail', () => {
             return [];
         });
         const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async endpoint => {
+            if (endpoint === '/catalog/bibliographic/search') {
+                return { items: [{ id: 42, title: 'A book', authors: ['Author'] }] };
+            }
             if (endpoint === '/circulation/checkout') itemAvailable = false;
             return {};
         });
@@ -435,9 +438,10 @@ describe('BorrowerDetail', () => {
         wrapper.vm.holdSearch = 'book';
         await wrapper.vm.searchBooksForHold();
         expect(wrapper.vm.holdResults).toHaveLength(1);
-        expect(getSpy).toHaveBeenCalledWith(
+        expect(postSpy).toHaveBeenCalledWith(
             '/catalog/bibliographic/search',
-            { q: 'book', limit: 6 },
+            { cql: 'book', limit: 6 },
+            {},
             { skipGlobalLoading: true }
         );
 
@@ -507,8 +511,9 @@ describe('BorrowerDetail', () => {
     });
 
     it('maps hold search, creation and cancellation errors without leaving loading state', async () => {
-        const getSpy = mockBorrowerApi();
+        mockBorrowerApi();
         const postSpy = vi.spyOn(apiClient, 'post')
+            .mockRejectedValueOnce(new Error('search offline'))
             .mockRejectedValueOnce({ code: 'hold_limit_exceeded', details: { limit: 3 } })
             .mockRejectedValueOnce({ code: 'network_error', message: 'Network error: Unable to reach server' })
             .mockRejectedValueOnce({ code: 'hold_already_exists', message: 'Borrower already has an active hold' })
@@ -518,7 +523,6 @@ describe('BorrowerDetail', () => {
         await flushPromises();
 
         wrapper.vm.holdSearch = 'book';
-        getSpy.mockRejectedValueOnce(new Error('search offline'));
         await wrapper.vm.searchBooksForHold();
         expect(wrapper.vm.holdResults).toEqual([]);
         expect(wrapper.vm.holdSearchLoading).toBe(false);
@@ -534,7 +538,7 @@ describe('BorrowerDetail', () => {
         await wrapper.vm.cancelHold(1);
         expect(deleteSpy).toHaveBeenCalledWith('/holds/1');
         expect(wrapper.vm.holds).toEqual([]);
-        expect(postSpy).toHaveBeenCalledTimes(4);
+        expect(postSpy).toHaveBeenCalledTimes(5);
     });
 
     it('shows a translated visible alert when a book without copies cannot be reserved', async () => {

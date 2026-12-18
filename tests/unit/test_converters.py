@@ -81,7 +81,7 @@ def test_bibliopuce_conversion_maps_periodical_and_skips_empty_title():
     assert len(rows) == 1
     assert rows[0]["dc.type"] == "Text;Periodical"
     assert rows[0]["dc.rights"] == "Loanable"
-    assert rows[0]["item.acquisitionDate"] == "2025-03-12"
+    assert rows[0]["bcd.acquired"] == "2025-03-12"
     assert rows[0]["dc.subject"] == "Romans|aventure"
 
 
@@ -138,24 +138,24 @@ def test_biblioboost_conversion_preserves_metadata_and_inventory(encoding, delim
     (row,) = csv.DictReader(io.StringIO(converter.convert(source.getvalue().encode(encoding))))
 
     assert "biblioboost" in {entry["name"] for entry in list_catalog_converters()}
-    assert row["item.id"] == "0007"
-    assert row["item.callNumber"] == "A FOR"
-    assert row["item.acquisitionDate"] == "2017-08-22"
+    assert row["bcd.barcode"] == "0007"
+    assert row["bcd.callNumber"] == "A FOR"
+    assert row["bcd.acquired"] == "2017-08-22"
     assert row["dc.identifier"] == "isbn:9782070612758"
     assert row["dc.title"] == "La forêt"
     assert row["dc.creator"] == "Martin, Léa"
     assert row["dc.contributor"] == "Durand, Paul"
     assert row["dc.publisher"] == "Éditions du Bois"
-    assert row["dc.source"] == "Nature"
+    assert row["bcd.collection"] == "Nature"
     assert row["dc.date"] == "2009"
     assert row["dc.type"] == "Livre"
     assert row["dc.subject"] == "Album|Lecture"
-    assert row["dc.coverage"] == "Cycle 2"
+    assert row["bcd.level"] == "Cycle 2"
     assert row["dc.description"] == (
         "Une forêt, des arbres.\nUn récit.\n"
         "Entré le 22/08/2017. Don.\nTrès bon état.\nFonds : Fonds école"
     )
-    assert row["item.fundingSource"] == ""
+    assert row["bcd.fundingSource"] == ""
 
 
 @pytest.mark.parametrize(

@@ -1,75 +1,90 @@
-import { describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
 
 import AdvancedFilters from '../../../../src/bcd_web_vue/js/components/catalog/AdvancedFilters.js';
-
-const FilterSelectStub = {
-    props: ['options'],
-    template: '<div />'
-};
-const ColumnSelectorStub = { template: '<div />' };
-
-function mountFilters() {
-    return mount(AdvancedFilters, {
-        props: {
-            filters: {
-                availability: 'all', level: '', language: '', medium_type: '', shelf_location: '',
-                status: '', condition: '', loanable: '', acquired_after: '', acquired_before: '',
-                publication_year_min: '', publication_year_max: ''
-            },
-            settings: {
-                catalog_levels: 'CP, CE1, CE2',
-                catalog_languages: 'fr, en',
-                catalog_medium_types: 'Book, Magazine'
-            },
-            shelfLocations: ['Fiction', 'Reference']
-        },
-        global: { stubs: { FilterSelect: FilterSelectStub, ColumnSelector: ColumnSelectorStub } }
-    });
-}
+import { DEFAULT_CATALOG_FILTERS } from '../../../../src/bcd_web_vue/js/utils/catalogCqlFilters.js';
+import { setTestTranslator } from '../../helpers/i18n.js';
 
 describe('AdvancedFilters', () => {
-    it('parses configured suggestions and shelf locations', () => {
-        const wrapper = mountFilters();
+    it('shows notice metadata filters and emits one apply event with their values', async () => {
+        setTestTranslator(key => key);
+        const wrapper = mount(AdvancedFilters, {
+            props: {
+                filters: { ...DEFAULT_CATALOG_FILTERS },
+                settings: {},
+                shelfLocations: [],
+                viewMode: 'table',
+                visibleColumns: [],
+            },
+            global: {
+                stubs: {
+                    FilterSelect: true,
+                    ColumnSelector: true,
+                },
+            },
+        });
 
-        expect(wrapper.vm.levelSuggestions).toEqual(['CP', 'CE1', 'CE2']);
-        expect(wrapper.vm.languageSuggestions).toEqual(['fr', 'en']);
-        expect(wrapper.vm.mediumTypeSuggestions).toEqual(['Book', 'Magazine']);
-        expect(wrapper.vm.locationOptions).toEqual([
-            { value: 'Fiction', label: 'Fiction' },
-            { value: 'Reference', label: 'Reference' }
-        ]);
+        const advancedToggle = wrapper.findAll('button')
+            .find(button => button.text().includes('catalog.advanced_filters'));
+        await advancedToggle.trigger('click');
+
+        for (const field of [
+            'title', 'subtitle', 'author', 'contributor', 'publisher', 'subject',
+            'target_audience', 'collection', 'binding_type', 'dewey_number', 'series_number',
+        ]) {
+            expect(wrapper.find(`#catalog-filter-${field}`).exists()).toBe(true);
+        }
+        for (const field of ['identifier', 'description', 'coverage', 'dimensions', 'physical_size']) {
+            expect(wrapper.find(`#catalog-filter-${field}`).exists()).toBe(false);
+        }
+
+        await wrapper.get('#catalog-filter-author').setValue('Mr Tan');
+        expect(wrapper.emitted('apply')).toBeUndefined();
+        await wrapper.findAll('button')
+            .find(button => button.text().includes('catalog.apply_filters'))
+            .trigger('click');
+        expect(wrapper.emitted('apply')).toHaveLength(1);
+        expect(wrapper.emitted('apply').at(-1)[0].author).toBe('Mr Tan');
+        expect(wrapper.emitted('update:filters')).toBeUndefined();
+        wrapper.unmount();
     });
 
-    it('emits updated filters for availability and reset', () => {
-        const wrapper = mountFilters();
+    it('loads suggestions from the catalog for new notice fields', async () => {
+        setTestTranslator(key => key);
+        const valueLoader = vi.fn().mockResolvedValue([{ key: 'Mr Tan', label: 'Mr Tan' }]);
+        const appliedFilters = {
+            ...DEFAULT_CATALOG_FILTERS,
+            medium_type: 'Bande dessinée',
+            author: 'Existing author',
+        };
+        const wrapper = mount(AdvancedFilters, {
+            props: {
+                filters: appliedFilters,
+                settings: {},
+                shelfLocations: [],
+                viewMode: 'table',
+                visibleColumns: [],
+                valueLoader,
+                query: 'dc.title all "Petit Prince"',
+            },
+            global: {
+                stubs: {
+                    FilterSelect: true,
+                    ColumnSelector: true,
+                },
+            },
+        });
+        const toggle = wrapper.findAll('button')
+            .find(button => button.text().includes('catalog.advanced_filters'));
+        await toggle.trigger('click');
+        await wrapper.get('#catalog-filter-author').setValue('Mr Tan');
+        await new Promise(resolve => setTimeout(resolve, 140));
+        await flushPromises();
 
-        wrapper.vm.updateFilter('availability', 'available');
-        wrapper.vm.clearFilters();
-
-        expect(wrapper.emitted('update:filters')).toEqual([
-            [{
-                availability: 'available', level: '', language: '', medium_type: '', shelf_location: '',
-                status: '', condition: '', loanable: '', acquired_after: '', acquired_before: '',
-                publication_year_min: '', publication_year_max: ''
-            }],
-            [{
-                availability: 'all', level: '', language: '', medium_type: '', shelf_location: '',
-                status: '', condition: '', loanable: '', acquired_after: '', acquired_before: '',
-                publication_year_min: '', publication_year_max: ''
-            }]
-        ]);
-        expect(wrapper.emitted('filter')).toHaveLength(2);
-    });
-
-    it('toggles the advanced section and emits the selected view mode', async () => {
-        const wrapper = mountFilters();
-
-        expect(wrapper.vm.showAdvanced).toBe(false);
-        wrapper.vm.toggleAdvanced();
-        expect(wrapper.vm.showAdvanced).toBe(true);
-
-        await wrapper.findAll('button').at(-1).trigger('click');
-        expect(wrapper.emitted('update:view-mode')).toEqual([['cards']]);
+        expect(valueLoader).toHaveBeenCalledWith(
+            'dc.creator', 'Mr Tan', 'dc.title all "Petit Prince"', 'author'
+        );
+        expect(wrapper.findAll('[role="option"]').map(option => option.text())).toContain('Mr Tan');
+        wrapper.unmount();
     });
 });

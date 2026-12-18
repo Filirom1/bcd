@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from ...models.item import Item
 from ...models.system_settings import SystemSettings
+from ..catalog._validation import primary_item_barcode_prefix
 from ._serialization import format_inventory_csv_row
 
 logger = logging.getLogger(__name__)
@@ -43,7 +44,7 @@ def get_items_csv(db: Session, item_ids: list[str], barcode_prefix: Optional[str
             and hasattr(settings, "item_barcode_prefix")
             and isinstance(settings.item_barcode_prefix, str)
         ):
-            barcode_prefix = settings.item_barcode_prefix
+            barcode_prefix = primary_item_barcode_prefix(settings.item_barcode_prefix)
         else:
             barcode_prefix = "."
 

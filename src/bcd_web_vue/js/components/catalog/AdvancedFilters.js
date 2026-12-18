@@ -3,9 +3,13 @@
  * Availability, language, medium type filters for catalog
  */
 
-const { defineComponent, ref, computed, onMounted } = Vue;
+const { defineComponent, ref, reactive, computed, watch } = Vue;
 const { useI18n } = VueI18n;
 import { parseCsv } from '../../utils/domain.js';
+import {
+    CATALOG_NOTICE_TEXT_FILTERS,
+    DEFAULT_CATALOG_FILTERS,
+} from '../../utils/catalogCqlFilters.js';
 import FilterSelect from '../ui/FilterSelect.js';
 import SuggestionInput from '../ui/SuggestionInput.js';
 import ColumnSelector from './ColumnSelector.js';
@@ -39,14 +43,18 @@ export default defineComponent({
         visibleColumns: {
             type: Array,
             default: () => []
-        }
+        },
+        valueLoader: { type: Function, default: null },
+        query: { type: String, default: '' }
     },
 
-    emits: ['update:filters', 'filter', 'update:view-mode', 'toggle-column', 'reset-columns'],
+    emits: ['apply', 'update:view-mode', 'toggle-column', 'reset-columns'],
 
     setup(props, { emit }) {
         const { t } = useI18n();
         const showAdvanced = ref(false);
+        const draftFilters = reactive({ ...props.filters });
+        watch(() => props.filters, value => Object.assign(draftFilters, value), { deep: true });
 
         const availabilityOptions = [
             { value: 'all', label: t('catalog.all_items') },
@@ -83,28 +91,23 @@ export default defineComponent({
         const mediumTypeSuggestions = computed(() => parseCsv(props.settings?.catalog_medium_types));
 
         const updateFilter = (key, value) => {
-            const newFilters = { ...props.filters, [key]: value };
-            emit('update:filters', newFilters);
-            emit('filter', newFilters);
+            draftFilters[key] = value;
+        };
+
+        const applyFilters = () => {
+            const appliedFilters = { ...draftFilters };
+            emit('apply', appliedFilters);
+        };
+
+        const loadNoticeTextOptions = async (field, search) => {
+            if (!field.suggestions || !props.valueLoader) return [];
+            return props.valueLoader(field.index, search, props.query, field.key);
         };
 
         const clearFilters = () => {
-            const clearedFilters = {
-                availability: 'all',
-                level: '',
-                language: '',
-                medium_type: '',
-                shelf_location: '',
-                status: '',
-                condition: '',
-                loanable: '',
-                acquired_after: '',
-                acquired_before: '',
-                publication_year_min: '',
-                publication_year_max: ''
-            };
-            emit('update:filters', clearedFilters);
-            emit('filter', clearedFilters);
+            const clearedFilters = { ...DEFAULT_CATALOG_FILTERS };
+            Object.assign(draftFilters, clearedFilters);
+            emit('apply', clearedFilters);
         };
 
         const toggleAdvanced = () => {
@@ -121,7 +124,11 @@ export default defineComponent({
             levelSuggestions,
             languageSuggestions,
             mediumTypeSuggestions,
+            noticeTextFilters: CATALOG_NOTICE_TEXT_FILTERS,
+            draftFilters,
             updateFilter,
+            applyFilters,
+            loadNoticeTextOptions,
             clearFilters,
             toggleAdvanced,
             t
@@ -136,7 +143,7 @@ export default defineComponent({
                     <div class="col-md-4 availability-filter">
                         <label class="form-label">{{ t('catalog.filter_availability') }}</label>
                         <filter-select
-                            :model-value="filters.availability"
+                            :model-value="draftFilters.availability"
                             :options="availabilityOptions"
                             :show-placeholder="false"
                             @update:model-value="updateFilter('availability', $event)"
@@ -162,6 +169,13 @@ export default defineComponent({
                             >
                                 <i class="bi bi-x-circle"></i>
                                 {{ t('catalog.clear_filters') }}
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-primary"
+                                @click="applyFilters"
+                            >
+                                {{ t('catalog.apply_filters') }}
                             </button>
                         </div>
                         <div class="d-flex gap-2">
@@ -199,7 +213,7 @@ export default defineComponent({
                     <div class="col-md-3">
                         <label class="form-label">{{ t('catalog.item_status') }}</label>
                         <filter-select
-                            :model-value="filters.status"
+                            :model-value="draftFilters.status"
                             :options="statusOptions"
                             :placeholder="t('catalog.all_items')"
                             @update:model-value="updateFilter('status', $event)"
@@ -210,7 +224,7 @@ export default defineComponent({
                     <div class="col-md-3">
                         <label class="form-label">{{ t('catalog.item_condition') }}</label>
                         <filter-select
-                            :model-value="filters.condition"
+                            :model-value="draftFilters.condition"
                             :options="conditionOptions"
                             :placeholder="t('catalog.all_items')"
                             @update:model-value="updateFilter('condition', $event)"
@@ -221,7 +235,7 @@ export default defineComponent({
                     <div class="col-md-3">
                         <label class="form-label">{{ t('catalog.loanable') }}</label>
                         <filter-select
-                            :model-value="filters.loanable"
+                            :model-value="draftFilters.loanable"
                             :options="loanableOptions"
                             :placeholder="t('catalog.all_items')"
                             @update:model-value="updateFilter('loanable', $event)"
@@ -233,7 +247,7 @@ export default defineComponent({
                         <label class="form-label">{{ t('catalog.medium_type') || 'Support' }}</label>
                         <suggestion-input
                             class="form-control"
-                            :model-value="filters.medium_type"
+                            :model-value="draftFilters.medium_type"
                             :options="mediumTypeSuggestions"
                             @update:model-value="updateFilter('medium_type', $event)"
                             :placeholder="t('catalog.medium_type') || 'Support'"
@@ -245,7 +259,7 @@ export default defineComponent({
                         <label class="form-label">{{ t('bibliographic.level') }}</label>
                         <suggestion-input
                             class="form-control"
-                            :model-value="filters.level"
+                            :model-value="draftFilters.level"
                             :options="levelSuggestions"
                             @update:model-value="updateFilter('level', $event)"
                             :placeholder="t('bibliographic.level')"
@@ -257,7 +271,7 @@ export default defineComponent({
                         <label class="form-label">{{ t('catalog.language') }}</label>
                         <suggestion-input
                             class="form-control"
-                            :model-value="filters.language"
+                            :model-value="draftFilters.language"
                             :options="languageSuggestions"
                             @update:model-value="updateFilter('language', $event)"
                             :placeholder="t('catalog.language')"
@@ -270,7 +284,7 @@ export default defineComponent({
                         <input
                             type="date"
                             class="form-control"
-                            :value="filters.acquired_after"
+                            :value="draftFilters.acquired_after"
                             @input="updateFilter('acquired_after', $event.target.value)"
                         />
                     </div>
@@ -279,7 +293,7 @@ export default defineComponent({
                         <input
                             type="date"
                             class="form-control"
-                            :value="filters.acquired_before"
+                            :value="draftFilters.acquired_before"
                             @input="updateFilter('acquired_before', $event.target.value)"
                         />
                     </div>
@@ -291,7 +305,7 @@ export default defineComponent({
                             type="number"
                             class="form-control"
                             min="0"
-                            :value="filters.publication_year_min"
+                            :value="draftFilters.publication_year_min"
                             @input="updateFilter('publication_year_min', $event.target.value)"
                         />
                     </div>
@@ -301,11 +315,31 @@ export default defineComponent({
                             type="number"
                             class="form-control"
                             min="0"
-                            :value="filters.publication_year_max"
+                            :value="draftFilters.publication_year_max"
                             @input="updateFilter('publication_year_max', $event.target.value)"
                         />
                     </div>
-
+                    <div v-for="field in noticeTextFilters" :key="field.key" class="col-md-3">
+                        <label class="form-label" :for="'catalog-filter-' + field.key">
+                            {{ t(field.labelKey) }}
+                        </label>
+                        <suggestion-input
+                            v-if="field.suggestions"
+                            :id="'catalog-filter-' + field.key"
+                            class="form-control"
+                            :model-value="draftFilters[field.key] || ''"
+                            :options-loader="search => loadNoticeTextOptions(field, search)"
+                            @update:model-value="updateFilter(field.key, $event)"
+                        />
+                        <input
+                            v-else
+                            :id="'catalog-filter-' + field.key"
+                            type="text"
+                            class="form-control"
+                            :value="draftFilters[field.key] || ''"
+                            @input="updateFilter(field.key, $event.target.value)"
+                        />
+                    </div>
                 </div>
             </div>
         </div>

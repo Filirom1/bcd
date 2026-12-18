@@ -67,7 +67,7 @@ Test names follow the pattern: `test_<action>_<condition>_<expected_result>`
 
 Examples:
 - `test_create_bibliographic_record_duplicate_isbn_error`
-- `test_search_bibliographic_records_empty_results`
+- `test_catalog_cql_rejects_unavailable_fields_and_unprefixed_barcodes`
 - `test_get_bibliographic_record_not_found_error`
 
 **Why it matters:** You can understand what failed without reading code. CI/CD output is self-documenting.
@@ -85,7 +85,7 @@ Each feature is tested across multiple dimensions:
 - `test_create_item_bibliographic_record_not_found`
 
 **Edge Cases:**
-- `test_search_bibliographic_records_empty_results`
+- `test_catalog_cql_boolean_or_not_and_numeric_ranges`
 - `test_get_items_for_bibliographic_record_empty`
 
 **Business Rules:**

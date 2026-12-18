@@ -51,12 +51,12 @@ def _map_row(row: dict[str, str]) -> dict[str, str]:
             dict.fromkeys(value for key in ("Genre", "Matière") if (value := row.get(key, "")))
         ),
         "dc.description": "\n".join(part for part in description if part),
-        "dc.source": row.get("Collection", ""),
-        "dc.relation": issue,
-        "dc.coverage": row.get("Niveau", ""),
-        "item.id": row[INVENTORY_COLUMN],
-        "item.callNumber": row.get("Cote", ""),
-        "item.acquisitionDate": acquisition_date,
+        "bcd.collection": row.get("Collection", ""),
+        "bcd.seriesNumber": issue,
+        "bcd.level": row.get("Niveau", ""),
+        "bcd.barcode": row[INVENTORY_COLUMN],
+        "bcd.callNumber": row.get("Cote", ""),
+        "bcd.acquired": acquisition_date,
     }
 
 

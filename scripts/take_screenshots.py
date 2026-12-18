@@ -73,13 +73,13 @@ PAGES_TO_CAPTURE = [
     },
     {
         "name": "Reports — Most Borrowed",
-        "path": "/#/reports/usage?group_by=title&report_period=last_365_days&loan_count_min=1&sort_by=loans&direction=desc",
+        "path": "/#/reports/usage?group_by=title&report_period=last_365_days&cql=stats.loanCount%20%3E%3D%201&sort_by=loans&direction=desc",
         "filename": "08-reports-most-borrowed.png",
         "wait_selector": ".usage-report",
     },
     {
         "name": "Reports — Never Borrowed",
-        "path": "/#/reports/usage?group_by=item&report_period=all&loan_count_all_max=0&sort_by=label&direction=asc",
+        "path": "/#/reports/usage?group_by=item&report_period=all&cql=stats.loanCountAll%20%3C%3D%200&sort_by=label&direction=asc",
         "filename": "09-reports-never-borrowed.png",
         "wait_selector": ".usage-report",
     },

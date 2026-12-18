@@ -1,6 +1,7 @@
 """Unit tests for validation utilities."""
 
 from src.shared.validators import (
+    normalize_catalog_identifier,
     normalize_isbn,
     validate_borrower_id,
     validate_id_format,
@@ -57,6 +58,9 @@ class TestISBNValidation:
         """Test ISBN validation with spaces."""
         assert validate_isbn("978 2 8006 8734 6")
         assert validate_isbn("0 306 40615 2")
+
+    def test_normalize_catalog_identifier_handles_hyphenated_isbn10_ending_in_x(self):
+        assert normalize_catalog_identifier("2-07-061275-X") == "isbn:207061275X"
 
     def test_validate_isbn_empty(self):
         """Test ISBN validation with empty string."""

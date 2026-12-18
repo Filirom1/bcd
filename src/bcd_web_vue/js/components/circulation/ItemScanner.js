@@ -49,11 +49,12 @@ export default defineComponent({
         // Fetch items from API for autocomplete
         const fetchItems = async (query, signal) => {
             try {
-                const response = await apiClient.get('/catalog/bibliographic/search', {
-                    q: query,
-                    limit: 10,
-                    include_items: true
-                }, { signal });
+                const response = await apiClient.post(
+                    '/catalog/bibliographic/search',
+                    { cql: query, limit: 10, include_items: true },
+                    {},
+                    { signal }
+                );
 
                 const normalized = normalizeCollection(response);
                 const records = normalized.items || [];

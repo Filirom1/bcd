@@ -19,6 +19,11 @@ from src.bcd_api.models.circulation import CirculationTransaction
 from src.bcd_api.models.item import Item
 from src.bcd_api.models.system_settings import SystemSettings
 from src.bcd_api.services import inventory_service
+from src.bcd_api.services.inventory.cql import (
+    compile_inventory_cql,
+    inventory_cql_schema,
+    inventory_cql_values,
+)
 
 # ==================== User Story 1: Barcode Scanning Tests ====================
 
@@ -183,6 +188,111 @@ def test_search_with_never_inventoried_filter(db_session: Session):
     assert len(result["items"]) == 2
     item_ids = {item["item_id"] for item in result["items"]}
     assert item_ids == {"0001", "0002"}
+
+
+def test_search_cql_filters_one_copy_and_combines_with_existing_filters(db_session: Session):
+    record = BibliographicRecord(title="Le Petit Prince", medium_type="Livre")
+    db_session.add(record)
+    db_session.flush()
+    db_session.add_all(
+        [
+            Item(item_id="0785", bibliographic_record_id=record.id, status="available"),
+            Item(item_id="0786", bibliographic_record_id=record.id, status="available"),
+        ]
+    )
+    settings = db_session.query(SystemSettings).first()
+    if settings is None:
+        db_session.add(SystemSettings(item_barcode_prefix="."))
+    else:
+        settings.item_barcode_prefix = "."
+    db_session.commit()
+
+    predicate = compile_inventory_cql(
+        'bcd.barcode == ".0785" AND bcd.status == "available"',
+        db_session,
+    )
+    result = inventory_service.search_items(
+        db_session,
+        status="available",
+        cql_filter=predicate,
+        no_limit=True,
+    )
+
+    assert [item["item_id"] for item in result["items"]] == ["0785"]
+
+
+def test_inventory_cql_exposes_and_filters_copy_metadata(db_session: Session):
+    record = BibliographicRecord(title="Le Petit Prince", medium_type="Livre")
+    db_session.add(record)
+    db_session.flush()
+    db_session.add_all(
+        [
+            Item(
+                item_id="COPY-1",
+                bibliographic_record_id=record.id,
+                call_number="800 DUP",
+                funding_source="Aide communale",
+                last_inventoried_at=datetime(2024, 5, 20, 15, 30),
+            ),
+            Item(
+                item_id="COPY-2",
+                bibliographic_record_id=record.id,
+                call_number="800 AUT",
+                funding_source="Don",
+                last_inventoried_at=datetime(2024, 5, 21, 9, 0),
+            ),
+        ]
+    )
+    db_session.commit()
+
+    schema = inventory_cql_schema(db_session)
+    indexes = {field["index"]: field for field in schema["indexes"]}
+    assert {"bcd.barcode", "bcd.callNumber", "bcd.fundingSource", "bcd.lastInventoried"} <= set(
+        indexes
+    )
+    assert indexes["bcd.callNumber"]["optionField"] == "bcd.callNumber"
+    assert indexes["bcd.fundingSource"]["optionField"] == "bcd.fundingSource"
+    assert schema["aliases"]["cote"] == "bcd.callNumber"
+
+    predicate = compile_inventory_cql(
+        'bcd.callNumber == "800 DUP" AND bcd.fundingSource == "Aide communale" '
+        'AND bcd.lastInventoried == "2024-05-20"',
+        db_session,
+    )
+    results = inventory_service.search_items(db_session, cql_filter=predicate, no_limit=True)
+
+    assert [item["item_id"] for item in results["items"]] == ["COPY-1"]
+
+
+def test_inventory_cql_value_suggestions_keep_context_on_the_same_item(db_session: Session):
+    record = BibliographicRecord(title="Le Petit Prince", medium_type="Livre")
+    db_session.add(record)
+    db_session.flush()
+    db_session.add_all(
+        [
+            Item(
+                item_id="AVAILABLE",
+                bibliographic_record_id=record.id,
+                status="available",
+                shelf_location="Shelf A",
+            ),
+            Item(
+                item_id="ON-LOAN",
+                bibliographic_record_id=record.id,
+                status="on_loan",
+                shelf_location="Shelf B",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    values = inventory_cql_values(
+        db_session,
+        "bcd.shelf",
+        cql='bcd.status == "available"',
+    )
+
+    assert values == [{"key": "Shelf A", "label": "Shelf A"}]
 
 
 def test_search_with_loanable_filter(db_session: Session):

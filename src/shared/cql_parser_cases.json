@@ -1,0 +1,180 @@
+[
+  {
+    "name": "explicit all-terms search",
+    "source": "cql.serverChoice all \"harry potter\"",
+    "builder": { "search": "harry potter", "searchMode": "all" },
+    "expected_expression": {
+      "type": "term",
+      "index": "cql.serverChoice",
+      "relation": "all",
+      "value": "harry potter"
+    }
+  },
+  {
+    "name": "separate search clauses joined with CQL OR",
+    "source": "cql.serverChoice any \".123\"\nOR cql.serverChoice any \".456\"",
+    "builder": { "search": ".123\n.456", "searchMode": "lines" },
+    "expected_expression": {
+      "type": "boolean",
+      "operator": "or",
+      "left": {
+        "type": "term",
+        "index": "cql.serverChoice",
+        "relation": "any",
+        "value": ".123"
+      },
+      "right": {
+        "type": "term",
+        "index": "cql.serverChoice",
+        "relation": "any",
+        "value": ".456"
+      }
+    }
+  },
+  {
+    "name": "quoted apostrophe in server-choice search",
+    "source": "cql.serverChoice all \"l'ours\"",
+    "builder": { "search": "l'ours", "searchMode": "all" },
+    "expected_expression": {
+      "type": "term",
+      "index": "cql.serverChoice",
+      "relation": "all",
+      "value": "l'ours"
+    }
+  },
+  {
+    "name": "CQL exact match relation",
+    "source": "dc.title == \"Le Petit Prince\"",
+    "expected_expression": {
+      "type": "term",
+      "index": "dc.title",
+      "relation": "==",
+      "value": "Le Petit Prince"
+    }
+  },
+  {
+    "name": "CQL NOT comparison",
+    "source": "dc.creator = Dahl NOT bcd.shelf = \"A\"",
+    "expected_expression": {
+      "type": "boolean",
+      "operator": "not",
+      "left": {
+        "type": "term",
+        "index": "dc.creator",
+        "relation": "=",
+        "value": "Dahl"
+      },
+      "right": {
+        "type": "term",
+        "index": "bcd.shelf",
+        "relation": "=",
+        "value": "A"
+      }
+    }
+  },
+  {
+    "name": "CQL boolean precedence",
+    "source": "bcd.shelf = A AND dc.type = BD OR dc.language = fr",
+    "expected_expression": {
+      "type": "boolean",
+      "operator": "or",
+      "left": {
+        "type": "boolean",
+        "operator": "and",
+        "left": {
+          "type": "term",
+          "index": "bcd.shelf",
+          "relation": "=",
+          "value": "A"
+        },
+        "right": {
+          "type": "term",
+          "index": "dc.type",
+          "relation": "=",
+          "value": "BD"
+        }
+      },
+      "right": {
+        "type": "term",
+        "index": "dc.language",
+        "relation": "=",
+        "value": "fr"
+      }
+    }
+  },
+  {
+    "name": "CQL proximity operator",
+    "source": "dc.title = harry prox dc.title = potter",
+    "expected_expression": {
+      "type": "boolean",
+      "operator": "prox",
+      "left": {
+        "type": "term",
+        "index": "dc.title",
+        "relation": "=",
+        "value": "harry"
+      },
+      "right": {
+        "type": "term",
+        "index": "dc.title",
+        "relation": "=",
+        "value": "potter"
+      }
+    }
+  },
+  {
+    "name": "CQL 1.2 sortBy",
+    "source": "stats.rotation >= 3 sortBy stats.rotation/sort.descending",
+    "expected_expression": {
+      "type": "term",
+      "index": "stats.rotation",
+      "relation": ">=",
+      "value": "3"
+    },
+    "expected_sort": [{ "index": "stats.rotation", "modifiers": ["sort.descending"] }]
+  },
+  {
+    "name": "usage facet ranges use inclusive within bounds",
+    "source": "dc.date within \"1993 2018\" AND stats.copyCount within \"3 4\" sortBy stats.loanCount/sort.descending",
+    "builder": {
+      "advanced": {
+        "language": "",
+        "condition": "",
+        "publication_year_min": "1993",
+        "publication_year_max": "2018",
+        "copy_count_min": "3",
+        "copy_count_max": "4"
+      },
+      "sortBy": "loans",
+      "direction": "desc"
+    },
+    "expected_expression": {
+      "type": "boolean",
+      "operator": "and",
+      "left": {
+        "type": "term",
+        "index": "dc.date",
+        "relation": "within",
+        "value": "1993 2018"
+      },
+      "right": {
+        "type": "term",
+        "index": "stats.copyCount",
+        "relation": "within",
+        "value": "3 4"
+      }
+    },
+    "expected_sort": [{ "index": "stats.loanCount", "modifiers": ["sort.descending"] }]
+  },
+  {
+    "name": "usage facet single bound keeps comparison relation",
+    "source": "stats.copyCount >= \"3\"",
+    "builder": { "advanced": { "language": "", "condition": "", "copy_count_min": "3" } },
+    "expected_expression": {
+      "type": "term",
+      "index": "stats.copyCount",
+      "relation": ">=",
+      "value": "3"
+    }
+  }
+]

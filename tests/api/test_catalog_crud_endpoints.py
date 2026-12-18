@@ -10,6 +10,7 @@ from src.bcd_api.schemas.bibliographic_record import (
     BibliographicRecordCreate,
     BibliographicRecordUpdate,
 )
+from src.bcd_api.schemas.catalog import CatalogCqlSearchRequest
 from src.bcd_api.schemas.item import ItemCreate
 
 
@@ -120,8 +121,8 @@ def test_get_item_endpoint(monkeypatch):
     assert result.status == "available"
 
 
-def test_search_bibliographic_records_endpoint(monkeypatch):
-    """Test search_bibliographic_records endpoint."""
+def test_catalog_cql_search_endpoint(monkeypatch):
+    """Test the CQL catalog search response."""
     # Mock records returned by service
     mock_record = SimpleNamespace(
         id=42,
@@ -145,9 +146,8 @@ def test_search_bibliographic_records_endpoint(monkeypatch):
         cover_image=None,
     )
 
-    monkeypatch.setattr(
-        catalog.catalog_service, "search_bibliographic_records", lambda **kwargs: ([mock_record], 1)
-    )
+    search = MagicMock(return_value=([mock_record], 1))
+    monkeypatch.setattr(catalog.catalog_service, "search_catalog_cql", search)
 
     # Mock DB query
     mock_db = MagicMock()
@@ -168,8 +168,12 @@ def test_search_bibliographic_records_endpoint(monkeypatch):
         )
     ]
 
-    result = catalog.search_bibliographic_records(limit=50, offset=0, db=mock_db)
+    request = CatalogCqlSearchRequest(cql='dc.title = "Petit"', limit=50)
+    result = catalog.search_catalog_cql_endpoint(request=request, db=mock_db)
 
+    search.assert_called_once_with(
+        db=mock_db, cql='dc.title = "Petit"', limit=50, offset=0
+    )
     assert result.total == 1
     assert result.limit == 50
     assert len(result.items) == 1
@@ -177,8 +181,8 @@ def test_search_bibliographic_records_endpoint(monkeypatch):
     assert result.items[0]["first_item_id"] == "0001"
 
 
-def test_search_bibliographic_records_with_include_items_endpoint(monkeypatch):
-    """Test search_bibliographic_records endpoint with include_items=True."""
+def test_catalog_cql_search_with_include_items_endpoint(monkeypatch):
+    """Test CQL search with physical-copy details included."""
     # Mock records returned by service
     mock_record = SimpleNamespace(
         id=42,
@@ -202,9 +206,8 @@ def test_search_bibliographic_records_with_include_items_endpoint(monkeypatch):
         cover_image=None,
     )
 
-    monkeypatch.setattr(
-        catalog.catalog_service, "search_bibliographic_records", lambda **kwargs: ([mock_record], 1)
-    )
+    search = MagicMock(return_value=([mock_record], 1))
+    monkeypatch.setattr(catalog.catalog_service, "search_catalog_cql", search)
 
     # Mock DB query
     mock_db = MagicMock()
@@ -231,10 +234,14 @@ def test_search_bibliographic_records_with_include_items_endpoint(monkeypatch):
         mock_item
     ]
 
-    result = catalog.search_bibliographic_records(
-        limit=50, offset=0, include_items=True, db=mock_db
+    request = CatalogCqlSearchRequest(
+        cql='dc.title = "Petit"', limit=50, include_items=True
     )
+    result = catalog.search_catalog_cql_endpoint(request=request, db=mock_db)
 
+    search.assert_called_once_with(
+        db=mock_db, cql='dc.title = "Petit"', limit=50, offset=0
+    )
     assert result.total == 1
     assert len(result.items) == 1
     assert result.items[0]["title"] == "Le Petit Prince"

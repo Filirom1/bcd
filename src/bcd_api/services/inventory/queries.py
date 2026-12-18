@@ -5,6 +5,7 @@ from datetime import date, datetime, timezone
 from typing import Optional
 
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from ...models.bibliographic_record import BibliographicRecord
 from ...models.item import Item
@@ -37,6 +38,7 @@ def search_items(
     never_borrowed: Optional[bool] = None,
     no_limit: bool = False,
     loanable: Optional[bool] = None,
+    cql_filter: ColumnElement[bool] | None = None,
 ) -> dict:
     """
     Search items matching inventory criteria (rotation, last inventoried, condition, etc.).
@@ -61,6 +63,7 @@ def search_items(
         max_borrows=max_borrows,
         since_date=since_date,
         never_borrowed=never_borrowed,
+        cql_filter=cql_filter,
     )
 
     # Get total count before limit

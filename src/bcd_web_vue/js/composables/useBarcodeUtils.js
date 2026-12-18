@@ -4,9 +4,10 @@
  * Helper functions for working with barcodes and IDs
  */
 
-import { useBorrowerData } from './useBorrowerData.js';
-
 export function useBarcodeUtils() {
+
+    /** @param {string | null | undefined} prefix */
+    const barcodePrefixes = prefix => [...new Set(String(prefix || '').split(/\s+/).filter(Boolean))];
 
     /**
      * Strip barcode prefix from a barcode to get the ID
@@ -20,10 +21,11 @@ export function useBarcodeUtils() {
         }
 
         const trimmedBarcode = barcode.trim();
-        const trimmedPrefix = prefix.trim();
-
-        if (trimmedBarcode.startsWith(trimmedPrefix)) {
-            return trimmedBarcode.substring(trimmedPrefix.length);
+        const prefixes = barcodePrefixes(prefix).sort((left, right) => right.length - left.length);
+        const matchingPrefix = prefixes.find(value =>
+            trimmedBarcode.startsWith(value) && trimmedBarcode.length > value.length);
+        if (matchingPrefix) {
+            return trimmedBarcode.substring(matchingPrefix.length);
         }
 
         return trimmedBarcode;
@@ -40,8 +42,11 @@ export function useBarcodeUtils() {
             return id;
         }
 
-        return `${prefix.trim()}${id.trim()}`;
+        return `${barcodePrefixes(prefix)[0] || ''}${id.trim()}`;
     };
+
+    /** @param {string | null | undefined} prefix */
+    const primaryBarcodePrefix = prefix => barcodePrefixes(prefix)[0] || '';
 
     /**
      * Normalize input to ID (strip prefix if present)
@@ -81,6 +86,7 @@ export function useBarcodeUtils() {
     return {
         stripBarcodePrefix,
         addBarcodePrefix,
+        primaryBarcodePrefix,
         normalizeToId
     };
 }
