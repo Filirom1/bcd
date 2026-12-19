@@ -880,26 +880,58 @@ describe('CatalogPage', () => {
         const wrapper = mountCatalogPage();
         await flushPromises();
 
-        await wrapper.vm.handleExportCatalog();
+        wrapper.vm.handleExportCatalog();
+        expect(wrapper.vm.showCatalogExport).toBe(true);
+        expect(download).not.toHaveBeenCalled();
+
+        await wrapper.vm.handleCatalogExport({ format: 'csv', scope: 'all' });
         expect(download).toHaveBeenCalledWith('/catalog/export', 'catalog_export.csv', {}, {
-            headers: { Accept: 'text/csv' }
+            headers: { Accept: 'text/csv' },
+            returnHeaders: true
         });
+        expect(wrapper.vm.showCatalogExport).toBe(false);
         expect(wrapper.vm.exportLoading).toBe(false);
         expect(useNotification().notifications.value).toEqual([
             expect.objectContaining({ type: 'success', message: 'catalog.export_success' })
         ]);
 
+        download.mockResolvedValueOnce(new Headers({
+            'X-BCD-Skipped-Count': '1',
+            'X-BCD-Skipped-Samples': encodeURIComponent(JSON.stringify([
+                { record_id: 99, title: 'Skipped record' }
+            ]))
+        }));
+        await wrapper.vm.handleCatalogExport({ format: 'marc21', scope: 'all' });
+        expect(download).toHaveBeenLastCalledWith('/catalog/export?format=marc21', 'catalog_export_marc21.mrc', {}, {
+            headers: { Accept: 'application/marc' },
+            returnHeaders: true
+        });
+        expect(useNotification().notifications.value.at(-1)).toEqual(
+            expect.objectContaining({ type: 'warning', message: 'catalog.export_partial_warning' })
+        );
+
         wrapper.vm.handleToggleSelection(10);
-        await wrapper.vm.handleExportSelectedCatalog();
+        await wrapper.vm.handleCatalogExport({ format: 'csv', scope: 'selection' });
         expect(downloadPost).toHaveBeenCalledWith('/catalog/export/selected', {
             record_ids: [10]
-        }, 'catalog_export_selection.csv', {}, { headers: { Accept: 'text/csv' } });
+        }, 'catalog_export_selection.csv', {}, {
+            headers: { Accept: 'text/csv' },
+            returnHeaders: true
+        });
         expect(useNotification().notifications.value.at(-1)).toEqual(
             expect.objectContaining({ type: 'success', message: 'catalog.export_selection_success' })
         );
 
+        await wrapper.vm.handleCatalogExport({ format: 'unimarc', scope: 'selection' });
+        expect(downloadPost).toHaveBeenLastCalledWith('/catalog/export/selected?format=unimarc', {
+            record_ids: [10]
+        }, 'catalog_export_selection_unimarc.mrc', {}, {
+            headers: { Accept: 'application/marc' },
+            returnHeaders: true
+        });
+
         download.mockRejectedValueOnce(new Error('disk full'));
-        await wrapper.vm.handleExportCatalog();
+        await wrapper.vm.handleCatalogExport({ format: 'csv', scope: 'all' });
         expect(wrapper.vm.exportLoading).toBe(false);
         expect(useNotification().notifications.value.at(-1)).toEqual(
             expect.objectContaining({ type: 'error', message: 'disk full' })

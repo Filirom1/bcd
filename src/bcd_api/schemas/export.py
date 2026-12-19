@@ -79,6 +79,14 @@ class ExportFormat(str, Enum):
     BCD_BORROWER = "bcd_borrower"
 
 
+class CatalogExportFormat(str, Enum):
+    """Formats supported by the catalog export endpoints."""
+
+    CSV = "csv"
+    MARC21 = "marc21"
+    UNIMARC = "unimarc"
+
+
 class ImportError(BaseModel):
     """Individual import error for a specific row."""
 

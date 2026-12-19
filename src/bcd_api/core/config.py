@@ -2,6 +2,7 @@
 
 from typing import List, Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.shared.version import get_version
@@ -103,6 +104,11 @@ class Settings(BaseSettings):
 
     # Bounded preview endpoint deadline, independent of the progress-stream route.
     catalog_enrichment_preview_timeout_seconds: float = 30.0
+
+    # Target Koha values used in MARC item fields; item types may vary by medium.
+    koha_export_branch_code: str = "CPL"
+    koha_export_default_item_type: str = "BK"
+    koha_export_item_type_map: dict[str, str] = Field(default_factory=dict)
 
     # BNF API
     bnf_api_url: str = "https://catalogue.bnf.fr/api/SRU"

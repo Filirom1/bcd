@@ -307,10 +307,12 @@ describe('ApiClient', () => {
 
     it('download helper performs GET request and triggers downloadBlob', async () => {
         const mockBlob = new Blob(['csv data'], { type: 'text/csv' });
+        const responseHeaders = new Headers({ 'X-BCD-Skipped-Count': '2' });
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            blob: async () => mockBlob
+            blob: async () => mockBlob,
+            headers: responseHeaders
         });
         vi.stubGlobal('fetch', fetchMock);
 
@@ -335,8 +337,11 @@ describe('ApiClient', () => {
 
         const client = new ApiClient();
         vi.useFakeTimers();
-        await client.download('/export', 'test.csv', { query: 'test' });
+        const headers = await client.download('/export', 'test.csv', { query: 'test' }, {
+            returnHeaders: true
+        });
         await vi.runAllTimersAsync();
+        expect(headers.get('X-BCD-Skipped-Count')).toBe('2');
 
         const [url, options] = fetchMock.mock.calls[0];
         const parsedUrl = new URL(url);
@@ -353,10 +358,12 @@ describe('ApiClient', () => {
 
     it('downloadPost helper performs POST request and triggers downloadBlob', async () => {
         const mockBlob = new Blob(['csv data'], { type: 'text/csv' });
+        const responseHeaders = new Headers({ 'X-BCD-Skipped-Count': '1' });
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            blob: async () => mockBlob
+            blob: async () => mockBlob,
+            headers: responseHeaders
         });
         vi.stubGlobal('fetch', fetchMock);
 
@@ -381,8 +388,11 @@ describe('ApiClient', () => {
 
         const client = new ApiClient();
         vi.useFakeTimers();
-        await client.downloadPost('/export', { ids: [1, 2] }, 'test.csv');
+        const headers = await client.downloadPost('/export', { ids: [1, 2] }, 'test.csv', {}, {
+            returnHeaders: true
+        });
         await vi.runAllTimersAsync();
+        expect(headers.get('X-BCD-Skipped-Count')).toBe('1');
 
         const [url, options] = fetchMock.mock.calls[0];
         const parsedUrl = new URL(url);

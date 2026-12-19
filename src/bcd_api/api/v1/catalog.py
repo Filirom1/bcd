@@ -8,6 +8,7 @@ import json
 import logging
 from datetime import datetime
 from typing import Optional
+from urllib.parse import quote
 
 from fastapi import (
     APIRouter,
@@ -42,7 +43,7 @@ from ...schemas.bibliographic_record import (
 from ...schemas.catalog import CatalogCqlSearchRequest, CatalogCqlTranslateRequest
 from ...schemas.cataloging import ExternalSourceTestRequest, NoticeLookupRequest
 from ...schemas.common import PaginatedResponse
-from ...schemas.export import CatalogExportSelectionRequest
+from ...schemas.export import CatalogExportFormat, CatalogExportSelectionRequest
 from ...schemas.item import (
     AvailableIDsResponse,
     ItemCreate,
@@ -761,58 +762,88 @@ async def import_catalog(
 
 
 @router.get("/export")
-def export_catalog(db: Session = Depends(get_db)):
+def export_catalog(
+    format: CatalogExportFormat = CatalogExportFormat.CSV,
+    db: Session = Depends(get_db),
+):
     """
-    Export entire catalog to Dublin Core CSV format.
+    Export the entire catalog as CSV, MARC21, or UNIMARC.
 
-    Generates a CSV file with bibliographic records and items.
-    - One row per item (physical copy)
-    - Records without items generate one row with empty item fields
-    - UTF-8 encoding for French character support
-    - Dublin Core standard column names (dc.title, dc.creator, etc.)
-
-    **Returns:**
-    - CSV file download with timestamped filename
-    - Content-Type: text/csv; charset=utf-8
-
-    **Limitations:**
-    - Maximum 10,000 rows per export
-    - Use filtering or batching for larger catalogs
-
-    **Example CSV columns:**
-    ```
-    dc.title,dc.identifier,dc.creator,dc.publisher,dc.type,bcd.barcode,bcd.callNumber
-    ```
+    CSV retains one row per item; MARC exports one ISO 2709 record per notice,
+    with Koha item fields for each copy. The format query defaults to CSV.
     """
-    return _export_catalog_csv(db)
+    return _export_catalog(db, format=format)
 
 
 @router.post("/export/selected")
-def export_selected_catalog(request: CatalogExportSelectionRequest, db: Session = Depends(get_db)):
+def export_selected_catalog(
+    request: CatalogExportSelectionRequest,
+    format: CatalogExportFormat = CatalogExportFormat.CSV,
+    db: Session = Depends(get_db),
+):
     """Export all copies belonging to the selected bibliographic records."""
-    return _export_catalog_csv(db, request.record_ids, selected=True)
+    return _export_catalog(db, request.record_ids, selected=True, format=format)
 
 
-def _export_catalog_csv(db: Session, record_ids: list[int] | None = None, selected=False):
+def _export_catalog(
+    db: Session,
+    record_ids: list[int] | None = None,
+    selected: bool = False,
+    format: CatalogExportFormat = CatalogExportFormat.CSV,
+):
     try:
         export_service = ExportService(db)
-        if record_ids is None:
-            csv_content, record_count, item_count = export_service.export_catalog_to_csv()
+        if format == CatalogExportFormat.CSV:
+            content, record_count, item_count = export_service.export_catalog_to_csv(record_ids)
+            extension = "csv"
+            media_type = "text/csv; charset=utf-8"
+            content_bytes = content.encode("utf-8")
         else:
-            csv_content, record_count, item_count = export_service.export_catalog_to_csv(record_ids)
+            content_bytes, record_count, item_count, skipped_records = (
+                export_service.export_catalog_to_marc(record_ids, format.value)
+            )
+            if not record_count and skipped_records:
+                details = "; ".join(
+                    f"{issue.record_id}: {issue.title}" for issue in skipped_records[:5]
+                )
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"No valid MARC records could be exported. "
+                        f"{len(skipped_records)} record(s) were skipped: {details}"
+                    ),
+                )
+            extension = "mrc"
+            media_type = "application/marc"
 
         timestamp = datetime.now().strftime("%Y-%m-%d")
-        filename = f"catalog_export{'_selection' if selected else ''}_{timestamp}.csv"
+        selection_suffix = "_selection" if selected else ""
+        format_suffix = "" if format == CatalogExportFormat.CSV else f"_{format.value}"
+        filename = f"catalog_export{selection_suffix}{format_suffix}_{timestamp}.{extension}"
+        headers = {
+            "Content-Disposition": f"attachment; filename={filename}",
+            "X-Record-Count": str(record_count),
+            "X-Item-Count": str(item_count),
+        }
+        if format != CatalogExportFormat.CSV and skipped_records:
+            samples = [
+                {"record_id": issue.record_id, "title": issue.title}
+                for issue in skipped_records[:5]
+            ]
+            headers.update(
+                {
+                    "X-BCD-Skipped-Count": str(len(skipped_records)),
+                    "X-BCD-Skipped-Samples": quote(json.dumps(samples, ensure_ascii=True), safe=""),
+                }
+            )
         return Response(
-            content=csv_content.encode("utf-8"),
-            media_type="text/csv; charset=utf-8",
-            headers={
-                "Content-Disposition": f"attachment; filename={filename}",
-                "X-Record-Count": str(record_count),
-                "X-Item-Count": str(item_count),
-            },
+            content=content_bytes,
+            media_type=media_type,
+            headers=headers,
         )
 
+    except HTTPException:
+        raise
     except ExportTooLargeException as e:
         logger.warning(f"Export too large: {e.context}")
         raise HTTPException(status_code=400, detail=e.detail)

@@ -64,6 +64,7 @@ import { downloadBlob } from '../utils/download.js';
 /**
  * @typedef {Object} RequestOptions
  * @property {'json'|'blob'|'text'|'arraybuffer'} [responseType]
+ * @property {boolean} [returnHeaders] - Include response headers with binary response data
  * @property {boolean} [skipGlobalLoading]
  * @property {HeadersInit} [headers]
  */
@@ -167,7 +168,12 @@ export class ApiClient {
 
         try {
             // Extract custom fetch options, excluding client-specific options
-            const { responseType = 'json', skipGlobalLoading: _, ...fetchOptions } = options;
+            const {
+                responseType = 'json',
+                returnHeaders = false,
+                skipGlobalLoading: _,
+                ...fetchOptions
+            } = options;
 
             // Merge default headers with any custom headers
             const requestHeaders = this._getHeaders(isFormData);
@@ -199,7 +205,8 @@ export class ApiClient {
 
             // Parse response based on requested responseType
             if (responseType === 'blob') {
-                return await response.blob();
+                const blob = await response.blob();
+                return returnHeaders ? { blob, headers: response.headers } : blob;
             }
             if (responseType === 'text') {
                 return await response.text();
@@ -419,8 +426,15 @@ export class ApiClient {
      * @returns {Promise<void>}
      */
     async download(endpoint, filename, params = {}, options = {}) {
-        const blob = await this.get(endpoint, params, { ...options, responseType: 'blob' });
+        const { returnHeaders = false, ...requestOptions } = options;
+        const response = await this.get(endpoint, params, {
+            ...requestOptions,
+            responseType: 'blob',
+            returnHeaders
+        });
+        const blob = returnHeaders ? response.blob : response;
         downloadBlob(blob, filename);
+        return returnHeaders ? response.headers : undefined;
     }
 
     /**
@@ -433,8 +447,15 @@ export class ApiClient {
      * @returns {Promise<void>}
      */
     async downloadPost(endpoint, data, filename, params = {}, options = {}) {
-        const blob = await this.post(endpoint, data, params, { ...options, responseType: 'blob' });
+        const { returnHeaders = false, ...requestOptions } = options;
+        const response = await this.post(endpoint, data, params, {
+            ...requestOptions,
+            responseType: 'blob',
+            returnHeaders
+        });
+        const blob = returnHeaders ? response.blob : response;
         downloadBlob(blob, filename);
+        return returnHeaders ? response.headers : undefined;
     }
 }
 

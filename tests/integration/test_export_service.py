@@ -2,14 +2,29 @@
 
 import csv
 import json
+from datetime import date
 from io import StringIO
 
 import pytest
+from marc_records.marc import parse_iso2709_record
 
+from src.bcd_api.core.config import settings
 from src.bcd_api.core.exceptions import ExportTooLargeException
 from src.bcd_api.models.bibliographic_record import BibliographicRecord
 from src.bcd_api.models.item import Item
 from src.bcd_api.services.export_service import MAX_EXPORT_ROWS, ExportService
+
+
+def _parse_marc_stream(content: bytes):
+    records = []
+    offset = 0
+    while offset < len(content):
+        record_length = int(content[offset : offset + 5])
+        assert record_length > 0
+        records.append(parse_iso2709_record(content[offset : offset + record_length]))
+        offset += record_length
+    assert offset == len(content)
+    return records
 
 
 class TestExportService:
@@ -99,6 +114,297 @@ class TestExportService:
         assert [row["dc.title"] for row in rows] == ["Selected"]
         assert [row["bcd.barcode"] for row in rows] == [".SEL001"]
 
+    def test_export_marc21_preserves_utf8_and_repeated_item_data(self, db_session):
+        record = BibliographicRecord(
+            title="L'Été à Paris",
+            subtitle="Une histoire",
+            isbn="isbn:9782070612758",
+            authors=json.dumps(["Saint-Exupéry, Antoine de", "Second Auteur"]),
+            illustrators=json.dumps(["Illustrateur"]),
+            publisher="Éditions Gallimard",
+            publication_year=1943,
+            language="fr",
+            country_code="FR",
+            binding_type="hardcover",
+            level="CE2",
+            dewey_number="843",
+            target_audience="child",
+            keywords=json.dumps(["été", "français"]),
+            description="Résumé français",
+            medium_type="Livre",
+            has_illustrations=True,
+            page_count=128,
+            physical_size="21 cm",
+            dimensions="21 x 29 cm",
+        )
+        db_session.add(record)
+        db_session.flush()
+        db_session.add_all(
+            [
+                Item(
+                    item_id="MARC001",
+                    bibliographic_record_id=record.id,
+                    call_number="843 SAI",
+                    shelf_location="ROMANS",
+                    acquisition_date=date(2024, 1, 15),
+                    loanable=False,
+                    funding_source="Budget 2024-2025",
+                ),
+                Item(
+                    item_id="MARC002",
+                    bibliographic_record_id=record.id,
+                    call_number="843 SAI",
+                    loanable=True,
+                ),
+            ]
+        )
+        db_session.commit()
+
+        content, record_count, item_count, skipped = ExportService(
+            db_session
+        ).export_catalog_to_marc([record.id], "marc21")
+        parsed = parse_iso2709_record(content)
+
+        assert record_count == 1
+        assert item_count == 2
+        assert skipped == []
+        assert parsed.leader[9] == "a"
+        assert parsed.leader[18] == "c"
+        assert parsed.control_fields["008"][35:38] == "fre"
+        assert parsed.control_fields["008"][15:18] == "fr "
+        assert parsed.text_first("245", "a") == "L'Été à Paris"
+        assert parsed.text_first("264", "b") == "Éditions Gallimard"
+        assert parsed.values("521", "a") == ("CE2", "child")
+        assert parsed.values("300", "a") == ("128 pages",)
+        assert parsed.text_first("300", "b") == "ill."
+        assert parsed.values("300", "c") == ("21 cm", "21 x 29 cm")
+        assert parsed.text_first("563", "a") == "hardcover"
+        audience_fields = [field for field in parsed.fields if field.tag == "521"]
+        assert [field.indicators for field in audience_fields] == ["0 ", "  "]
+        assert parsed.values("952", "p") == (".MARC001", ".MARC002")
+        assert parsed.values("952", "c") == ("ROMANS",)
+        assert parsed.values("952", "d") == ("2024-01-15",)
+        assert parsed.values("952", "o") == ("843 SAI", "843 SAI")
+        assert parsed.values("952", "y") == ("BK", "BK")
+        assert parsed.values("952", "7") == ("1", "0")
+        assert parsed.values("952", "x") == ("Funding source: Budget 2024-2025",)
+        assert parsed.values("952", "z") == ()
+
+    def test_export_unimarc_uses_koha_995_barcode_and_call_number(self, db_session):
+        record = BibliographicRecord(
+            title="Le Petit Prince",
+            medium_type="Livre",
+            publication_year=1943,
+            language="fre",
+            country_code="fr",
+            level="CE2",
+            target_audience="child",
+            binding_type="paperback",
+            authors=json.dumps(["Saint-Exupéry, Antoine de", "Second Auteur"]),
+            illustrators=json.dumps(["Illustrateur"]),
+            has_illustrations=True,
+            page_count=128,
+            physical_size="21 cm",
+            dimensions="21 x 29 cm",
+        )
+        db_session.add(record)
+        db_session.flush()
+        db_session.add(
+            Item(
+                item_id="UNI001",
+                bibliographic_record_id=record.id,
+                call_number="843 SAI",
+                shelf_location="ROMANS",
+                acquisition_date=date(2024, 1, 15),
+                loanable=False,
+                funding_source="Budget 2024-2025",
+            )
+        )
+        db_session.commit()
+
+        content, record_count, item_count, skipped = ExportService(
+            db_session
+        ).export_catalog_to_marc([record.id], "unimarc")
+        parsed = parse_iso2709_record(content)
+
+        assert record_count == 1
+        assert item_count == 1
+        assert skipped == []
+        assert parsed.leader[9] == "a"
+        assert len(parsed.first("100", "a")) == 36
+        assert parsed.first("100", "a")[8] == "d"
+        assert parsed.first("100", "a")[9:13] == "1943"
+        assert parsed.first("100", "a")[22:25] == "fre"
+        assert parsed.first("100", "a")[26:30] == "50  "
+        assert parsed.text_first("200", "a") == "Le Petit Prince"
+        assert parsed.values("102", "a") == ("FR",)
+        assert parsed.values("333", "a") == ("child", "CE2")
+        assert parsed.text_first("300", "a") == "paperback"
+        assert parsed.values("608", "a") == ("Livre",)
+        assert parsed.values("215", "a") == ("128 p.",)
+        assert parsed.text_first("215", "c") == "ill."
+        assert parsed.values("215", "d") == ("21 cm", "21 x 29 cm")
+        assert parsed.values("700", "4") == ("070",)
+        assert parsed.values("701", "4") == ("070",)
+        assert parsed.values("702", "4") == ("440",)
+        assert parsed.values("995", "f") == (".UNI001",)
+        assert parsed.values("995", "e") == ("ROMANS",)
+        assert parsed.values("995", "5") == ("2024-01-15",)
+        assert parsed.values("995", "k") == ("843 SAI",)
+        assert parsed.values("995", "r") == ("BK",)
+        assert parsed.values("995", "o") == ("1",)
+        assert parsed.values("995", "z") == ("Funding source: Budget 2024-2025",)
+        assert parsed.values("995", "u") == ()
+
+    @pytest.mark.parametrize(
+        ("country_code", "marc_code"),
+        [
+            ("ES", "sp "),
+            ("GB", "xxk"),
+            ("CH", "sz "),
+            ("DE", "gw "),
+            ("US", "xxu"),
+            ("ZZ", "xx "),
+        ],
+    )
+    def test_marc21_maps_iso_country_codes(self, db_session, country_code, marc_code):
+        record = BibliographicRecord(
+            title=f"Country {country_code}",
+            medium_type="Livre",
+            country_code=country_code,
+        )
+        db_session.add(record)
+        db_session.commit()
+
+        content, _, _, _ = ExportService(db_session).export_catalog_to_marc([record.id], "marc21")
+        parsed = parse_iso2709_record(content)
+
+        assert parsed.control_fields["008"][15:18] == marc_code
+
+    @pytest.mark.parametrize(
+        ("language", "marc_code"),
+        [("ar", "ara"), ("fr_FR", "fre"), ("deu", "ger")],
+    )
+    def test_marc_export_normalizes_language_codes(self, db_session, language, marc_code):
+        record = BibliographicRecord(
+            title=f"Language {language}",
+            medium_type="Livre",
+            language=language,
+        )
+        db_session.add(record)
+        db_session.commit()
+
+        for export_format in ("marc21", "unimarc"):
+            content, _, _, _ = ExportService(db_session).export_catalog_to_marc(
+                [record.id], export_format
+            )
+            parsed = parse_iso2709_record(content)
+            if export_format == "marc21":
+                assert parsed.control_fields["008"][35:38] == marc_code
+                assert parsed.values("041", "a") == (marc_code,)
+            else:
+                assert parsed.values("101", "a") == (marc_code,)
+
+    def test_marc_leaders_identify_serials_and_audiovisual_items(self, db_session):
+        serial = BibliographicRecord(
+            title="School periodical",
+            isbn="issn:1234-5678",
+            medium_type="Périodique",
+        )
+        video = BibliographicRecord(title="School video", medium_type="DVD Vidéo")
+        db_session.add_all([serial, video])
+        db_session.commit()
+
+        for export_format in ("marc21", "unimarc"):
+            for record, record_type, level in ((serial, "a", "s"), (video, "g", "m")):
+                content, _, _, _ = ExportService(db_session).export_catalog_to_marc(
+                    [record.id], export_format
+                )
+                parsed = parse_iso2709_record(content)
+                assert parsed.leader[6:8] == f"{record_type}{level}"
+                if record is video and export_format == "marc21":
+                    assert parsed.control_fields["008"][6] == "n"
+                    assert parsed.control_fields["008"][7:11] == "uuuu"
+                if record is video and export_format == "unimarc":
+                    assert parsed.first("100", "a")[8] == "u"
+
+    def test_marc_export_uses_configured_koha_branch_and_medium_item_type(
+        self, db_session, monkeypatch
+    ):
+        monkeypatch.setattr(settings, "koha_export_branch_code", "TEST")
+        monkeypatch.setattr(settings, "koha_export_default_item_type", "DEFAULT")
+        monkeypatch.setattr(settings, "koha_export_item_type_map", {"DVD Vidéo": "VIDEO"})
+        record = BibliographicRecord(title="Configured video", medium_type="dvd vidéo")
+        db_session.add(record)
+        db_session.flush()
+        db_session.add(Item(item_id="VID001", bibliographic_record_id=record.id, loanable=True))
+        db_session.commit()
+
+        for export_format, tag, branch_codes, item_type_code in (
+            ("marc21", "952", ("a", "b"), "y"),
+            ("unimarc", "995", ("b", "c"), "r"),
+        ):
+            content, _, _, _ = ExportService(db_session).export_catalog_to_marc(
+                [record.id], export_format
+            )
+            parsed = parse_iso2709_record(content)
+            assert parsed.values(tag, branch_codes[0]) == ("TEST",)
+            assert parsed.values(tag, branch_codes[1]) == ("TEST",)
+            assert parsed.values(tag, item_type_code) == ("VIDEO",)
+
+    def test_empty_identifier_prefix_does_not_create_empty_marc_field(self, db_session):
+        record = BibliographicRecord(title="Empty identifier", isbn="isbn:", medium_type="Livre")
+        db_session.add(record)
+        db_session.commit()
+
+        for export_format, identifier_tag in (("marc21", "020"), ("unimarc", "010")):
+            content, _, _, _ = ExportService(db_session).export_catalog_to_marc(
+                [record.id], export_format
+            )
+            parsed = parse_iso2709_record(content)
+            assert not any(field.tag == identifier_tag for field in parsed.fields)
+
+    def test_marc_export_splits_multiple_records_and_reports_invalid_records(self, db_session):
+        first = BibliographicRecord(title="First valid record", medium_type="Livre")
+        oversized = BibliographicRecord(
+            title="Oversized description",
+            medium_type="Livre",
+            description="x" * 10_000,
+        )
+        delimiter = BibliographicRecord(
+            title="Reserved delimiter",
+            medium_type="Livre",
+            description="invalid\x1dcontent",
+        )
+        invalid_year = BibliographicRecord(
+            title="Invalid year", medium_type="Livre", publication_year=10000
+        )
+        last = BibliographicRecord(title="Last valid record", medium_type="Livre")
+        db_session.add_all([first, oversized, delimiter, invalid_year, last])
+        db_session.commit()
+
+        content, record_count, item_count, skipped = ExportService(
+            db_session
+        ).export_catalog_to_marc(format="marc21")
+        parsed_records = _parse_marc_stream(content)
+
+        assert record_count == 2
+        assert item_count == 0
+        assert [parsed.text_first("245", "a") for parsed in parsed_records] == [
+            "First valid record",
+            "Last valid record",
+        ]
+        assert [issue.record_id for issue in skipped] == [
+            oversized.id,
+            delimiter.id,
+            invalid_year.id,
+        ]
+        assert [issue.title for issue in skipped] == [
+            "Oversized description",
+            "Reserved delimiter",
+            "Invalid year",
+        ]
+
     def test_export_with_missing_optional_fields(self, db_session):
         """Export should handle missing optional fields gracefully."""
         # Arrange
@@ -176,8 +482,6 @@ class TestExportService:
         )
         db_session.add(record)
         db_session.flush()
-
-        from datetime import date
 
         item = Item(
             item_id="787",

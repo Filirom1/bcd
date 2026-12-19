@@ -26,6 +26,7 @@ import CqlQueryEditor from '../components/reports/CqlQueryEditor.js';
 import AdvancedFilters from '../components/catalog/AdvancedFilters.js';
 import SearchResults from '../components/catalog/SearchResults.js';
 import CatalogImport from '../components/catalog/CatalogImport.js';
+import CatalogExport from '../components/catalog/CatalogExport.js';
 import { useGlobalModal } from '../composables/useGlobalModal.js';
 import AdminDropdown from '../components/admin/AdminDropdown.js';
 import Pagination from '../components/ui/Pagination.js';
@@ -78,6 +79,7 @@ export default defineComponent({
         AdvancedFilters,
         SearchResults,
         CatalogImport,
+        CatalogExport,
         AdminDropdown,
         Pagination,
         Modal,
@@ -953,40 +955,86 @@ export default defineComponent({
         // Export state
         const exportLoading = ref(false);
 
-        /**
-         * Export catalog to CSV
-         */
-        const handleExportCatalog = async () => {
+        /** Download a catalog export in the chosen format. */
+        const exportFormats = {
+            csv: { extension: 'csv', accept: 'text/csv' },
+            marc21: { extension: 'mrc', accept: 'application/marc' },
+            unimarc: { extension: 'mrc', accept: 'application/marc' }
+        };
+
+        const notifyCatalogExportResult = (headers, recordIds) => {
+            const skippedCount = Number(headers?.get?.('X-BCD-Skipped-Count') || 0);
+            if (!Number.isInteger(skippedCount) || skippedCount <= 0) {
+                success(t(recordIds ? 'catalog.export_selection_success' : 'catalog.export_success', {
+                    count: recordIds?.length
+                }));
+                return;
+            }
+
+            let samples = [];
+            const encodedSamples = headers.get('X-BCD-Skipped-Samples');
+            if (encodedSamples) {
+                try {
+                    samples = JSON.parse(decodeURIComponent(encodedSamples));
+                } catch (err) {
+                    console.error('Failed to parse skipped MARC export records:', err);
+                }
+            }
+            const recordLabels = samples
+                .map(({ record_id, title }) => `${record_id}: ${title}`)
+                .join(', ');
+            warning(t('catalog.export_partial_warning', {
+                count: skippedCount,
+                records: recordLabels || t('catalog.export_partial_no_samples')
+            }));
+        };
+
+        const downloadCatalogExport = async (format, recordIds = null) => {
+            exportLoading.value = true;
             try {
-                exportLoading.value = true;
-                await apiClient.download('/catalog/export', 'catalog_export.csv', {}, {
-                    headers: { 'Accept': 'text/csv' }
-                });
-                success(t('catalog.export_success'));
+                const options = exportFormats[format];
+                if (!options) throw new Error(`Unsupported catalog export format: ${format}`);
+                const query = format === 'csv' ? '' : `?format=${format}`;
+                const formatSuffix = format === 'csv' ? '' : `_${format}`;
+                const filename = `catalog_export${recordIds ? '_selection' : ''}${formatSuffix}.${options.extension}`;
+                if (recordIds !== null) {
+                    const headers = await apiClient.downloadPost(
+                        `/catalog/export/selected${query}`,
+                        { record_ids: recordIds },
+                        filename,
+                        {},
+                        { headers: { 'Accept': options.accept }, returnHeaders: true }
+                    );
+                    notifyCatalogExportResult(headers, recordIds);
+                } else {
+                    const headers = await apiClient.download(`/catalog/export${query}`, filename, {}, {
+                        headers: { 'Accept': options.accept },
+                        returnHeaders: true
+                    });
+                    notifyCatalogExportResult(headers, recordIds);
+                }
             } catch (err) {
-                console.error('Export failed:', err);
+                console.error(recordIds ? 'Selected catalog export failed:' : 'Export failed:', err);
                 showError(getLocalizedErrorMessage(err, t, 'catalog.export_failed'));
             } finally {
                 exportLoading.value = false;
             }
         };
 
-        const handleExportSelectedCatalog = async () => {
+        const showCatalogExport = ref(false);
+        const handleExportCatalog = () => { showCatalogExport.value = true; };
+
+        const handleExportSelectedCatalog = async (format = 'csv') => {
             const recordIds = [...selectedIds.value].map(Number).filter(id => Number.isInteger(id) && id > 0);
             if (!recordIds.length) return;
 
-            try {
-                exportLoading.value = true;
-                await apiClient.downloadPost('/catalog/export/selected', { record_ids: recordIds }, 'catalog_export_selection.csv', {}, {
-                    headers: { 'Accept': 'text/csv' }
-                });
-                success(t('catalog.export_selection_success', { count: recordIds.length }));
-            } catch (err) {
-                console.error('Selected catalog export failed:', err);
-                showError(getLocalizedErrorMessage(err, t, 'catalog.export_failed'));
-            } finally {
-                exportLoading.value = false;
-            }
+            return downloadCatalogExport(format, recordIds);
+        };
+
+        const handleCatalogExport = ({ format, scope }) => {
+            showCatalogExport.value = false;
+            if (scope === 'selection') return handleExportSelectedCatalog(format);
+            return downloadCatalogExport(format);
         };
 
         // Handle print item labels (from admin dropdown) in a separate tab,
@@ -1027,8 +1075,9 @@ export default defineComponent({
             handleFilter,
             clearSearch,
             handleExportCatalog,
-            handleExportSelectedCatalog,
+            handleCatalogExport,
             handlePrintLabels,
+            showCatalogExport,
             showCatalogImport,
             handleImportClick,
             handleBulkEdit,
@@ -1119,7 +1168,6 @@ export default defineComponent({
                         page="catalog"
                         @import="handleImportClick"
                         @export="handleExportCatalog"
-                        @export-selected="handleExportSelectedCatalog"
                         @bulk-edit="handleBulkEdit"
                         @edit-selected="handleEditSelected"
                         @merge-records="handleMergeRecords"
@@ -1233,6 +1281,13 @@ export default defineComponent({
                 :show="showCatalogImport"
                 @close="showCatalogImport = false"
                 @import-complete="handleCatalogImportComplete"
+            />
+
+            <catalog-export
+                :show="showCatalogExport"
+                :selected-count="selectedCount"
+                @close="showCatalogExport = false"
+                @export="handleCatalogExport"
             />
 
             <!-- Bulk Edit Modal -->

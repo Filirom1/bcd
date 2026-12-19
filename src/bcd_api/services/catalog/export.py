@@ -5,11 +5,13 @@ Service for exporting catalog records to Dublin Core CSV format.
 
 import csv
 import logging
+from dataclasses import dataclass
 from io import StringIO
 from typing import List, Tuple
 
 from sqlalchemy.orm import Session, joinedload
 
+from src.bcd_api.core.config import settings
 from src.bcd_api.core.exceptions import ExportFailedException, ExportTooLargeException
 from src.bcd_api.models.bibliographic_record import BibliographicRecord
 from src.bcd_api.models.item import Item
@@ -18,6 +20,7 @@ from src.bcd_api.utils.serialization import deserialize_json_list
 
 from ._validation import primary_item_barcode_prefix
 from .import_ import DublinCoreColumns
+from .marc_export import encode_marc21_record, encode_unimarc_record
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +28,15 @@ logger = logging.getLogger(__name__)
 MAX_EXPORT_ROWS = 10000
 
 
+@dataclass(frozen=True)
+class MarcExportWarning:
+    record_id: int
+    title: str
+    reason: str
+
+
 class ExportService:
-    """Service for exporting catalog to CSV."""
+    """Service for exporting catalog to CSV, MARC21, or UNIMARC."""
 
     def __init__(self, db: Session):
         """Initialize export service.
@@ -57,19 +67,7 @@ class ExportService:
             ExportFailedException: If export operation fails
         """
         try:
-            # Load selected records and all their items, or the complete catalog.
-            query = self.db.query(BibliographicRecord).options(
-                joinedload(BibliographicRecord.items)
-            )
-            if record_ids is not None:
-                query = query.filter(BibliographicRecord.id.in_(set(record_ids)))
-            records = query.all()
-
-            # Count total rows (items) for validation
-            total_items = sum(len(record.items) if record.items else 1 for record in records)
-
-            if total_items > MAX_EXPORT_ROWS:
-                raise ExportTooLargeException(record_count=total_items, limit=MAX_EXPORT_ROWS)
+            records = self._load_export_records(record_ids)
 
             # Generate CSV
             output = StringIO()
@@ -109,6 +107,75 @@ class ExportService:
             raise ExportFailedException(
                 reason=str(e), details={"error_type": type(e).__name__}
             ) from e
+
+    def export_catalog_to_marc(
+        self, record_ids: List[int] | None = None, format: str = "marc21"
+    ) -> Tuple[bytes, int, int, list[MarcExportWarning]]:
+        """Export bibliographic records and their copies as ISO 2709 MARC."""
+        try:
+            records = self._load_export_records(record_ids)
+
+            if format == "marc21":
+                encoder = encode_marc21_record
+            elif format == "unimarc":
+                encoder = encode_unimarc_record
+            else:
+                raise ValueError(f"Unsupported MARC export format: {format}")
+
+            chunks = []
+            skipped_records = []
+            item_count = 0
+            for record in records:
+                try:
+                    chunk = encoder(
+                        record,
+                        record.items,
+                        self.item_barcode_prefix,
+                        branch_code=settings.koha_export_branch_code,
+                        default_item_type=settings.koha_export_default_item_type,
+                        item_type_map=settings.koha_export_item_type_map,
+                    )
+                except ValueError as exc:
+                    issue = MarcExportWarning(record.id, record.title, str(exc))
+                    skipped_records.append(issue)
+                    logger.warning(
+                        "Skipping invalid MARC record ID=%s title=%r: %s",
+                        issue.record_id,
+                        issue.title,
+                        issue.reason,
+                    )
+                    continue
+                chunks.append(chunk)
+                item_count += len(record.items)
+
+            logger.info(
+                "MARC export complete (%s): %s records, %s items, %s skipped",
+                format,
+                len(chunks),
+                item_count,
+                len(skipped_records),
+            )
+            return b"".join(chunks), len(chunks), item_count, skipped_records
+        except ExportFailedException:
+            raise
+        except ExportTooLargeException:
+            raise
+        except Exception as e:
+            logger.exception("Catalog MARC export failed")
+            raise ExportFailedException(
+                reason=str(e), details={"error_type": type(e).__name__}
+            ) from e
+
+    def _load_export_records(self, record_ids: List[int] | None) -> list[BibliographicRecord]:
+        """Load catalog records and enforce the shared export row limit."""
+        query = self.db.query(BibliographicRecord).options(joinedload(BibliographicRecord.items))
+        if record_ids is not None:
+            query = query.filter(BibliographicRecord.id.in_(set(record_ids)))
+        records = query.all()
+        row_count = sum(len(record.items) if record.items else 1 for record in records)
+        if row_count > MAX_EXPORT_ROWS:
+            raise ExportTooLargeException(record_count=row_count, limit=MAX_EXPORT_ROWS)
+        return records
 
     def _get_csv_fieldnames(self) -> List[str]:
         """Return canonical Dublin Core and BCD CQL metadata columns."""

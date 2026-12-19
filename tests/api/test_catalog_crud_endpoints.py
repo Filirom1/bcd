@@ -1,7 +1,10 @@
+import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+from urllib.parse import unquote
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from src.bcd_api.api.v1 import catalog
@@ -11,6 +14,7 @@ from src.bcd_api.schemas.bibliographic_record import (
     BibliographicRecordUpdate,
 )
 from src.bcd_api.schemas.catalog import CatalogCqlSearchRequest
+from src.bcd_api.schemas.export import CatalogExportFormat
 from src.bcd_api.schemas.item import ItemCreate
 
 
@@ -171,9 +175,7 @@ def test_catalog_cql_search_endpoint(monkeypatch):
     request = CatalogCqlSearchRequest(cql='dc.title = "Petit"', limit=50)
     result = catalog.search_catalog_cql_endpoint(request=request, db=mock_db)
 
-    search.assert_called_once_with(
-        db=mock_db, cql='dc.title = "Petit"', limit=50, offset=0
-    )
+    search.assert_called_once_with(db=mock_db, cql='dc.title = "Petit"', limit=50, offset=0)
     assert result.total == 1
     assert result.limit == 50
     assert len(result.items) == 1
@@ -234,14 +236,10 @@ def test_catalog_cql_search_with_include_items_endpoint(monkeypatch):
         mock_item
     ]
 
-    request = CatalogCqlSearchRequest(
-        cql='dc.title = "Petit"', limit=50, include_items=True
-    )
+    request = CatalogCqlSearchRequest(cql='dc.title = "Petit"', limit=50, include_items=True)
     result = catalog.search_catalog_cql_endpoint(request=request, db=mock_db)
 
-    search.assert_called_once_with(
-        db=mock_db, cql='dc.title = "Petit"', limit=50, offset=0
-    )
+    search.assert_called_once_with(db=mock_db, cql='dc.title = "Petit"', limit=50, offset=0)
     assert result.total == 1
     assert len(result.items) == 1
     assert result.items[0]["title"] == "Le Petit Prince"
@@ -298,6 +296,72 @@ def test_export_selected_catalog_endpoint(monkeypatch):
     assert result.status_code == 200
     assert "_selection_" in result.headers["Content-Disposition"]
     assert b"Selected" in result.body
+
+
+def test_export_catalog_marc21_returns_iso2709_download(monkeypatch):
+    mock_export_service = MagicMock()
+    mock_export_service.export_catalog_to_marc.return_value = (b"MARC", 1, 0, [])
+    monkeypatch.setattr(catalog, "ExportService", lambda db: mock_export_service)
+
+    result = catalog.export_catalog(db=object(), format=CatalogExportFormat.MARC21)
+
+    mock_export_service.export_catalog_to_marc.assert_called_once_with(None, "marc21")
+    assert result.status_code == 200
+    assert result.headers["content-type"] == "application/marc"
+    assert "catalog_export_marc21_" in result.headers["Content-Disposition"]
+    assert result.body == b"MARC"
+
+
+def test_export_selected_catalog_unimarc_passes_selection_and_format(monkeypatch):
+    mock_export_service = MagicMock()
+    mock_export_service.export_catalog_to_marc.return_value = (b"MARC", 1, 1, [])
+    monkeypatch.setattr(catalog, "ExportService", lambda db: mock_export_service)
+
+    result = catalog.export_selected_catalog(
+        SimpleNamespace(record_ids=[42]),
+        db=object(),
+        format=CatalogExportFormat.UNIMARC,
+    )
+
+    mock_export_service.export_catalog_to_marc.assert_called_once_with([42], "unimarc")
+    assert result.headers["content-type"] == "application/marc"
+    assert "catalog_export_selection_unimarc_" in result.headers["Content-Disposition"]
+
+
+def test_marc_export_reports_skipped_records_in_download_headers(monkeypatch):
+    mock_export_service = MagicMock()
+    mock_export_service.export_catalog_to_marc.return_value = (
+        b"MARC",
+        1,
+        0,
+        [SimpleNamespace(record_id=42, title="Bad record", reason="invalid year")],
+    )
+    monkeypatch.setattr(catalog, "ExportService", lambda db: mock_export_service)
+
+    result = catalog.export_catalog(db=object(), format=CatalogExportFormat.MARC21)
+
+    assert result.status_code == 200
+    assert result.headers["X-BCD-Skipped-Count"] == "1"
+    assert json.loads(unquote(result.headers["X-BCD-Skipped-Samples"])) == [
+        {"record_id": 42, "title": "Bad record"}
+    ]
+
+
+def test_marc_export_rejects_an_export_with_no_valid_records(monkeypatch):
+    mock_export_service = MagicMock()
+    mock_export_service.export_catalog_to_marc.return_value = (
+        b"",
+        0,
+        0,
+        [SimpleNamespace(record_id=42, title="Bad record", reason="invalid year")],
+    )
+    monkeypatch.setattr(catalog, "ExportService", lambda db: mock_export_service)
+
+    with pytest.raises(HTTPException) as exc_info:
+        catalog.export_catalog(db=object(), format=CatalogExportFormat.MARC21)
+
+    assert exc_info.value.status_code == 422
+    assert "42: Bad record" in exc_info.value.detail
 
 
 @pytest.mark.asyncio
