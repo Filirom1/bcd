@@ -69,14 +69,15 @@ class TestImportDublinCoreCSV:
 
     def test_basic_import_comma_separated(self, db_session):
         """Test basic import with comma-separated CSV"""
-        csv_content = """dc.title,dc.identifier,dc.creator,bcd.barcode,bcd.callNumber
-Harry Potter,978-0747532699,Rowling| J.K.,HP001,823.92"""
+        csv_content = """dc.title,dc.identifier,dc.creator,bcd.barcode,bcd.shelf,bcd.callNumber
+Harry Potter,978-0747532699,Rowling| J.K.,HP001,ROMANS,823.92"""
 
         result = import_dublin_core_csv(db_session, csv_content)
 
         assert result.records_created == 1
         assert result.items_created == 1
         assert len(result.errors) == 0
+        assert db_session.query(Item).one().shelf_location == "ROMANS"
 
         # Verify bibliographic record
         biblio = db_session.query(BibliographicRecord).first()

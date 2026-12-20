@@ -32,6 +32,7 @@ beforeEach(() => {
         importers: [
             { name: 'dublin_core', description: 'Dublin Core CSV' },
             { name: 'legacy_bcd', description: 'Older BCD catalog CSV export' },
+            { name: 'koha', description: 'Koha MARCXML or ISO 2709 export' },
             { name: 'bcd', description: 'BCD CSV' }
         ]
     });
@@ -48,7 +49,7 @@ describe('CatalogImport', () => {
         await flushPromises();
 
         expect(apiClient.get).toHaveBeenCalledWith('/catalog/importers');
-        expect(wrapper.vm.importers).toHaveLength(3);
+        expect(wrapper.vm.importers).toHaveLength(4);
         expect(wrapper.vm.selectedFormat).toBe('dublin_core');
         expect(wrapper.vm.importersLoading).toBe(false);
     });
@@ -94,6 +95,36 @@ describe('CatalogImport', () => {
         await wrapper.vm.startImport();
 
         expect(post).toHaveBeenCalledWith('/catalog/import?format=bcdi', expect.any(FormData));
+    });
+
+    it('keeps Koha selected for MARCXML and auto-selects it for ISO 2709 files', async () => {
+        const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ records_created: 1 });
+        const wrapper = mountImport();
+        await flushPromises();
+        wrapper.vm.selectedFormat = 'koha';
+        wrapper.vm.onFileSelected(fileEvent('koha-export.xml', '<collection/>'));
+        expect(wrapper.vm.selectedFormat).toBe('koha');
+
+        await wrapper.vm.startImport();
+        expect(post).toHaveBeenLastCalledWith('/catalog/import?format=koha', expect.any(FormData));
+
+        wrapper.vm.onFileSelected(fileEvent('koha-export.mrc', 'not-empty'));
+        expect(wrapper.vm.selectedFormat).toBe('koha');
+        await wrapper.vm.startImport();
+        expect(post).toHaveBeenCalledTimes(2);
+    });
+
+    it('rejects ISO 2709 files when a non-Koha format is selected', async () => {
+        const post = vi.spyOn(apiClient, 'post');
+        const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+        const wrapper = mountImport();
+        wrapper.vm.onFileSelected(fileEvent('koha-export.mrc', 'not-empty'));
+        wrapper.vm.selectedFormat = 'dublin_core';
+
+        await wrapper.vm.startImport();
+
+        expect(post).not.toHaveBeenCalled();
+        expect(alert).toHaveBeenCalledWith('catalog.import_marc_requires_koha');
     });
 
     it('rejects XML when the user switches to a CSV-only format', async () => {

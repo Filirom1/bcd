@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 - Catalogue and Usage CQL now share field metadata and hybrid-query preparation; the Usage UI keeps CQL together with the derived filter metadata used by its controls.
 - Catalogue CSV import requires canonical column names and ignores empty headers without shifting later columns.
 - Older BCD catalog exports remain importable through a separately selected format; the native CSV importer stays strict.
+- Added Koha MARC21/UNIMARC import for MARCXML and ISO 2709 exports, preserving copy barcodes, shelf locations, and call numbers.
 - Catalogue CSV exports include the configured barcode prefix in `bcd.barcode` values.
 - Usage CQL now supports independent repeated text-field conditions and discrete publication-year alternatives joined with `OR`.
 - Export selected catalog records.

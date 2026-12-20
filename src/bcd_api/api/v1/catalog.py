@@ -641,7 +641,9 @@ def get_catalog_template():
 
 @router.post("/import")
 async def import_catalog(
-    file: UploadFile = File(..., description="CSV or BCDI MemoNotices XML file to import"),
+    file: UploadFile = File(
+        ..., description="CSV, BCDI MemoNotices XML, or Koha MARCXML/ISO 2709 file to import"
+    ),
     format: str = Query(
         "dublin_core",
         description="Source format name (dublin_core, legacy_bcd, or any importer from /importers)",
@@ -662,7 +664,7 @@ async def import_catalog(
     dc.publisher,dc.contributor,dc.date,dc.type,dc.format,dc.language,
     dc.coverage,dc.rights,bcd.level,bcd.targetAudience,bcd.collection,
     bcd.seriesNumber,bcd.bindingType,bcd.deweyNumber,bcd.dimensions,
-    bcd.physicalSize,bcd.barcode,bcd.callNumber,bcd.acquired,bcd.fundingSource
+    bcd.physicalSize,    bcd.barcode,bcd.shelf,bcd.callNumber,bcd.acquired,bcd.fundingSource
     ```
 
     **Dublin Core Elements:**

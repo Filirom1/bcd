@@ -35,6 +35,7 @@ class DublinCoreColumns:
     DIMENSIONS = "bcd.dimensions"
     PHYSICAL_SIZE = "bcd.physicalSize"
     BARCODE = "bcd.barcode"
+    SHELF_LOCATION = "bcd.shelf"
     CALL_NUMBER = "bcd.callNumber"
     ACQUISITION_DATE = "bcd.acquired"
     FUNDING_SOURCE = "bcd.fundingSource"

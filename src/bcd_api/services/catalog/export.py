@@ -203,6 +203,7 @@ class ExportService:
             DublinCoreColumns.DIMENSIONS,
             DublinCoreColumns.PHYSICAL_SIZE,
             DublinCoreColumns.BARCODE,
+            DublinCoreColumns.SHELF_LOCATION,
             DublinCoreColumns.CALL_NUMBER,
             DublinCoreColumns.ACQUISITION_DATE,
             DublinCoreColumns.FUNDING_SOURCE,
@@ -275,6 +276,7 @@ class ExportService:
                     DublinCoreColumns.BARCODE: (
                         f"{self.item_barcode_prefix}{item.item_id}" if item.item_id else ""
                     ),
+                    DublinCoreColumns.SHELF_LOCATION: item.shelf_location or "",
                     DublinCoreColumns.CALL_NUMBER: item.call_number or "",
                     DublinCoreColumns.ACQUISITION_DATE: (
                         item.acquisition_date.isoformat() if item.acquisition_date else ""
@@ -286,6 +288,7 @@ class ExportService:
             row.update(
                 {
                     DublinCoreColumns.BARCODE: "",
+                    DublinCoreColumns.SHELF_LOCATION: "",
                     DublinCoreColumns.CALL_NUMBER: "",
                     DublinCoreColumns.ACQUISITION_DATE: "",
                     DublinCoreColumns.FUNDING_SOURCE: "",

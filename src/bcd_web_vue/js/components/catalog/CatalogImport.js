@@ -63,7 +63,7 @@ export default {
               </p>
               <p class="mb-2 small">
                 <strong>{{ $t('catalog.format_dc_item_extensions') }}</strong><br>
-                <code>bcd.barcode, bcd.callNumber, bcd.acquired, bcd.fundingSource</code>
+                <code>bcd.barcode, bcd.shelf, bcd.callNumber, bcd.acquired, bcd.fundingSource</code>
               </p>
               <div class="mt-3 pt-2 border-top border-info border-opacity-25">
                 <a href="/api/v1/catalog/template" class="btn btn-sm btn-info text-white fw-bold" download>
@@ -81,7 +81,7 @@ export default {
                 id="csv-file-catalog"
                 type="file"
                 class="form-control"
-                accept=".csv,.xml"
+                accept=".csv,.xml,.mrc,.marc"
                 @change="onFileSelected"
                 ref="fileInput"
               >
@@ -299,10 +299,12 @@ export default {
         selectedFile.value = null;
         return;
       }
-      if (file && /\.(csv|xml)$/i.test(file.name)) {
+      if (file && /\.(csv|xml|mrc|marc)$/i.test(file.name)) {
         selectedFile.value = file;
         if (/\.xml$/i.test(file.name)) {
-          selectedFormat.value = 'bcdi';
+          if (selectedFormat.value !== 'koha') selectedFormat.value = 'bcdi';
+        } else if (/\.(mrc|marc)$/i.test(file.name)) {
+          selectedFormat.value = 'koha';
         }
       } else {
         selectedFile.value = null;
@@ -312,8 +314,12 @@ export default {
 
     async function startImport() {
       if (!selectedFile.value) return;
-      if (/\.xml$/i.test(selectedFile.value.name) && selectedFormat.value !== 'bcdi') {
+      if (/\.xml$/i.test(selectedFile.value.name) && !['bcdi', 'koha'].includes(selectedFormat.value)) {
         alert(t('catalog.import_xml_requires_bcdi'));
+        return;
+      }
+      if (/\.(mrc|marc)$/i.test(selectedFile.value.name) && selectedFormat.value !== 'koha') {
+        alert(t('catalog.import_marc_requires_koha'));
         return;
       }
 

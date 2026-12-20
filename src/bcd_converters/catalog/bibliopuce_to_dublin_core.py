@@ -78,6 +78,7 @@ DC_COLUMNS = [
     "bcd.dimensions",
     "bcd.physicalSize",
     "bcd.barcode",
+    "bcd.shelf",
     "bcd.callNumber",
     "bcd.acquired",
     "bcd.fundingSource",

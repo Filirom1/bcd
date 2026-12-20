@@ -368,6 +368,7 @@ def import_dublin_core_csv(
                 item_id=item_id,
                 bibliographic_record_id=biblio_record.id,
                 call_number=row.get(DublinCoreColumns.CALL_NUMBER, "").strip() or None,
+                shelf_location=row.get(DublinCoreColumns.SHELF_LOCATION, "").strip() or None,
                 loanable=loanable,
                 acquisition_date=acquisition_date,
                 funding_source=row.get(DublinCoreColumns.FUNDING_SOURCE, "").strip() or None,
