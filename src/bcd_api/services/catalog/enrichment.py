@@ -189,9 +189,7 @@ def _normalise_external_value(field: str, value: Any) -> Any:
             return None
         if field == "external_links":
             links = list(
-                dict.fromkeys(
-                    line.strip() for line in normalized.splitlines() if line.strip()
-                )
+                dict.fromkeys(line.strip() for line in normalized.splitlines() if line.strip())
             )
             if not links or any(not _valid_external_link(link) for link in links):
                 return None

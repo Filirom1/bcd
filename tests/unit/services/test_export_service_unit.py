@@ -1,8 +1,8 @@
 from src.bcd_api.services.catalog.export import ExportService
 
 
-def test_export_format_helpers():
-    service = ExportService(None)
+def test_export_format_helpers(db_session):
+    service = ExportService(db_session)
     assert service._deserialize_list_to_pipe('["Alice", "Bob"]') == "Alice|Bob"
     assert service._deserialize_list_to_pipe("invalid") == ""
     assert service._deserialize_list_to_pipe('["Illustrator"]') == "Illustrator"

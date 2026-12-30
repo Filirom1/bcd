@@ -10,9 +10,7 @@ from .ber import encode_oid
 
 Bib1Attributes = tuple[tuple[int, int], ...]
 RecordParser = Callable[..., Optional[dict[str, object]]]
-ResultRanker = Callable[
-    [list[dict[str, object]], str, Optional[str]], list[dict[str, object]]
-]
+ResultRanker = Callable[[list[dict[str, object]], str, Optional[str]], list[dict[str, object]]]
 
 
 @dataclass(frozen=True)
@@ -43,7 +41,10 @@ class Z3950TargetConfig:
         idpass_values = (self.user_id, self.group_id, self.password)
         if self.authentication is not None and any(value is not None for value in idpass_values):
             raise ValueError("Open authentication and idPass authentication are mutually exclusive")
-        if any(value is not None and (not isinstance(value, str) or not value) for value in idpass_values):
+        if any(
+            value is not None and (not isinstance(value, str) or not value)
+            for value in idpass_values
+        ):
             raise ValueError("idPass credentials, when provided, must be non-empty strings")
         if self.timeout <= 0 or self.rate_limit < 0:
             raise ValueError("Invalid Z39.50 target timeout or rate limit")

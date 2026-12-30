@@ -41,10 +41,7 @@ def _text(value) -> Optional[str]:
         return value.strip() or None
     if isinstance(value, dict):
         return _text(
-            value.get("@value")
-            or value.get("value")
-            or value.get("name")
-            or value.get("mainTitle")
+            value.get("@value") or value.get("value") or value.get("name") or value.get("mainTitle")
         )
     if isinstance(value, list):
         return next((parsed for item in value if (parsed := _text(item))), None)
@@ -93,11 +90,7 @@ def _record_issn(payload: dict) -> Optional[str]:
         payload.get("identifier"),
         payload.get("issnBibo"),
         payload.get("issnSchema"),
-        (
-            identified_by.get("#ISSN", {}).get("value")
-            if isinstance(identified_by, dict)
-            else None
-        ),
+        (identified_by.get("#ISSN", {}).get("value") if isinstance(identified_by, dict) else None),
     ]
     return next(
         (value for item in candidates if (value := normalize_issn(str(item or "")))),
@@ -162,9 +155,7 @@ class AsyncISSNPortalClient(AsyncHTTPProviderClient):
             sleep=sleep,
         )
 
-    async def search_by_issn(
-        self, issn: str, *, timeout: Optional[float] = None
-    ) -> Optional[dict]:
+    async def search_by_issn(self, issn: str, *, timeout: Optional[float] = None) -> Optional[dict]:
         """Fetch one ISSN Portal notice and normalize its title and identifier."""
         normalized = normalize_issn(issn or "")
         if not normalized:
@@ -187,9 +178,7 @@ class AsyncISSNPortalClient(AsyncHTTPProviderClient):
             raise ValueError("ISSN Portal returned invalid JSON-LD") from exc
         return _parse_record(payload, normalized)
 
-    async def search_by_isbn(
-        self, isbn: str, *, timeout: Optional[float] = None
-    ) -> Optional[dict]:
+    async def search_by_isbn(self, isbn: str, *, timeout: Optional[float] = None) -> Optional[dict]:
         """This provider only looks up periodicals by ISSN."""
         return None
 

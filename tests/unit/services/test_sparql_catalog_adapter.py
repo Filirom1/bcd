@@ -196,7 +196,9 @@ async def test_wikidata_isbn_search_matches_hyphenated_isbn_and_english_label():
     assert record["language"] == "en"
     assert record["keywords"] == ["Novel", "Social classes"]
     assert record["description"] == "2014 edition of the novel"
-    assert record["cover_url"] == "https://commons.wikimedia.org/wiki/Special:FilePath/Book_cover.jpg"
+    assert (
+        record["cover_url"] == "https://commons.wikimedia.org/wiki/Special:FilePath/Book_cover.jpg"
+    )
     assert record["medium_type"] == "Livre"
     assert 'VALUES ?isbn_search { "9780141439518"' in seen_queries[0]
     assert '"978-0-14-143951-8"' in seen_queries[0]
@@ -208,7 +210,9 @@ async def test_wikidata_isbn_search_matches_hyphenated_isbn_and_english_label():
     assert 'LANGMATCHES(LANG(?description_value), "en")' in seen_queries[1]
     assert 'GROUP_CONCAT(DISTINCT ?keyword_label; SEPARATOR=" || ")' in seen_queries[1]
     assert 'GROUP_CONCAT(DISTINCT ?author_label; SEPARATOR=" || ")' in seen_queries[1]
-    assert 'MAX(IF(LANGMATCHES(LANG(?author_name), "en"), STR(?author_name), ""))' in seen_queries[1]
+    assert (
+        'MAX(IF(LANGMATCHES(LANG(?author_name), "en"), STR(?author_name), ""))' in seen_queries[1]
+    )
     assert "SAMPLE(STR(?author_name)) AS ?author_fallback" in seen_queries[1]
     assert "GROUP BY ?item" in seen_queries[1]
     assert len(seen_queries) == 2

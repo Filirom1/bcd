@@ -138,7 +138,10 @@ def test_marc_records_package_reads_marcxchange_and_returns_none_for_empty_sru()
     assert parsed is not None
     assert parsed.control_fields["001"] == "PPN-1"
     assert parsed.text_first("200", "a") == "Titre"
-    assert parse_marcxml_record(
-        b'<zs:searchRetrieveResponse xmlns:zs="http://www.loc.gov/zing/srw/">'
-        b"<zs:numberOfRecords>0</zs:numberOfRecords></zs:searchRetrieveResponse>"
-    ) is None
+    assert (
+        parse_marcxml_record(
+            b'<zs:searchRetrieveResponse xmlns:zs="http://www.loc.gov/zing/srw/">'
+            b"<zs:numberOfRecords>0</zs:numberOfRecords></zs:searchRetrieveResponse>"
+        )
+        is None
+    )

@@ -56,7 +56,9 @@ KOHA_MARCXML = """<?xml version="1.0" encoding="UTF-8"?>
     </datafield>
   </record>
 </collection>
-""".encode("utf-8")
+""".encode(
+    "utf-8"
+)
 
 
 def _import(content: bytes, filename: str, db_session):

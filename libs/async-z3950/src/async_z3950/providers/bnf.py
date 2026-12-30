@@ -4,15 +4,14 @@ from enum import StrEnum
 
 from marc_records import (
     INTERMARC_RECORD_SYNTAX_OID,
+    UNIMARC_RECORD_SYNTAX_OID,
     parse_intermarc_authority_iso2709,
     parse_intermarc_bibliographic_iso2709,
-)
-from ..profile import Z3950CatalogPolicy, Z3950Profile, Z3950QueryProfile, Z3950RecordProfile
-from marc_records import (
-    UNIMARC_RECORD_SYNTAX_OID,
     parse_unimarc_authority_iso2709,
     parse_unimarc_iso2709,
 )
+
+from ..profile import Z3950CatalogPolicy, Z3950Profile, Z3950QueryProfile, Z3950RecordProfile
 
 MAX_ISBN_QUERY_BATCH = 25
 MAX_ISBN_BULK_BATCH_SIZE = 1000

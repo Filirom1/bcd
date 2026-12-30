@@ -547,9 +547,7 @@ class TestCatalogIntegrationScenarios:
         )
 
         # Step 1: Search for novels
-        results, total = catalog_service.search_catalog_cql(
-            db_session, 'bcd.level = "CM1"'
-        )
+        results, total = catalog_service.search_catalog_cql(db_session, 'bcd.level = "CM1"')
 
         assert total == 2
         assert len(results) == 2

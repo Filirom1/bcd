@@ -11,11 +11,39 @@ function mountLookup() {
     });
 }
 
-const localMiss = (inputType = 'isbn', sources = ['bnf', 'google_books']) => ({
+const providerConfiguration = {
+    sources: [
+        {
+            source: 'bnf', label: 'BnF', order: 0, enabled: true, has_enabled_endpoints: true,
+            enabled_identifier_types: ['isbn']
+        },
+        {
+            source: 'google_books', label: 'Google Books', order: 1,
+            enabled: true, has_enabled_endpoints: true, enabled_identifier_types: ['isbn']
+        },
+        {
+            source: 'sudoc', label: 'SUDOC', order: 2, enabled: true,
+            has_enabled_endpoints: true, enabled_identifier_types: ['issn']
+        }
+    ]
+};
+
+const localMiss = (
+    inputType = 'isbn',
+    sources = inputType === 'text' ? ['bnf', 'google_books', 'sudoc'] : ['bnf', 'google_books']
+) => ({
     items: [], total: 0, input_type: inputType,
     identifier_type: inputType === 'isbn' ? 'isbn' : inputType === 'issn' ? 'issn' : null,
     external_sources: sources
 });
+
+function mockLocalSearch(...responses) {
+    return vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+        if (endpoint === '/catalog/external-sources') return providerConfiguration;
+        if (endpoint === '/catalog/notices/search') return responses.shift() ?? localMiss();
+        throw new Error(`Unexpected endpoint: ${endpoint}`);
+    });
+}
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -28,16 +56,18 @@ describe('FindNotice', () => {
             .toContain('btn-primary');
     });
 
-    it('normalizes identifiers and classifies unsupported press barcodes', () => {
+    it('normalizes identifiers and classifies unsupported press barcodes', async () => {
+        mockLocalSearch();
         const wrapper = mountLookup();
+        await flushPromises();
 
         expect(wrapper.vm.normalizeISBN('978-2 1234-5678-9')).toBe('9782123456789');
         expect(wrapper.vm.normalizeISBN('17629330')).toBe('1762-9330');
         expect(wrapper.vm.classifyInput('3780237306003').kind).toBe('unsupported_barcode');
-        expect(wrapper.vm.classifyInput('9771144165005')).toMatchObject({
+        expect(wrapper.vm.classifyInput('9771144165005', providerConfiguration.sources)).toMatchObject({
             kind: 'ean977', identifierType: 'issn', sources: ['sudoc']
         });
-        expect(wrapper.vm.classifyInput('Le Petit Prince')).toMatchObject({
+        expect(wrapper.vm.classifyInput('Le Petit Prince', providerConfiguration.sources)).toMatchObject({
             kind: 'text', sources: ['bnf', 'google_books', 'sudoc']
         });
     });
@@ -52,7 +82,7 @@ describe('FindNotice', () => {
     });
 
     it('always opens Compare for text searches, even when a provider returns a default result', async () => {
-        const get = vi.spyOn(apiClient, 'get').mockResolvedValue(localMiss('text', [
+        const get = mockLocalSearch(localMiss('text', [
             'bnf', 'google_books', 'sudoc'
         ]));
         const post = vi.spyOn(apiClient, 'post').mockImplementation(async (_url, body) => (
@@ -105,7 +135,7 @@ describe('FindNotice', () => {
     });
 
     it('ranks text-search candidates by title similarity across providers', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue(localMiss('text'));
+        mockLocalSearch(localMiss('text'));
         vi.spyOn(apiClient, 'post').mockImplementation(async (_url, body) => {
             const results = {
                 bnf: [
@@ -154,7 +184,7 @@ describe('FindNotice', () => {
     });
 
     it('keeps local and provider proposals separate when identifiers match', async () => {
-        const get = vi.spyOn(apiClient, 'get').mockResolvedValue({
+        const get = mockLocalSearch({
             items: [{
                 notice_id: 4,
                 title: 'Wapiti',
@@ -251,7 +281,7 @@ describe('FindNotice', () => {
     });
 
     it('routes an exact local title match to the existing notice instead of creating a duplicate', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue({
+        mockLocalSearch({
             items: [{
                 notice_id: 38,
                 title: 'Foufours a peur du noir',
@@ -295,7 +325,7 @@ describe('FindNotice', () => {
     });
 
     it('defers local ISBN provider searches until Compare is opened', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue({
+        mockLocalSearch({
             items: [{
                 notice_id: 12,
                 title: 'Local Wapiti',
@@ -390,7 +420,7 @@ describe('FindNotice', () => {
     });
 
     it('does not start local ISBN provider searches until Compare is opened', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue({
+        mockLocalSearch({
             items: [{ notice_id: 13, title: 'Local notice', isbn: '9782123456789' }],
             total: 1,
             input_type: 'isbn',
@@ -434,7 +464,7 @@ describe('FindNotice', () => {
     });
 
     it('routes a locally known ISSN directly to adding copies', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue({
+        mockLocalSearch({
             items: [{ notice_id: 15, title: 'Local periodical', issn: '1163-7706', identifier_type: 'issn' }],
             total: 1,
             input_type: 'issn',
@@ -457,7 +487,7 @@ describe('FindNotice', () => {
     });
 
     it('allows force-continuing with a secondary-provider proposal while the priority provider is pending', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue(localMiss());
+        mockLocalSearch(localMiss());
         const pending = {};
         const signals = {};
         vi.spyOn(apiClient, 'post').mockImplementation((_url, body, _params, options) => (
@@ -488,7 +518,7 @@ describe('FindNotice', () => {
     });
 
     it('advances when the priority ISBN provider finds a proposal without waiting for the secondary provider', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue(localMiss('isbn', ['bnf', 'google_books']));
+        mockLocalSearch(localMiss('isbn', ['bnf', 'google_books']));
         const pending = {};
         const signals = {};
         vi.spyOn(apiClient, 'post').mockImplementation((_url, body, _params, options) => (
@@ -537,7 +567,7 @@ describe('FindNotice', () => {
     });
 
     it('runs the identifier lookup on Enter from the scanner field', async () => {
-        const get = vi.spyOn(apiClient, 'get').mockResolvedValue({
+        const get = mockLocalSearch({
             items: [], total: 0, input_type: 'unsupported_barcode', external_sources: []
         });
         const wrapper = mountLookup();
@@ -552,9 +582,10 @@ describe('FindNotice', () => {
     });
 
     it('searches for Wapiti after an unsupported press barcode', async () => {
-        const get = vi.spyOn(apiClient, 'get')
-            .mockResolvedValueOnce({ items: [], total: 0, input_type: 'unsupported_barcode', external_sources: [] })
-            .mockResolvedValueOnce({ items: [{ notice_id: 7, title: 'Wapiti' }], total: 1, input_type: 'text', external_sources: [] });
+        const get = mockLocalSearch(
+            { items: [], total: 0, input_type: 'unsupported_barcode', external_sources: [] },
+            { items: [{ notice_id: 7, title: 'Wapiti' }], total: 1, input_type: 'text', external_sources: [] }
+        );
         const wrapper = mountLookup();
         wrapper.vm.query = '3780237306003';
 
@@ -573,7 +604,7 @@ describe('FindNotice', () => {
     });
 
     it('runs the title search on Enter', async () => {
-        const get = vi.spyOn(apiClient, 'get').mockResolvedValue({
+        const get = mockLocalSearch({
             items: [], total: 0, input_type: 'text', external_sources: []
         });
         const wrapper = mountLookup();
@@ -591,7 +622,7 @@ describe('FindNotice', () => {
     });
 
     it('searches BnF and Google Books concurrently and reuses the enrichment review for multiple proposals', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue(localMiss());
+        mockLocalSearch(localMiss());
         const pending = {};
         const signals = {};
         const post = vi.spyOn(apiClient, 'post').mockImplementation((_url, body, _params, options) => (
@@ -646,7 +677,7 @@ describe('FindNotice', () => {
     });
 
     it('retries one provider and replaces its candidate before returning to Compare', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue(localMiss('text', ['bnf', 'google_books', 'sudoc']));
+        mockLocalSearch(localMiss('text', ['bnf', 'google_books', 'sudoc']));
         const responses = {
             bnf: [
                 { status: 'results', source: 'bnf', items: [{ title: 'Old BnF proposal' }] },
@@ -697,7 +728,7 @@ describe('FindNotice', () => {
     });
 
     it('cancels in-flight provider requests when continuing with manual entry', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue(localMiss());
+        mockLocalSearch(localMiss());
         const pending = {};
         const signals = {};
         vi.spyOn(apiClient, 'post').mockImplementation((_url, body, _params, options) => (
@@ -724,7 +755,7 @@ describe('FindNotice', () => {
     });
 
     it('auto-advances when Google Books is the default proposal and keeps Compare opt-in', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue(localMiss());
+        mockLocalSearch(localMiss());
         const post = vi.spyOn(apiClient, 'post').mockImplementation((_url, body) => Promise.resolve(
             body.source === 'bnf'
                 ? { status: 'not_found', source: 'bnf' }
@@ -748,8 +779,10 @@ describe('FindNotice', () => {
     });
 
     it('uses SUDOC only for an ISSN and for a derived EAN-977 ISSN', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValueOnce(localMiss('issn', ['sudoc']))
-            .mockResolvedValueOnce(localMiss('ean977', ['sudoc']));
+        mockLocalSearch(
+            localMiss('issn', ['sudoc']),
+            localMiss('ean977', ['sudoc'])
+        );
         const post = vi.spyOn(apiClient, 'post')
             .mockResolvedValueOnce({ status: 'not_found', source: 'sudoc' })
             .mockResolvedValueOnce({ status: 'not_found', source: 'sudoc' });
@@ -767,7 +800,7 @@ describe('FindNotice', () => {
     });
 
     it('shows the actual provider error in the status chip hover text', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue(localMiss());
+        mockLocalSearch(localMiss());
         vi.spyOn(apiClient, 'post').mockImplementation(async (_url, body) => body.source === 'google_books'
             ? { status: 'error', source: 'google_books', error: 'HTTP 503: quota exceeded' }
             : { status: 'not_found', source: 'bnf' });
@@ -785,7 +818,7 @@ describe('FindNotice', () => {
     });
 
     it('settles both ISBN lookups when BnF is disabled and offers manual entry after misses', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue(localMiss());
+        mockLocalSearch(localMiss());
         const post = vi.spyOn(apiClient, 'post').mockImplementation((_url, body) => Promise.resolve(
             body.source === 'bnf'
                 ? { status: 'disabled', source: 'bnf' }
@@ -809,7 +842,7 @@ describe('FindNotice', () => {
     });
 
     it('queries text providers concurrently and keeps their candidates selectable', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue(
+        mockLocalSearch(
             localMiss('text', ['bnf', 'google_books', 'sudoc'])
         );
         const post = vi.spyOn(apiClient, 'post').mockImplementation((_url, body) => Promise.resolve(
@@ -863,7 +896,7 @@ describe('FindNotice', () => {
     });
 
     it('keeps provider status available for retry when text providers return no candidates', async () => {
-        vi.spyOn(apiClient, 'get').mockResolvedValue(
+        mockLocalSearch(
             localMiss('text', ['bnf', 'google_books', 'sudoc'])
         );
         const post = vi.spyOn(apiClient, 'post').mockResolvedValue({

@@ -9,8 +9,8 @@ from async_z3950 import (
     normalize_sudoc_unimarc_text,
 )
 from async_z3950.providers.bnf import parse_bnf_intermarc_bibliographic_iso2709
-from marc_records import parse_unimarc_iso2709
 from marc_fixtures import make_iso2709_record
+from marc_records import parse_unimarc_iso2709
 
 
 def test_bnf_profiles_expose_provider_formats_and_indexes():

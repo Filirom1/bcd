@@ -158,9 +158,7 @@ def _notice_rows(notice: ET.Element) -> list[dict[str, str]]:
                     "bcd.barcode": item_id,
                     "bcd.callNumber": _value(exemplar_nodes, "COTE_E_X")
                     or _value(nodes, "COTE_N", "COTE_D"),
-                    "bcd.acquired": _acquisition_date(
-                        _value(exemplar_nodes, "DATE_ACHAT_E_X")
-                    ),
+                    "bcd.acquired": _acquisition_date(_value(exemplar_nodes, "DATE_ACHAT_E_X")),
                     "bcd.fundingSource": "",
                 }
             )

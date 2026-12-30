@@ -50,11 +50,11 @@ describe('ReportsPage', () => {
         expect(query).toMatchObject({
              group_by: 'item', report_period: 'school_year_to_date',
              sort_by: 'loans', direction: 'desc',
-            acquired_from: '2025-09-01', acquired_to: '2026-06-15',
+            cql: 'bcd.acquired within "2025-09-01 2026-06-15"',
         });
 
         const augustSchoolYear = buildPresetQuery(preset, { academic_year_start_month: 8 }, new Date(2026, 5, 15));
-        expect(augustSchoolYear.acquired_from).toBe('2025-08-01');
+        expect(augustSchoolYear.cql).toBe('bcd.acquired within "2025-08-01 2026-06-15"');
     });
 
     it('shows operational reports and the analytical question list without duplicate routes', () => {
@@ -83,19 +83,18 @@ describe('ReportsPage', () => {
         const scarceLink = wrapper.get('[data-testid="report-preset-scarce"]');
         expect(scarceLink.attributes('href')).toBe('/reports/usage');
         expect(JSON.parse(scarceLink.attributes('data-query'))).toMatchObject({
-            copy_count_max: 2, loan_count_min: 1,
+            cql: 'stats.copyCount <= 2 AND stats.loanCount >= 1',
         });
         const highScoreLink = wrapper.get('[data-testid="report-preset-high-score"]');
         expect(JSON.parse(highScoreLink.attributes('data-query'))).toMatchObject({
-            group_by: 'item', crew_score_min: 5, sort_by: 'crew_score',
+            group_by: 'item', cql: 'bcd.crewScore >= 5', sort_by: 'crew_score',
         });
         const acquisitionCohort = wrapper.get('[data-testid="report-preset-acquisition-cohort"]');
         const acquisitionQuery = JSON.parse(acquisitionCohort.attributes('data-query'));
         expect(acquisitionQuery).toMatchObject({ group_by: 'item', report_period: 'school_year_to_date', sort_by: 'loans', direction: 'desc' });
         expect(acquisitionQuery).not.toHaveProperty('selection');
         expect(acquisitionQuery).not.toHaveProperty('preset');
-        expect(acquisitionQuery.acquired_from).toMatch(/^\d{4}-\d{2}-01$/);
-        expect(acquisitionQuery.acquired_to).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(acquisitionQuery.cql).toMatch(/^bcd\.acquired within "\d{4}-\d{2}-01 \d{4}-\d{2}-\d{2}"$/);
         expect(ANALYTICAL_PRESETS.map(preset => preset.id)).toEqual([
             'school-year-comparison', 'collection-usage', 'author-usage', 'shelf-usage', 'usage', 'most-borrowed', 'high-rotation', 'scarce', 'acquisition-cohort', 'never-borrowed',
             'low-circulation', 'damaged-old', 'high-score', 'never-inventoried', 'duplicate-low-demand',

@@ -125,7 +125,8 @@ describe('BibliographicForm', () => {
             has_illustrations: true,
             dimensions: '18 x 11 cm',
             physical_size: '96 pages',
-            cover_image: '9782070612758.jpg'
+            cover_image: '9782070612758.jpg',
+            external_links: ''
         });
 
         await wrapper.vm.submitRecord();
@@ -153,7 +154,8 @@ describe('BibliographicForm', () => {
             has_illustrations: true,
             dimensions: '18 x 11 cm',
             physical_size: '96 pages',
-            cover_image: '9782070612758.jpg'
+            cover_image: '9782070612758.jpg',
+            external_links: ''
         });
         expect(wrapper.emitted('record-created')).toEqual([[created]]);
         expect(useNotification().notifications.value).toEqual([
@@ -235,17 +237,19 @@ describe('BibliographicForm', () => {
             series_number: '9', language: 'en', country_code: 'US', binding_type: 'hardcover',
             level: 'CM2', medium_type: 'Magazine', target_audience: 'adult', keywords: ['old'],
             description: 'Old description', dewey_number: '999', page_count: 999,
-            has_illustrations: true, dimensions: 'old', physical_size: 'old size', cover_image: 'old.jpg'
+            has_illustrations: true, dimensions: 'old', physical_size: 'old size', cover_image: 'old.jpg',
+            external_links: 'https://example.org/old'
         });
 
         await wrapper.setProps({ sessionKey: 2, isbn: '9782222222222', initialTitle: 'Second book' });
 
         expect(wrapper.vm.formData).toMatchObject({
             isbn: '9782222222222', title: 'Second book', subtitle: '', authors: [], illustrators: [],
-            publisher: '', publication_year: null, collection: '', series_number: '', language: 'fr',
+            publisher: '', publication_year: null, collection: '', series_number: '', language: '',
             country_code: '', binding_type: null, level: '', medium_type: 'Livre',
             target_audience: 'child', keywords: [], description: '', dewey_number: '',
-            page_count: null, has_illustrations: null, dimensions: '', physical_size: '', cover_image: ''
+            page_count: null, has_illustrations: null, dimensions: '', physical_size: '', cover_image: '',
+            external_links: ''
         });
     });
 

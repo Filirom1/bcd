@@ -148,9 +148,7 @@ class AsyncZ3950Client:
                         exc,
                     )
                     raise Z3950Error(str(exc), retryable=True) from exc
-                backoff = min(
-                    self.retry_base_delay * (2 ** (attempt - 1)), self.retry_max_delay
-                )
+                backoff = min(self.retry_base_delay * (2 ** (attempt - 1)), self.retry_max_delay)
                 delay = min(
                     backoff + random.uniform(0, min(backoff * 0.1, 1)),
                     self.retry_max_delay,

@@ -8,8 +8,9 @@ from async_sparql import (
     WIKIDATA_PROFILE,
     WIKIDATA_TARGET,
     AsyncSparqlClient,
+    SparqlResponseError,
+    SparqlTransportError,
 )
-from async_sparql import SparqlResponseError, SparqlTransportError
 from async_sparql.profile import (
     SparqlLabelResolver,
     SparqlProfile,
@@ -305,8 +306,8 @@ async def test_sparql_transport_failure_has_protocol_specific_error():
 
 def test_catalog_failover_retries_only_retryable_sparql_failures():
     import httpx
-
     from async_sparql import SparqlResponseError, SparqlTransportError
+
     from src.bcd_api.services.external.catalog.registry import _is_retryable_endpoint_error
 
     assert not _is_retryable_endpoint_error(SparqlResponseError("bad query", status_code=400))

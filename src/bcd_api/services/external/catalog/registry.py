@@ -79,8 +79,7 @@ def _configured_endpoints(source: str) -> list[dict[str, Any]] | None:
     return [
         endpoint
         for endpoint in endpoints
-        if endpoint.get("enabled", True)
-        and endpoint.get("protocol") in provider.endpoint_protocols
+        if endpoint.get("enabled", True) and endpoint.get("protocol") in provider.endpoint_protocols
     ]
 
 
@@ -669,9 +668,7 @@ def _wrap_selected_client(source: str, client: AsyncCatalogClient) -> AsyncCatal
             endpoint_timeout = endpoint.get("timeout")
             if not (has_fallback or minimum_timeout > 0 or endpoint_timeout is not None):
                 return endpoint_client
-            fallback_factory = (
-                (lambda: build_fallback(index + 1)) if has_fallback else None
-            )
+            fallback_factory = (lambda: build_fallback(index + 1)) if has_fallback else None
             return _FailoverCatalogClient(
                 endpoint_client,
                 fallback_factory=fallback_factory,
@@ -736,9 +733,7 @@ async def test_catalog_endpoint(
 
         from src.bcd_api.utils.catalog_input import classify_catalog_input
 
-        test_query = provider.protocol_test_queries.get(
-            endpoint["protocol"], provider.test_query
-        )
+        test_query = provider.protocol_test_queries.get(endpoint["protocol"], provider.test_query)
         classified = classify_catalog_input(test_query)
         identifier_type = classified.identifier_type
         text_query = endpoint["protocol"] == "sparql" and identifier_type is None

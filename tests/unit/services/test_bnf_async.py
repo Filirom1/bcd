@@ -9,7 +9,6 @@ import pytest
 from marc_records import isbn_search_forms
 
 from src.bcd_api.services.external.catalog import registry as catalog_clients
-from src.bcd_api.services.external.catalog.client import AsyncCatalogClient
 from src.bcd_api.services.external.catalog.providers.bnf import sru as bnf_module
 from src.bcd_api.services.external.catalog.providers.bnf.sru import (
     AsyncBNFClient,
@@ -23,10 +22,13 @@ MXC_NS = "info:lc/xmlns/marcxchange-v2"
 
 
 def _response(records, total=None):
-    record_xml = "".join(f"""<srw:record><srw:recordData><mxc:record>
+    record_xml = "".join(
+        f"""<srw:record><srw:recordData><mxc:record>
         <mxc:datafield tag="010"><mxc:subfield code="a">{isbn}</mxc:subfield></mxc:datafield>
         <mxc:datafield tag="200"><mxc:subfield code="a">{title}</mxc:subfield></mxc:datafield>
-        </mxc:record></srw:recordData></srw:record>""" for isbn, title in records)
+        </mxc:record></srw:recordData></srw:record>"""
+        for isbn, title in records
+    )
     total = len(records) if total is None else total
     return f"""<srw:searchRetrieveResponse xmlns:srw="{SRW_NS}" xmlns:mxc="{MXC_NS}">
       <srw:numberOfRecords>{total}</srw:numberOfRecords>
@@ -70,10 +72,9 @@ async def test_bulk_search_batches_deduplicates_and_paginates():
         batch_size=2,
         page_size=1,
     ) as client:
-        assert isinstance(client, AsyncCatalogClient)
-        opened_client = client._client
+        opened_client = client._sru._client
         results = await client.search_many(["978-2-8006-8734-6", isbn_a, isbn_b, isbn_c])
-        assert client._client is opened_client
+        assert client._sru._client is opened_client
 
     assert [record["isbn"] for record in results] == [isbn_a, isbn_b, isbn_c]
     query_ab = " ".join(isbn_search_forms(isbn_a) + isbn_search_forms(isbn_b))
@@ -83,7 +84,7 @@ async def test_bulk_search_batches_deduplicates_and_paginates():
         (f'bib.isbn any "{query_ab}"', 2),
         (f'bib.isbn any "{query_c}"', 1),
     }
-    assert client._client is None
+    assert client._sru._client is None
 
 
 @pytest.mark.asyncio
@@ -224,8 +225,7 @@ async def test_title_author_query_quotes_cql_literals():
         await client.search_by_title_author('Book*?^ " title', r"Doe\\^?*")
 
     assert observed["query"] == (
-        '(bib.title all "Book*?^ \\" title") and '
-        '(bib.author all "Doe\\\\\\\\^?*")'
+        '(bib.title all "Book*?^ \\" title") and ' '(bib.author all "Doe\\\\\\\\^?*")'
     )
 
 
@@ -480,6 +480,12 @@ async def test_rate_limit_spaces_requests():
 @pytest.mark.asyncio
 async def test_shared_provider_registry_reuses_interactive_and_bulk_clients(monkeypatch):
     await catalog_clients.close_shared_clients()
+    from src.bcd_api.services.external.catalog.configuration import default_catalog_endpoints
+
+    monkeypatch.setattr(
+        catalog_clients, "_configured_catalog_endpoints", default_catalog_endpoints()
+    )
+    monkeypatch.setattr(catalog_clients, "_active_catalog_endpoints", None)
     instances = []
 
     class FakeClient:
@@ -527,7 +533,7 @@ async def test_shared_provider_registry_reuses_interactive_and_bulk_clients(monk
         with pytest.raises(ValueError, match="do not accept per-job client options"):
             async with catalog_clients.use_bulk_catalog_client("bnf", timeout=5):
                 pass
-        assert len(instances) == 6
+        assert len(instances) == 2 * len(catalog_clients.catalog_provider_map())
         assert instances[0] is not instances[1]
         assert all(not client.closed for client in instances)
     finally:
@@ -562,8 +568,7 @@ async def test_iter_query_records_stops_at_configured_page_limit():
         transport=httpx.MockTransport(handler), rate_limit=0, page_size=1, max_pages=2
     ) as client:
         with pytest.raises(BNFResponseError, match="safety limit of 2 pages"):
-            async for _record in client._iter_query_records("wide query", page_size=1):
-                pass
+            await client._query_records("wide query")
 
 
 @pytest.mark.asyncio

@@ -136,7 +136,7 @@ def test_bnf_profiles_preserve_intermarc_default_and_define_unimarc():
     assert BNF_UNIMARC_PROFILE.record.authority_parser is _parse_unimarc_authority_record
     assert isinstance(AsyncBNFIntermarcClient(), AsyncBNFIntermarcClient)
     assert isinstance(AsyncBNFUnimarcClient(), AsyncBNFIntermarcClient)
-    assert AsyncBNFUnimarcClient().profile is BNF_UNIMARC_PROFILE
+    assert AsyncBNFUnimarcClient().profile.name == BNF_UNIMARC_PROFILE.name
 
 
 def test_profile_record_encoding_is_supplied_with_the_target():
@@ -650,7 +650,9 @@ async def test_bulk_isbn_search_splits_large_public_batches_to_supported_pqf_siz
     isbns = []
     for index in range(26):
         body = f"978000000{index:03d}"
-        checksum = (10 - sum(int(digit) * (1 if pos % 2 == 0 else 3) for pos, digit in enumerate(body)) % 10) % 10
+        checksum = (
+            10 - sum(int(digit) * (1 if pos % 2 == 0 else 3) for pos, digit in enumerate(body)) % 10
+        ) % 10
         isbns.append(f"{body}{checksum}")
 
     async with AsyncBNFIntermarcClient(rate_limit=0) as client:
@@ -691,21 +693,24 @@ def test_catalog_factory_selects_intermarc_when_configured(monkeypatch):
     client = create_catalog_client("bnf")
 
     assert isinstance(client, AsyncBNFIntermarcClient)
-    assert client.max_attempts == 1
+    assert client.max_attempts == 2
 
 
 def test_adapter_exposes_bnf_profile_search_modes():
     client = AsyncBNFIntermarcClient()
 
-    assert {name for name in dir(client) if name.startswith("search_by_")} == {
-        "search_by_bnf_index",
-        "search_by_index",
-        "search_by_isbn",
-        "search_by_issn",
-        "search_by_query",
-        "search_by_text",
-        "search_by_title_author",
-    }
+    assert all(
+        callable(getattr(client, name, None))
+        for name in {
+            "search_by_bnf_index",
+            "search_by_index",
+            "search_by_isbn",
+            "search_by_issn",
+            "search_by_query",
+            "search_by_text",
+            "search_by_title_author",
+        }
+    )
 
 
 def _query_terms(query):

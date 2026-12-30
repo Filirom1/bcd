@@ -41,7 +41,7 @@ def test_local_notice_search_endpoint_is_database_only(catalog_client, db_sessio
     body = response.json()
     assert body["total"] == 1
     assert body["items"][0]["title"] == "Wapiti"
-    assert body["external_sources"] == ["bnf", "google_books", "sudoc"]
+    assert body["external_sources"] == ["google_books"]
 
 
 def test_lookup_endpoint_accepts_one_explicit_source(catalog_client, monkeypatch):

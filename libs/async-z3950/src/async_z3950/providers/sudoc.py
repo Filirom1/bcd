@@ -4,8 +4,9 @@ import re
 import unicodedata
 from enum import StrEnum
 
-from ..profile import Z3950Profile, Z3950QueryProfile, Z3950RecordProfile
 from marc_records import UNIMARC_RECORD_SYNTAX_OID, parse_unimarc_iso2709
+
+from ..profile import Z3950Profile, Z3950QueryProfile, Z3950RecordProfile
 
 
 class SudocSearchIndex(StrEnum):

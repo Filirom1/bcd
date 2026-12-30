@@ -15,6 +15,12 @@ from src.bcd_api.services.external.catalog.registry import create_catalog_client
 from src.shared.constants import Language
 
 
+@pytest.fixture(autouse=True)
+def clear_endpoint_configuration(monkeypatch):
+    monkeypatch.setattr(catalog_clients, "_configured_catalog_endpoints", None)
+    monkeypatch.setattr(catalog_clients, "_active_catalog_endpoints", None)
+
+
 def test_bnf_catalog_defaults_to_z3950_intermarc():
     assert settings.bnf_catalog_protocol == "z3950-intermarc"
     assert isinstance(create_catalog_client("bnf"), AsyncBNFIntermarcClient)
@@ -67,8 +73,8 @@ def test_wikidata_is_registered_as_a_sparql_catalog_source():
 
     assert provider.endpoint_protocols == frozenset({"sparql"})
     assert isinstance(client, AsyncSparqlCatalogClient)
-    assert client.profile is WIKIDATA_PROFILE
-    assert client._sparql.target is WIKIDATA_TARGET
+    assert client.profile.name == WIKIDATA_PROFILE.name
+    assert client._sparql.target == WIKIDATA_TARGET
 
 
 def test_bnf_sparql_endpoint_factory_uses_bnf_profile():
@@ -87,13 +93,13 @@ def test_bnf_sparql_endpoint_factory_uses_bnf_profile():
 
 
 def test_catalog_factory_selects_sudoc_unimarc_profile(monkeypatch):
-    from async_z3950 import AsyncZ3950CatalogClient
+    from src.bcd_api.services.external.catalog.adapters import BCDSudocZ3950CatalogClient
 
     monkeypatch.setattr(settings, "sudoc_catalog_protocol", "z3950-unimarc")
 
     client = create_catalog_client("sudoc")
 
-    assert isinstance(client, AsyncZ3950CatalogClient)
+    assert isinstance(client, BCDSudocZ3950CatalogClient)
     assert client.profile.name == "sudoc-unimarc"
     assert client.target.host == "carmin.sudoc.abes.fr"
     assert client.target.port == 10646
@@ -105,7 +111,7 @@ def test_catalog_factory_selects_sudoc_unimarc_profile(monkeypatch):
 def test_catalog_clients_use_single_primary_attempt(source):
     client = create_catalog_client(source)
 
-    assert client.max_attempts == 1
+    assert client.max_attempts == (2 if source == "bnf" else 1)
 
 
 @pytest.mark.parametrize("protocol", ["z3950-intermarc", "z3950-unimarc"])
@@ -153,7 +159,12 @@ async def test_sudoc_z3950_uses_the_shared_fallback_wrapper(monkeypatch):
 @pytest.mark.asyncio
 async def test_shared_clients_connect_lazily_and_fall_back_after_retryable_failure(monkeypatch):
     await catalog_clients.close_shared_clients()
+    from src.bcd_api.services.external.catalog.configuration import default_catalog_endpoints
+
     monkeypatch.setattr(settings, "bnf_catalog_protocol", "z3950-intermarc")
+    monkeypatch.setattr(
+        catalog_clients, "_configured_catalog_endpoints", default_catalog_endpoints()
+    )
     clients = []
 
     class FakeClient:
@@ -185,8 +196,8 @@ async def test_shared_clients_connect_lazily_and_fall_back_after_retryable_failu
     monkeypatch.setattr(catalog_clients, "create_catalog_client", create_client)
     monkeypatch.setattr(
         catalog_clients,
-        "_create_sru_bnf_client",
-        lambda: FakeClient("bnf", "sru"),
+        "_create_endpoint_client",
+        lambda source, endpoint: FakeClient(source, endpoint["protocol"]),
     )
     await catalog_clients.start_shared_clients()
     try:

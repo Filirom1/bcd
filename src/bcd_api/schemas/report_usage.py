@@ -9,19 +9,46 @@ UsageGroupBy = Literal[
     "item", "title", "shelf", "medium_type", "level", "target_audience", "author", "collection"
 ]
 UsageReportPeriod = Literal[
-    "school_year_to_date", "calendar_year_to_date", "last_7_days", "last_30_days",
-    "last_365_days", "last_730_days", "all", "custom",
+    "school_year_to_date",
+    "calendar_year_to_date",
+    "last_7_days",
+    "last_30_days",
+    "last_365_days",
+    "last_730_days",
+    "all",
+    "custom",
 ]
 UsageSortBy = Literal[
-    "loans", "rotation", "copies", "titles", "loan_share", "holdings_share",
-    "inactive_proportion", "crew_score", "label",
+    "loans",
+    "rotation",
+    "copies",
+    "titles",
+    "loan_share",
+    "holdings_share",
+    "inactive_proportion",
+    "crew_score",
+    "label",
 ]
 UsageComparisonSortBy = Literal[
-    "loans", "previous_loans", "loan_change", "rotation", "copies", "titles", "label",
+    "loans",
+    "previous_loans",
+    "loan_change",
+    "rotation",
+    "copies",
+    "titles",
+    "label",
 ]
 UsageFacetMetric = Literal[
-    "copy_count", "title_count", "loan_count", "previous_loan_count", "loan_change",
-    "rotation", "loan_share", "holdings_share", "inactive_proportion", "crew_score",
+    "copy_count",
+    "title_count",
+    "loan_count",
+    "previous_loan_count",
+    "loan_change",
+    "rotation",
+    "loan_share",
+    "holdings_share",
+    "inactive_proportion",
+    "crew_score",
 ]
 
 

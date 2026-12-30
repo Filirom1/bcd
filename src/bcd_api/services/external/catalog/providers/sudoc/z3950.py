@@ -3,10 +3,10 @@
 import re
 from dataclasses import replace
 
-from marc_records import parse_iso2709_record
 from async_z3950.providers.sudoc import (
     SUDOC_UNIMARC_PROFILE as _GENERIC_SUDOC_PROFILE,
 )
+from marc_records import parse_iso2709_record
 
 from src.bcd_api.services._catalog_utils import normalize, score_match
 

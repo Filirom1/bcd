@@ -165,9 +165,7 @@ def effective_provider_settings(system_settings=None) -> dict[str, dict[str, Any
         )
         result[source] = {
             "enabled": bool(
-                provider.enabled_by_default_for_language(language)
-                if enabled is None
-                else enabled
+                provider.enabled_by_default_for_language(language) if enabled is None else enabled
             ),
             "timeout": int(provider.default_timeout if timeout is None else timeout),
             "identifier_types": [

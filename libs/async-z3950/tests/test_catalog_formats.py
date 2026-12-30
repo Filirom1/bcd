@@ -10,15 +10,16 @@ from async_z3950 import (
     Z3950RecordProfile,
     Z3950TargetConfig,
 )
+from marc_fixtures import make_iso2709_record
 from marc_records import (
     INTERMARC_RECORD_SYNTAX_OID,
+    UNIMARC_RECORD_SYNTAX_OID,
     INTERMARCRecordError,
     ISO2709Record,
     MARCEncodingError,
     MARCField,
     MARCRecordError,
     MARCSubfields,
-    UNIMARC_RECORD_SYNTAX_OID,
     UNIMARCRecordError,
     map_intermarc_authority_record,
     map_intermarc_bibliographic_record,
@@ -33,7 +34,6 @@ from marc_records import (
     parse_unimarc_iso2709,
     parse_unimarc_record_xml,
 )
-from marc_fixtures import make_iso2709_record
 
 
 def test_format_record_syntax_oids_are_public():

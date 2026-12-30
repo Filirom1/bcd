@@ -21,10 +21,19 @@ def test_get_settings_delegates_to_service(monkeypatch):
     assert admin.get_settings(db=object()) is expected
 
 
-def test_reset_settings_delegates_to_service(monkeypatch):
-    expected = SimpleNamespace(library_code="DEFAULT")
+@pytest.mark.asyncio
+async def test_reset_settings_delegates_to_service(monkeypatch):
+    expected = SimpleNamespace(library_code="DEFAULT", language="fr")
     monkeypatch.setattr(admin.settings_service, "reset_to_defaults", lambda db: expected)
-    assert admin.reset_settings(db=object()) is expected
+
+    async def reconfigure(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(
+        "src.bcd_api.services.external.catalog.registry.reconfigure_shared_clients",
+        reconfigure,
+    )
+    assert await admin.reset_settings(db=object()) is expected
 
 
 def test_test_cover_image_source_uses_current_cover_settings(monkeypatch):

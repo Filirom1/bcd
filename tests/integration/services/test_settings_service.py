@@ -5,6 +5,10 @@ import pytest
 from src.bcd_api.core.exceptions import NotFoundError
 from src.bcd_api.models.system_settings import SystemSettings
 from src.bcd_api.services import settings_service
+from src.bcd_api.services.external.catalog.configuration import (
+    CATALOG_PROVIDER_DEFINITIONS,
+    effective_provider_settings,
+)
 
 
 class TestGetSettings:
@@ -192,9 +196,16 @@ class TestResetToDefaults:
         assert settings.barcode_type == "code39"
         assert settings.id_format == "numeric"
         assert settings.id_validation_regex == r"^\d+$"
-        assert settings.bnf_timeout == 2
-        assert settings.google_books_timeout == 2
-        assert settings.sudoc_timeout == 3
+        provider_settings = effective_provider_settings(settings)
+        assert {
+            source: provider_settings[source]["timeout"] for source in CATALOG_PROVIDER_DEFINITIONS
+        } == {
+            "bnf": 2,
+            "google_books": 2,
+            "issn_portal": 5,
+            "sudoc": 3,
+            "wikidata": 5,
+        }
         assert settings.cover_download_delay_seconds == 60
 
     def test_reset_to_defaults_persists(self, db_session):

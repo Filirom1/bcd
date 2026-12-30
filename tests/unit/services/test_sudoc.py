@@ -126,9 +126,7 @@ async def test_async_sudoc_client_conforms_and_searches_isbn():
     assert result["title"] == "L'imagerie du corps"
     assert result["source_name"] == "sudoc"
     assert observed["method"] == "GET"
-    assert observed["query"] == (
-        '(isb = "9782070649488" or isb = "2070649482")'
-    )
+    assert observed["query"] == ('(isb = "9782070649488" or isb = "2070649482")')
     assert observed["maximumRecords"] == "1"
     assert client._client is None
 

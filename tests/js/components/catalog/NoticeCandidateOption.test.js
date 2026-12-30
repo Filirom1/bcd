@@ -3,10 +3,12 @@ import { mount } from '@vue/test-utils';
 
 import NoticeCandidateOption from '../../../../src/bcd_web_vue/js/components/catalog/NoticeCandidateOption.js';
 
-const mountOption = candidate => {
-    globalThis.__testTranslate = (key, values = {}) => key === 'cataloging.source_with_protocol'
+const mountOption = (candidate, translate = (key, values = {}) => (
+    key === 'cataloging.source_with_protocol'
         ? `${values.source} (${values.protocol})`
-        : key;
+        : key
+)) => {
+    globalThis.__testTranslate = translate;
     return mount(NoticeCandidateOption, {
         props: { candidate, mode: 'radio' }
     });
@@ -109,7 +111,9 @@ describe('NoticeCandidateOption', () => {
             title: 'A BnF book',
             isbn: '9780000000002',
             cover_url: 'https://openapi.bnf.fr/cover.jpg'
-        });
+        }, (key, params = {}) => (key === 'cataloging.bnf_cover_attribution'
+            ? `BnF cover accessed ${params.date}`
+            : key));
         const image = wrapper.get('[data-testid="candidate-cover-image"]');
 
         expect(wrapper.find('[data-testid="bnf-cover-attribution"]').exists()).toBe(false);

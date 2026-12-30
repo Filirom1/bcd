@@ -219,9 +219,7 @@ class AsyncZ3950CatalogClient:
         if semantic_index == "isbn" and expand_isbn_forms:
             attributes = self._attributes(semantic_index)
             normalized = (
-                self._query_text(value)
-                if normalize_with_profile
-                else _normalize_query_term(value)
+                self._query_text(value) if normalize_with_profile else _normalize_query_term(value)
             )
             if not normalized:
                 raise ValueError("A Z39.50 index query requires a non-empty search value")
@@ -442,7 +440,9 @@ class AsyncZ3950CatalogClient:
                     record_isbns = [record.get("isbn") or ""]
                     isbns_value = record.get("isbns")
                     if isinstance(isbns_value, (list, tuple, set, frozenset)):
-                        record_isbns.extend(value for value in isbns_value if isinstance(value, str))
+                        record_isbns.extend(
+                            value for value in isbns_value if isinstance(value, str)
+                        )
                     canonicals = {
                         canonical
                         for value in record_isbns

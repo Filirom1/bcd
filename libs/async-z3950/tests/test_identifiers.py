@@ -22,9 +22,7 @@ def test_normalize_isbns_rejects_invalid_checksums_consistently_with_extraction(
     with pytest.raises(ValueError, match="Invalid ISBN"):
         normalize_isbns(["9782070612759"])
 
-    assert normalize_isbns(["9782070612759", "9782070612758"], strict=False) == [
-        "9782070612758"
-    ]
+    assert normalize_isbns(["9782070612759", "9782070612758"], strict=False) == ["9782070612758"]
 
 
 def test_extract_isbns_canonicalizes_qualified_repeated_values_and_deduplicates():

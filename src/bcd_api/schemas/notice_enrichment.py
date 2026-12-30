@@ -212,6 +212,7 @@ class NoticeEnrichmentApprovedRecord(BaseModel):
         ..., description="Client-provided correlation label, not verified server-side."
     )
     values: Dict[str, NoticeEnrichmentApprovedValue] = Field(default_factory=dict)
+
     @model_validator(mode="after")
     def require_approved_values(self):
         if not self.values:

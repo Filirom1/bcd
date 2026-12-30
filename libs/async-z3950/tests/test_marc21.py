@@ -16,6 +16,7 @@ from async_z3950 import (
     Z3950RecordProfile,
     Z3950TargetConfig,
 )
+from marc_fixtures import make_iso2709_record
 from marc_records import (
     MARC21_RECORD_SYNTAX_OID,
     MARC21RecordError,
@@ -23,7 +24,6 @@ from marc_records import (
     parse_iso2709_record,
     parse_marc21_iso2709,
 )
-from marc_fixtures import make_iso2709_record
 
 
 def test_marc21_format_syntax_and_default_profile_are_public_and_reusable():

@@ -8,12 +8,8 @@ import { primeOpenApiCache, resetOpenApiDocumentCache } from '../../helpers/open
 
 const sourceSettings = {
     id: 1,
-    bnf_enabled: true,
-    bnf_timeout: 2,
-    google_books_enabled: true,
-    google_books_timeout: 2,
-    sudoc_enabled: true,
-    sudoc_timeout: 3,
+    catalog_provider_order: ['bnf', 'google_books', 'sudoc'],
+    catalog_endpoints: {},
     cover_custom_url_enabled: true,
     cover_custom_url_timeout: 2,
     cover_image_url_pattern: '',
@@ -27,6 +23,22 @@ const sourceSettings = {
     cover_geobib_timeout: 2,
     cover_download_delay_seconds: 60
 };
+const catalogConfiguration = {
+    sources: [
+        { source: 'bnf', enabled: true, timeout: 2, enabled_identifier_types: ['isbn'] },
+        { source: 'google_books', enabled: true, timeout: 2, enabled_identifier_types: ['isbn'] },
+        { source: 'sudoc', enabled: true, timeout: 3, enabled_identifier_types: ['issn'] }
+    ]
+};
+
+function mockSettingsGet() {
+    return vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+        if (endpoint === '/admin/settings') return { ...sourceSettings };
+        if (endpoint === '/health') return { version: '1.4.0' };
+        if (endpoint === '/catalog/external-sources') return catalogConfiguration;
+        throw new Error(`Unexpected endpoint: ${endpoint}`);
+    });
+}
 
 beforeEach(async () => {
     await primeOpenApiCache();
@@ -41,11 +53,7 @@ afterEach(() => {
 
 describe('ExternalCatalogSourcesPage', () => {
     it('blocks an overlong cover URL pattern before saving', async () => {
-        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
-            if (endpoint === '/admin/settings') return { ...sourceSettings };
-            if (endpoint === '/health') return { version: '1.4.0' };
-            throw new Error(`Unexpected endpoint: ${endpoint}`);
-        });
+        mockSettingsGet();
         const put = vi.spyOn(apiClient, 'put');
         const wrapper = shallowMount(ExternalCatalogSourcesPage);
         await flushPromises();
@@ -60,11 +68,7 @@ describe('ExternalCatalogSourcesPage', () => {
     });
 
     it('loads and saves catalog and cover source settings', async () => {
-        vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
-            if (endpoint === '/admin/settings') return { ...sourceSettings };
-            if (endpoint === '/health') return { version: '1.4.0' };
-            throw new Error(`Unexpected endpoint: ${endpoint}`);
-        });
+        mockSettingsGet();
         const put = vi.spyOn(apiClient, 'put').mockResolvedValue({});
         const wrapper = shallowMount(ExternalCatalogSourcesPage);
         await flushPromises();
@@ -72,8 +76,8 @@ describe('ExternalCatalogSourcesPage', () => {
         const section = wrapper.findComponent({ name: 'ExternalCatalogSourcesSection' });
         expect(section.props('fieldMaxLength')('cover_image_url_pattern')).toBe(2000);
 
-        wrapper.vm.settings.google_books_enabled = false;
-        wrapper.vm.settings.google_books_timeout = 9;
+        wrapper.vm.settings.catalog_provider_settings.google_books.enabled = false;
+        wrapper.vm.settings.catalog_provider_settings.google_books.timeout = 9;
         wrapper.vm.settings.cover_geobib_enabled = false;
         wrapper.vm.settings.cover_geobib_timeout = 14;
         wrapper.vm.settings.cover_image_url_pattern = 'https://covers.example/{isbn}.jpg';
@@ -82,12 +86,13 @@ describe('ExternalCatalogSourcesPage', () => {
 
         expect(put).toHaveBeenCalledWith('/admin/settings', {
             updates: {
-                bnf_enabled: true,
-                bnf_timeout: 2,
-                google_books_enabled: false,
-                google_books_timeout: 9,
-                sudoc_enabled: true,
-                sudoc_timeout: 3,
+                catalog_provider_order: ['bnf', 'google_books', 'sudoc'],
+                catalog_provider_settings: {
+                    bnf: { enabled: true, timeout: 2, identifier_types: ['isbn'] },
+                    google_books: { enabled: false, timeout: 9, identifier_types: ['isbn'] },
+                    sudoc: { enabled: true, timeout: 3, identifier_types: ['issn'] }
+                },
+                catalog_endpoints: {},
                 cover_custom_url_enabled: true,
                 cover_custom_url_timeout: 2,
                 cover_image_url_pattern: 'https://covers.example/{isbn}.jpg',

@@ -216,7 +216,9 @@ class AsyncBNFClient:
             raise BNFResponseError(str(exc)) from exc
         selected = []
         for record in records:
-            if not isinstance(record, dict) or (record_filter is not None and not record_filter(record)):
+            if not isinstance(record, dict) or (
+                record_filter is not None and not record_filter(record)
+            ):
                 continue
             record["catalog_protocol"] = "sru"
             record["source_name"] = "bnf"

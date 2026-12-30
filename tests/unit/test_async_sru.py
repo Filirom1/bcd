@@ -270,14 +270,16 @@ async def test_explain_maps_indexset_attribute_to_qualified_index_name():
 @pytest.mark.asyncio
 async def test_get_supports_string_packing_sort_and_extension_parameters():
     observed = {}
-    payload = '<doc><numberOfRecords>wrong-envelope-value</numberOfRecords><title>Wrapped</title></doc>'
+    payload = (
+        "<doc><numberOfRecords>wrong-envelope-value</numberOfRecords><title>Wrapped</title></doc>"
+    )
     escaped = payload.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    body = f'''<srw:searchRetrieveResponse xmlns:srw="{SRW_NS}">
+    body = f"""<srw:searchRetrieveResponse xmlns:srw="{SRW_NS}">
       <srw:version>1.2</srw:version><srw:numberOfRecords>1</srw:numberOfRecords>
       <srw:records><srw:record><srw:recordSchema>doc</srw:recordSchema>
         <srw:recordPacking>string</srw:recordPacking><srw:recordData>{escaped}</srw:recordData>
       </srw:record></srw:records>
-    </srw:searchRetrieveResponse>'''.encode()
+    </srw:searchRetrieveResponse>""".encode()
 
     async def handler(request):
         observed.update(dict(request.url.params))
@@ -296,7 +298,7 @@ async def test_get_supports_string_packing_sort_and_extension_parameters():
         transport=httpx.MockTransport(handler),
     ) as client:
         records = await client.search_by_query(
-            "title = \"A\"",
+            'title = "A"',
             limit=1,
             sort_keys="title,,1",
             record_packing="string",
@@ -321,21 +323,21 @@ async def test_search_skips_record_diagnostics_and_paginates_to_valid_limit(capl
         start = int(params["startRecord"][0])
         positions.append(start)
         if start == 1:
-            record = f'''<srw:record><srw:recordSchema>{diagnostic_schema}</srw:recordSchema>
+            record = f"""<srw:record><srw:recordSchema>{diagnostic_schema}</srw:recordSchema>
               <srw:recordData><diag:diagnostics xmlns:diag="http://www.loc.gov/zing/srw/">
                 <diag:diagnostic><diag:uri>info:srw/diagnostic/1/65</diag:uri>
                   <diag:message>bad record</diag:message></diag:diagnostic>
-              </diag:diagnostics></srw:recordData></srw:record>'''
+              </diag:diagnostics></srw:recordData></srw:record>"""
         elif start == 2:
-            record = '''<srw:record><srw:recordSchema>doc</srw:recordSchema>
-              <srw:recordData><doc /></srw:recordData></srw:record>'''
+            record = """<srw:record><srw:recordSchema>doc</srw:recordSchema>
+              <srw:recordData><doc /></srw:recordData></srw:record>"""
         else:
-            record = '''<srw:record><srw:recordSchema>doc</srw:recordSchema>
-              <srw:recordData><doc><title>Good</title></doc></srw:recordData></srw:record>'''
-        body = f'''<srw:searchRetrieveResponse xmlns:srw="{SRW_NS}">
+            record = """<srw:record><srw:recordSchema>doc</srw:recordSchema>
+              <srw:recordData><doc><title>Good</title></doc></srw:recordData></srw:record>"""
+        body = f"""<srw:searchRetrieveResponse xmlns:srw="{SRW_NS}">
           <srw:version>1.2</srw:version><srw:numberOfRecords>3</srw:numberOfRecords>
           <srw:records>{record}</srw:records><srw:nextRecordPosition>{start + 1}</srw:nextRecordPosition>
-        </srw:searchRetrieveResponse>'''.encode()
+        </srw:searchRetrieveResponse>""".encode()
         return httpx.Response(200, content=body, request=request)
 
     def parser(node):
@@ -343,16 +345,14 @@ async def test_search_skips_record_diagnostics_and_paginates_to_valid_limit(capl
             raise KeyError("title")
         return {"title": node.findtext("./doc/title")}
 
-    profile = SRUProfile(
-        name="paged-docs", record=SRURecordProfile("doc", "doc", parser=parser)
-    )
+    profile = SRUProfile(name="paged-docs", record=SRURecordProfile("doc", "doc", parser=parser))
     async with AsyncSRUClient(
         target=SRUTargetConfig("https://example.test/sru", rate_limit=0),
         profile=profile,
         page_size=1,
         transport=httpx.MockTransport(handler),
     ) as client:
-        records = await client.search_by_query("title = \"Good\"", limit=1)
+        records = await client.search_by_query('title = "Good"', limit=1)
 
     assert positions == [1, 2, 3]
     assert records == [{"title": "Good"}]
@@ -373,9 +373,7 @@ def test_profile_relation_supports_safe_cql_modifiers_and_bnf_schemas_are_explic
             relations={"title": "=/relevant"},
         ),
     )
-    client = AsyncSRUClient(
-        target=SRUTargetConfig("https://example.test/sru"), profile=profile
-    )
+    client = AsyncSRUClient(target=SRUTargetConfig("https://example.test/sru"), profile=profile)
 
     assert client.build_cql_query("title", "wizardry") == 'dc.title =/relevant "wizardry"'
     assert BNF_UNIMARCXCHANGE_RECORD_PROFILE.record_schema == "unimarcxchange"

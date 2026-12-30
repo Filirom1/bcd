@@ -228,9 +228,7 @@ def source_configuration(db: Session) -> list[dict[str, Any]]:
         supported = CATALOG_PROVIDER_DEFINITIONS[source].endpoint_protocols
         endpoint_defaults[source] = {
             endpoint["protocol"]: {
-                field: endpoint[field]
-                for field in safe_default_fields
-                if field in endpoint
+                field: endpoint[field] for field in safe_default_fields if field in endpoint
             }
             for endpoint in endpoints
             if endpoint["protocol"] in supported
@@ -242,9 +240,9 @@ def source_configuration(db: Session) -> list[dict[str, Any]]:
             "source": source,
             "label": CATALOG_PROVIDER_DEFINITIONS[source].label_key,
             "coverage_label": CATALOG_PROVIDER_DEFINITIONS[source].coverage_label,
-            "default_enabled": CATALOG_PROVIDER_DEFINITIONS[
-                source
-            ].enabled_by_default_for_language(preferred_language),
+            "default_enabled": CATALOG_PROVIDER_DEFINITIONS[source].enabled_by_default_for_language(
+                preferred_language
+            ),
             "identifier_types": sorted(CATALOG_PROVIDER_DEFINITIONS[source].identifier_types),
             "enabled_identifier_types": provider_settings[source]["identifier_types"],
             "profile_id": CATALOG_PROVIDER_DEFINITIONS[source].profile_id,
@@ -255,8 +253,7 @@ def source_configuration(db: Session) -> list[dict[str, Any]]:
             "has_enabled_endpoints": (
                 not CATALOG_PROVIDER_DEFINITIONS[source].endpoint_protocols
                 or any(
-                    endpoint.get("enabled", True)
-                    for endpoint in catalog_endpoints.get(source, [])
+                    endpoint.get("enabled", True) for endpoint in catalog_endpoints.get(source, [])
                 )
             ),
             "enabled": provider_settings[source]["enabled"],
@@ -300,10 +297,7 @@ def external_sources_for(classified: CatalogInput, db: Session | None = None) ->
         if provider_settings[source]["enabled"]
         and (
             not CATALOG_PROVIDER_DEFINITIONS[source].endpoint_protocols
-            or any(
-                endpoint.get("enabled", True)
-                for endpoint in catalog_endpoints.get(source, [])
-            )
+            or any(endpoint.get("enabled", True) for endpoint in catalog_endpoints.get(source, []))
         )
         and (
             classified.identifier_type is None

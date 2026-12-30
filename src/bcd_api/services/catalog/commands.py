@@ -368,9 +368,7 @@ def merge_bibliographic_records(
                 )
 
         merged_links = [
-            link.strip()
-            for link in (target.external_links or "").splitlines()
-            if link.strip()
+            link.strip() for link in (target.external_links or "").splitlines() if link.strip()
         ]
         for source_record in source_records:
             for link in (source_record.external_links or "").splitlines():

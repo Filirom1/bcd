@@ -6,13 +6,13 @@ from dataclasses import replace
 from typing import Optional
 
 import httpx
-from marc_records import normalize_issn
 from async_z3950 import (
     AND,
     AsyncZ3950Connection,
     BooleanQuery,
     Z3950TargetConfig,
 )
+from marc_records import normalize_issn
 
 from ...adapters import BCDZ3950CatalogClient
 from .covers import BNFCoverLookup

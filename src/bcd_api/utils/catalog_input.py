@@ -33,6 +33,7 @@ class CatalogInput:
     def is_identifier(self) -> bool:
         return self.identifier_type is not None
 
+
 def _ean13_to_issn(ean13: str) -> Optional[str]:
     """Extract the ISSN encoded in a kiosk EAN-13 barcode (prefix 977)."""
     match = _EAN13_PERIODICAL_RE.match(ean13)

@@ -22,8 +22,8 @@ from .providers import (
     SUDOC_UNIMARC_PROFILE,
     BNFSearchIndex,
     SudocSearchIndex,
-    normalize_sudoc_unimarc_text,
     normalize_bnf_intermarc_leader,
+    normalize_sudoc_unimarc_text,
     parse_bnf_intermarc_authority_iso2709,
     parse_bnf_intermarc_bibliographic_iso2709,
 )

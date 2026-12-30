@@ -338,9 +338,7 @@ def _normalized_search_index(*values: str | None) -> str:
     return normalize_search_text(" ".join(searchable_values))
 
 
-def _normalized_search_values(
-    normalizer: Any, *values: str | None
-) -> str:
+def _normalized_search_values(normalizer: Any, *values: str | None) -> str:
     searchable_values = []
     seen: set[str] = set()
     for value in values:

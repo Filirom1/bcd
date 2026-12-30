@@ -357,8 +357,13 @@ class TestConfigureIntegration:
         with patch("httpx.Client", return_value=client):
             # Amazon and OL miss → hits Google API
             with (
-                patch("src.bcd_api.services.external.covers.service._try_amazon", return_value=None),
-                patch("src.bcd_api.services.external.covers.service._try_openlibrary", return_value=None),
+                patch(
+                    "src.bcd_api.services.external.covers.service._try_amazon", return_value=None
+                ),
+                patch(
+                    "src.bcd_api.services.external.covers.service._try_openlibrary",
+                    return_value=None,
+                ),
             ):
                 download_cover("9782211056465", covers_dir=covers_dir)
 

@@ -12,8 +12,8 @@ from marc_records import (
     map_unimarc_authority_record,
     parse_iso2709_record,
 )
-from .records import map_bnf_unimarc_record
 
+from .ark import add_bnf_metadata
 from .marc_policy import (
     has_illustrations as _bnf_has_illustrations,
 )
@@ -26,7 +26,7 @@ from .marc_policy import (
 from .marc_policy import (
     parse_illustrator_statement as _parse_bnf_illustrator_statement,
 )
-from .ark import add_bnf_metadata
+from .records import map_bnf_unimarc_record
 from .z3950_errors import BNFZ3950Error
 
 _BNF_BOOK_MEDIUM_TYPE = "Livre"
@@ -73,9 +73,7 @@ def parse_bnf_intermarc_iso2709(
 def parse_bnf_intermarc_authority_iso2709(record: bytes, encoding: str = "utf-8") -> Optional[dict]:
     """Map an INTERMARC authority record and add the BnF ARK field."""
     parsed = _read_bnf_intermarc_iso2709_record(record, encoding)
-    return add_bnf_metadata(
-        parsed, map_intermarc_authority_record(parsed), include_cover=False
-    )
+    return add_bnf_metadata(parsed, map_intermarc_authority_record(parsed), include_cover=False)
 
 
 def parse_bnf_unimarc_authority_iso2709(record: bytes, encoding: str = "utf-8") -> Optional[dict]:

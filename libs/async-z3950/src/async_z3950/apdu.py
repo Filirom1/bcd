@@ -68,8 +68,7 @@ def encode_initialize_request(
         raise ValueError("maximum_record_size must be a positive 31-bit integer")
     idpass_values = (user_id, group_id, password)
     if any(
-        value is not None and (not isinstance(value, str) or not value)
-        for value in idpass_values
+        value is not None and (not isinstance(value, str) or not value) for value in idpass_values
     ):
         raise ValueError("idPass credentials, when provided, must be non-empty strings")
     if authentication is not None and any(value is not None for value in idpass_values):

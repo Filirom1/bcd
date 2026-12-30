@@ -370,7 +370,9 @@ class AsyncSparqlCatalogClient(AsyncISBNBulkMixin):
                     if not identifiers:
                         continue
                     values = [
-                        labels[uri] for uri in self._split_values(identifiers.value) if uri in labels
+                        labels[uri]
+                        for uri in self._split_values(identifiers.value)
+                        if uri in labels
                     ]
                     if values:
                         row[resolver.output_variable] = SparqlTerm(

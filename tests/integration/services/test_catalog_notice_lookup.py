@@ -1,6 +1,7 @@
 """Integration coverage for the Find a notice routing contract."""
 
 import asyncio
+import json
 import threading
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from src.bcd_api.schemas.item import ItemCreate
 from src.bcd_api.services.catalog import notice_lookup as notice_lookup_service
 from src.bcd_api.services.catalog.commands import create_item
 from src.bcd_api.services.catalog.notice_lookup import (
+    external_sources_for,
     lookup_notice_source,
     search_local_notices,
     source_configuration,
@@ -81,20 +83,20 @@ def test_search_local_notice_does_not_call_external_sources(db_session, monkeypa
     external.assert_not_called()
 
 
-def test_unsupported_press_barcode_is_not_an_identifier():
+def test_unsupported_press_barcode_has_no_external_sources():
     classified = classify_catalog_input("3780237306003")
 
     assert classified.kind == "unsupported_barcode"
     assert classified.identifier_type is None
-    assert classified.external_sources == []
+    assert external_sources_for(classified) == []
 
 
-def test_free_text_routes_to_all_three_external_catalogs():
+def test_free_text_routes_to_all_text_capable_providers():
     classified = classify_catalog_input("Le Petit Prince")
 
     assert classified.kind == "text"
-    assert classified.external_sources == ["bnf", "google_books", "sudoc"]
-    assert classify_catalog_input(" ").external_sources == []
+    assert external_sources_for(classified) == ["bnf", "google_books", "sudoc", "wikidata"]
+    assert classify_catalog_input(" ").raw == ""
 
 
 def test_search_by_title_after_unsupported_barcode_finds_local_notice(db_session):
@@ -132,14 +134,16 @@ def test_source_configuration_uses_shorter_default_timeouts(db_session):
     assert {source["source"]: source["timeout"] for source in sources} == {
         "bnf": 2,
         "google_books": 2,
+        "issn_portal": 5,
         "sudoc": 3,
+        "wikidata": 5,
     }
 
 
 @pytest.mark.asyncio
 async def test_disabled_source_is_not_called(db_session, monkeypatch):
     settings = db_session.query(SystemSettings).first()
-    settings.bnf_enabled = False
+    settings.catalog_provider_settings = json.dumps({"bnf": {"enabled": False}})
     db_session.commit()
     provider = Mock(side_effect=AssertionError("disabled provider called"))
     monkeypatch.setattr(notice_lookup_service, "use_catalog_client", provider)
@@ -198,7 +202,7 @@ async def test_identifier_lookup_can_include_external_proposal_alongside_local_m
 @pytest.mark.asyncio
 async def test_interactive_source_lookup_has_a_global_deadline(db_session, monkeypatch):
     settings = db_session.query(SystemSettings).first()
-    settings.bnf_timeout = 1
+    settings.catalog_provider_settings = json.dumps({"bnf": {"timeout": 1}})
     db_session.commit()
     cancelled = asyncio.Event()
 
@@ -220,7 +224,7 @@ async def test_interactive_source_lookup_has_a_global_deadline(db_session, monke
 @pytest.mark.asyncio
 async def test_source_timeout_setting_is_forwarded(db_session, monkeypatch):
     settings = db_session.query(SystemSettings).first()
-    settings.bnf_timeout = 11
+    settings.catalog_provider_settings = json.dumps({"bnf": {"timeout": 11}})
     db_session.commit()
     provider = AsyncMock(return_value=None)
     _install_clients(monkeypatch, bnf=_client(search_by_isbn=provider))
@@ -291,7 +295,7 @@ async def test_text_lookup_returns_remote_candidates_even_when_local_match_exist
 @pytest.mark.asyncio
 async def test_settings_test_button_calls_configured_source(db_session, monkeypatch):
     settings = db_session.query(SystemSettings).first()
-    settings.sudoc_timeout = 9
+    settings.catalog_provider_settings = json.dumps({"sudoc": {"timeout": 9}})
     db_session.commit()
     provider = AsyncMock(return_value={"title": "Wapiti"})
     _install_clients(monkeypatch, sudoc=_client(search_by_issn=provider))

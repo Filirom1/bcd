@@ -6,10 +6,23 @@ import { setTestTranslator } from '../../helpers/i18n.js';
 import NoticeEnrichmentSetupModal from '../../../../src/bcd_web_vue/js/components/catalog/NoticeEnrichmentSetupModal.js';
 
 const wrappers = [];
+const defaultSettings = {
+    catalog_provider_order: ['bnf', 'google_books', 'sudoc'],
+    catalog_provider_settings: {
+        bnf: { enabled: true },
+        google_books: { enabled: true },
+        sudoc: { enabled: true }
+    }
+};
 
 function mountSetup(props = {}) {
     const wrapper = mount(NoticeEnrichmentSetupModal, {
-        props: { show: true, selectedCount: 2, ...props },
+        props: {
+            show: true,
+            selectedCount: 2,
+            ...props,
+            settings: { ...defaultSettings, ...props.settings }
+        },
         global: { stubs: { Modal: true } }
     });
     wrappers.push(wrapper);
@@ -24,8 +37,9 @@ afterEach(() => {
 describe('NoticeEnrichmentSetupModal', () => {
     it('offers supported candidate preferences with none checked by default', () => {
         const wrapper = mountSetup();
-        expect(wrapper.vm.fieldOptions).toHaveLength(17);
+        expect(wrapper.vm.fieldOptions).toHaveLength(18);
         expect(wrapper.vm.fieldOptions.map(field => field.value)).not.toContain('medium_type');
+        expect(wrapper.vm.fieldOptions.map(field => field.value)).toContain('external_links');
         expect(wrapper.vm.fields).toEqual([]);
         expect(wrapper.vm.providerOptions.map(provider => provider.value)).toEqual([
             'bnf', 'google_books', 'sudoc'
@@ -168,9 +182,12 @@ describe('NoticeEnrichmentSetupModal', () => {
 
     it('offers only enabled providers and requires at least one selected provider', async () => {
         const wrapper = mountSetup({ settings: {
-            bnf_enabled: true,
-            google_books_enabled: false,
-            sudoc_enabled: false
+            catalog_provider_order: ['bnf', 'google_books', 'sudoc'],
+            catalog_provider_settings: {
+                bnf: { enabled: true },
+                google_books: { enabled: false },
+                sudoc: { enabled: false }
+            }
         } });
 
         expect(wrapper.vm.providerOptions.map(provider => provider.value)).toEqual(['bnf']);
@@ -212,7 +229,7 @@ describe('NoticeEnrichmentSetupModal', () => {
         const select = wrapper.get('[data-testid="enrichment-preferred-fields"]');
         expect(select.element.multiple).toBe(true);
         expect(select.attributes('size')).toBe('5');
-        expect(select.findAll('option')).toHaveLength(17);
+        expect(select.findAll('option')).toHaveLength(18);
     });
 
     it('does not start with no selected records or while busy', () => {

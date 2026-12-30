@@ -3,7 +3,6 @@
 import os
 
 import pytest
-
 from async_sru import (
     AsyncSRUClient,
     SRUProfile,
@@ -45,7 +44,10 @@ def _parse_marc21_summary(record_data):
             continue
         key, accepted_codes = spec
         for subfield in field:
-            if _local_name(subfield.tag) != "subfield" or subfield.get("code") not in accepted_codes:
+            if (
+                _local_name(subfield.tag) != "subfield"
+                or subfield.get("code") not in accepted_codes
+            ):
                 continue
             value = " ".join((subfield.text or "").split())
             if value:
@@ -80,10 +82,7 @@ async def test_dnb_live_explain_search_and_marc21_mapping():
         records = await client.search_by_index("title", "Harry Potter", limit=3)
 
     assert records
-    assert any(
-        "harry potter" in " ".join(record["titles"]).casefold()
-        for record in records
-    )
+    assert any("harry potter" in " ".join(record["titles"]).casefold() for record in records)
 
 
 @pytest.mark.asyncio
@@ -113,7 +112,4 @@ async def test_k10plus_live_explain_search_and_marcxml_mapping():
         records = await client.search_by_index("title", "Harry Potter", limit=3)
 
     assert records
-    assert any(
-        "harry potter" in " ".join(record["titles"]).casefold()
-        for record in records
-    )
+    assert any("harry potter" in " ".join(record["titles"]).casefold() for record in records)

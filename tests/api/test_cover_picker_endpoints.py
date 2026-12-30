@@ -1,5 +1,6 @@
 """API boundary tests for the progressive cover picker and chosen cover save."""
 
+import json
 from unittest.mock import AsyncMock
 
 import pytest
@@ -9,6 +10,7 @@ from src.bcd_api.core.deps import get_db
 from src.bcd_api.main import app
 from src.bcd_api.models.bibliographic_record import BibliographicRecord
 from src.bcd_api.schemas.cover_picker import CoverPickerPreviewResponse, CoverProviderPreview
+from src.bcd_api.services.admin.settings import initialize_default_settings
 
 
 @pytest.fixture
@@ -33,6 +35,9 @@ def test_cover_options_streams_provider_progress_and_final_response(
     cover_client, db_session, monkeypatch
 ):
     record = _record(db_session)
+    settings = initialize_default_settings(db_session)
+    settings.catalog_provider_settings = json.dumps({"bnf": {"enabled": True}})
+    db_session.commit()
     final = CoverPickerPreviewResponse(
         identifier="9782070612758",
         providers=[
@@ -46,7 +51,7 @@ def test_cover_options_streams_provider_progress_and_final_response(
 
     async def lookup(identifier, provider_settings, progress_callback=None):
         assert identifier == "9782070612758"
-        assert provider_settings["bnf_enabled"] is True
+        assert provider_settings["catalog_provider_bnf_enabled"] is True
         progress_callback(
             {
                 "source": "bnf",

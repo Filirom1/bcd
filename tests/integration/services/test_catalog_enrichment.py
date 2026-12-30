@@ -45,7 +45,11 @@ def _install_sources(monkeypatch, clients, settings=None):
 
     monkeypatch.setattr(enrichment, "use_bulk_catalog_client", use_bulk_client)
     if settings is not None:
-        monkeypatch.setattr(enrichment, "source_settings", lambda _db, source: settings[source])
+        configured = {
+            source: settings.get(source, (False, provider.default_timeout))
+            for source, provider in enrichment.CATALOG_PROVIDER_DEFINITIONS.items()
+        }
+        monkeypatch.setattr(enrichment, "source_settings", lambda _db, source: configured[source])
 
 
 def _selected(preview_record):
@@ -131,7 +135,11 @@ async def test_bulk_enrichment_previews_cover_against_local_filename(db_session,
         search_many=AsyncMock(side_effect=AssertionError("BnF exact candidate found")),
         search_by_title_author=AsyncMock(),
     )
-    sudoc = SimpleNamespace(search_by_issn=AsyncMock(), search_by_title_author=AsyncMock())
+    sudoc = SimpleNamespace(
+        search_many=AsyncMock(return_value=[]),
+        search_by_issn=AsyncMock(),
+        search_by_title_author=AsyncMock(),
+    )
     _install_sources(
         monkeypatch,
         {"bnf": bnf, "google_books": google, "sudoc": sudoc},
@@ -576,8 +584,7 @@ async def test_preview_preserves_requested_order_when_some_records_are_missing(
     )
 
     assert [(event["provider"], event["status"]) for event in progress] == [
-        ("bnf", "disabled"),
-        ("google_books", "disabled"),
+        (source, "disabled") for source in enrichment._providers_for_identifier("isbn")
     ]
     assert [record.record_id for record in preview.records] == [999, second.id, 998, first.id]
     assert [record.status for record in preview.records] == [
@@ -683,7 +690,11 @@ async def test_title_author_fallback_ranks_one_whole_document_and_keeps_provenan
         search_many=AsyncMock(return_value=[]),
         search_by_title_author=AsyncMock(side_effect=google_title_author_lookup),
     )
-    sudoc = SimpleNamespace(search_by_issn=AsyncMock(), search_by_title_author=AsyncMock())
+    sudoc = SimpleNamespace(
+        search_many=AsyncMock(return_value=[]),
+        search_by_issn=AsyncMock(),
+        search_by_title_author=AsyncMock(),
+    )
     _install_sources(
         monkeypatch,
         {"bnf": bnf, "google_books": google, "sudoc": sudoc},
@@ -1034,7 +1045,11 @@ async def test_title_author_low_score_is_not_proposed(db_session, monkeypatch):
         search_many=AsyncMock(return_value=[]),
         search_by_title_author=AsyncMock(return_value=[]),
     )
-    sudoc = SimpleNamespace(search_by_issn=AsyncMock(), search_by_title_author=AsyncMock())
+    sudoc = SimpleNamespace(
+        search_many=AsyncMock(return_value=[]),
+        search_by_issn=AsyncMock(),
+        search_by_title_author=AsyncMock(),
+    )
     _install_sources(
         monkeypatch,
         {"bnf": bnf, "google_books": google, "sudoc": sudoc},

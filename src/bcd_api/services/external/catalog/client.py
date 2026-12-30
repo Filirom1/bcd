@@ -303,8 +303,6 @@ class AsyncHTTPProviderClient(AsyncISBNBulkMixin):
         headers: Optional[dict[str, str]] = None,
         timeout: Optional[float] = None,
     ) -> httpx.Response:
-        response = await self._request(
-            "GET", url, params=params, headers=headers, timeout=timeout
-        )
+        response = await self._request("GET", url, params=params, headers=headers, timeout=timeout)
         assert isinstance(response, httpx.Response)
         return response

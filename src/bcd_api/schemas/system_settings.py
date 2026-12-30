@@ -97,9 +97,11 @@ def _validate_catalog_endpoint_map(value):
         if not endpoints:
             raise ValueError(f"{source} must have at least one configured endpoint")
         normalized = [
-            endpoint
-            if isinstance(endpoint, CatalogEndpointSettings)
-            else CatalogEndpointSettings.model_validate(endpoint)
+            (
+                endpoint
+                if isinstance(endpoint, CatalogEndpointSettings)
+                else CatalogEndpointSettings.model_validate(endpoint)
+            )
             for endpoint in endpoints
         ]
         ids = [endpoint.id for endpoint in normalized]
